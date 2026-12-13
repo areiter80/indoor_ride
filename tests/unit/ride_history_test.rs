@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 /// Test helper to create a ride with a specific date offset from a reference time.
 fn create_ride_with_offset(user_id: Uuid, days_ago: i64, now: DateTime<Utc>) -> Ride {
-    let mut ride = Ride::new(user_id, 200);
+    let mut ride = Ride::new(user_id, 200, Utc::now());
     ride.started_at = now - Duration::days(days_ago);
     ride.ended_at = Some(ride.started_at + Duration::hours(1));
     ride.duration_seconds = 3600;
@@ -48,10 +48,10 @@ fn test_filter_rides_by_date_range() {
 fn test_filter_rides_with_workout() {
     let user_id = Uuid::new_v4();
 
-    let mut ride_free = Ride::new(user_id, 200);
+    let mut ride_free = Ride::new(user_id, 200, Utc::now());
     ride_free.workout_id = None;
 
-    let mut ride_workout = Ride::new(user_id, 200);
+    let mut ride_workout = Ride::new(user_id, 200, Utc::now());
     ride_workout.workout_id = Some(Uuid::new_v4());
 
     let rides = [ride_free, ride_workout];

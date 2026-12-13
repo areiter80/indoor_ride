@@ -112,9 +112,9 @@ pub struct Ride {
 }
 
 impl Ride {
-    /// Create a new ride for a user.
-    pub fn new(user_id: Uuid, ftp: u16) -> Self {
-        let now = Utc::now();
+    /// Create a new ride for a user, started at `started_at`.
+    pub fn new(user_id: Uuid, ftp: u16, started_at: DateTime<Utc>) -> Self {
+        let now = started_at;
         Self {
             id: Uuid::new_v4(),
             user_id,

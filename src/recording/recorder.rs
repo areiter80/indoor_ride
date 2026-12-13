@@ -8,6 +8,7 @@ use crate::recording::types::{
     LiveRideSummary, RecorderConfig, RecorderError, RecordingStatus, Ride, RideSample,
 };
 use crate::storage::database::Database;
+use chrono::{DateTime, Utc};
 #[cfg(target_os = "windows")]
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -120,13 +121,18 @@ impl RideRecorder {
         self.database = Some(database);
     }
 
-    /// Start recording a new ride.
-    pub fn start(&mut self, user_id: Uuid, ftp: u16) -> Result<(), RecorderError> {
+    /// Start recording a new ride that started at `started_at`.
+    pub fn start(
+        &mut self,
+        user_id: Uuid,
+        ftp: u16,
+        started_at: DateTime<Utc>,
+    ) -> Result<(), RecorderError> {
         if self.status == RecordingStatus::Recording {
             return Err(RecorderError::AlreadyRecording);
         }
 
-        self.current_ride = Some(Ride::new(user_id, ftp));
+        self.current_ride = Some(Ride::new(user_id, ftp, started_at));
         self.samples.clear();
         self.lap_markers.clear();
         self.live_summary = LiveRideSummary::default();
@@ -280,8 +286,11 @@ impl RideRecorder {
         Ok(())
     }
 
-    /// Finish recording and return the ride with samples.
-    pub fn finish(&mut self) -> Result<(Ride, Vec<RideSample>), RecorderError> {
+    /// Finish recording at `ended_at` and return the ride with samples.
+    pub fn finish(
+        &mut self,
+        ended_at: DateTime<Utc>,
+    ) -> Result<(Ride, Vec<RideSample>), RecorderError> {
         if self.status == RecordingStatus::Idle {
             return Err(RecorderError::NotRecording);
         }
@@ -304,7 +313,7 @@ impl RideRecorder {
         ride.max_hr = self.live_summary.max_hr;
         ride.avg_cadence = self.live_summary.avg_cadence;
         ride.calories = self.live_summary.calories;
-        ride.ended_at = Some(chrono::Utc::now());
+        ride.ended_at = Some(ended_at);
 
         // Calculate IF and TSS if we have NP
         if let Some(np) = ride.normalized_power {
@@ -395,36 +404,6 @@ impl RideRecorder {
             tracing::info!("Discarded crash recovery data");
         }
         Ok(())
-    }
-
-    /// Save the current ride to the database (T031).
-    pub fn save_ride(&mut self) -> Result<Ride, RecorderError> {
-        let (ride, samples) = self.finish()?;
-
-        if let Some(db) = &self.database {
-            let mut guard = db
-                .lock()
-                .map_err(|e| RecorderError::SaveFailed(format!("Database lock failed: {}", e)))?;
-
-            // Save ride to database
-            guard
-                .insert_ride(&ride)
-                .map_err(|e| RecorderError::SaveFailed(e.to_string()))?;
-
-            // Save all samples
-            guard
-                .insert_ride_samples(&ride.id, &samples)
-                .map_err(|e| RecorderError::SaveFailed(e.to_string()))?;
-
-            // Clear autosave data
-            let _ = guard.clear_autosave();
-
-            tracing::info!("Saved ride {} with {} samples", ride.id, samples.len());
-        } else {
-            tracing::warn!("No database configured, ride not persisted");
-        }
-
-        Ok(ride)
     }
 
     /// Enable autosave with periodic saves (T032).

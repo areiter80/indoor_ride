@@ -8,6 +8,7 @@ pub mod metrics;
 pub mod recording;
 pub mod sensors;
 pub mod storage;
+pub mod trainer;
 pub mod ui;
 pub mod workouts;
 

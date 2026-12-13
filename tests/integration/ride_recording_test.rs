@@ -3,6 +3,7 @@
 //! T083: Integration test for ride recording
 //! Tests the full recording flow from start to finish
 
+use chrono::Utc;
 use rustride::recording::recorder::RideRecorder;
 use rustride::recording::types::{RecorderConfig, RecordingStatus, RideSample};
 use uuid::Uuid;
@@ -30,7 +31,7 @@ fn test_full_recording_flow() {
 
     // Start recording
     assert_eq!(recorder.status(), RecordingStatus::Idle);
-    recorder.start(user_id, ftp).unwrap();
+    recorder.start(user_id, ftp, Utc::now()).unwrap();
     assert_eq!(recorder.status(), RecordingStatus::Recording);
 
     // Record samples for 60 seconds
@@ -58,7 +59,7 @@ fn test_full_recording_flow() {
     }
 
     // Finish recording
-    let (ride, samples) = recorder.finish().unwrap();
+    let (ride, samples) = recorder.finish(Utc::now()).unwrap();
 
     // Verify ride data
     assert_eq!(ride.ftp_at_ride, 250);
@@ -72,9 +73,9 @@ fn test_recording_cannot_start_twice() {
     let mut recorder = RideRecorder::with_defaults();
     let user_id = Uuid::new_v4();
 
-    recorder.start(user_id, 200).unwrap();
+    recorder.start(user_id, 200, Utc::now()).unwrap();
 
-    let result = recorder.start(user_id, 200);
+    let result = recorder.start(user_id, 200, Utc::now());
     assert!(result.is_err());
 }
 
@@ -92,7 +93,7 @@ fn test_recording_sample_when_not_recording() {
 fn test_finish_when_not_recording() {
     let mut recorder = RideRecorder::with_defaults();
 
-    let result = recorder.finish();
+    let result = recorder.finish(Utc::now());
     assert!(result.is_err());
 }
 
@@ -101,7 +102,7 @@ fn test_discard_recording() {
     let mut recorder = RideRecorder::with_defaults();
     let user_id = Uuid::new_v4();
 
-    recorder.start(user_id, 200).unwrap();
+    recorder.start(user_id, 200, Utc::now()).unwrap();
 
     for i in 0..30 {
         let sample = create_sample(i, 200, 140, 90);
@@ -111,7 +112,7 @@ fn test_discard_recording() {
     recorder.discard();
 
     assert_eq!(recorder.status(), RecordingStatus::Idle);
-    assert!(recorder.finish().is_err());
+    assert!(recorder.finish(Utc::now()).is_err());
 }
 
 #[test]
@@ -123,7 +124,7 @@ fn test_power_spike_filtering() {
     let mut recorder = RideRecorder::new(config);
     let user_id = Uuid::new_v4();
 
-    recorder.start(user_id, 200).unwrap();
+    recorder.start(user_id, 200, Utc::now()).unwrap();
 
     // Normal sample
     let sample1 = create_sample(0, 250, 140, 90);
@@ -148,7 +149,7 @@ fn test_power_spike_filtering() {
     let sample2 = create_sample(2, 260, 145, 92);
     recorder.record_sample(sample2).unwrap();
 
-    let (_, samples) = recorder.finish().unwrap();
+    let (_, samples) = recorder.finish(Utc::now()).unwrap();
 
     // First and third samples should have power
     assert_eq!(samples[0].power_watts, Some(250));
@@ -163,7 +164,7 @@ fn test_pause_does_not_record_samples() {
     let mut recorder = RideRecorder::with_defaults();
     let user_id = Uuid::new_v4();
 
-    recorder.start(user_id, 200).unwrap();
+    recorder.start(user_id, 200, Utc::now()).unwrap();
 
     // Record 10 samples
     for i in 0..10 {
@@ -187,7 +188,7 @@ fn test_pause_does_not_record_samples() {
             .unwrap();
     }
 
-    let (_, samples) = recorder.finish().unwrap();
+    let (_, samples) = recorder.finish(Utc::now()).unwrap();
     assert_eq!(samples.len(), 20);
 }
 
@@ -197,7 +198,7 @@ fn test_recording_with_workout() {
     let user_id = Uuid::new_v4();
     let _workout_id = Uuid::new_v4();
 
-    recorder.start(user_id, 250).unwrap();
+    recorder.start(user_id, 250, Utc::now()).unwrap();
 
     // Simulate workout with target power
     for i in 0..60 {
@@ -206,7 +207,7 @@ fn test_recording_with_workout() {
         recorder.record_sample(sample).unwrap();
     }
 
-    let (ride, samples) = recorder.finish().unwrap();
+    let (ride, samples) = recorder.finish(Utc::now()).unwrap();
 
     // Verify target power was recorded
     assert!(samples.iter().all(|s| s.target_power == Some(220)));
@@ -218,10 +219,10 @@ fn test_empty_recording_returns_error() {
     let mut recorder = RideRecorder::with_defaults();
     let user_id = Uuid::new_v4();
 
-    recorder.start(user_id, 200).unwrap();
+    recorder.start(user_id, 200, Utc::now()).unwrap();
 
     // Don't record any samples
-    let result = recorder.finish();
+    let result = recorder.finish(Utc::now());
     assert!(result.is_err());
 }
 
@@ -230,7 +231,7 @@ fn test_live_summary_updates() {
     let mut recorder = RideRecorder::with_defaults();
     let user_id = Uuid::new_v4();
 
-    recorder.start(user_id, 200).unwrap();
+    recorder.start(user_id, 200, Utc::now()).unwrap();
 
     // Initial state
     let summary = recorder.get_live_summary();
@@ -264,7 +265,7 @@ fn test_ride_summary_calculations() {
     let user_id = Uuid::new_v4();
     let ftp = 250;
 
-    recorder.start(user_id, ftp).unwrap();
+    recorder.start(user_id, ftp, Utc::now()).unwrap();
 
     // Record 300 samples (5 minutes) at 225W average
     for i in 0..300 {
@@ -274,7 +275,7 @@ fn test_ride_summary_calculations() {
             .unwrap();
     }
 
-    let (ride, _samples) = recorder.finish().unwrap();
+    let (ride, _samples) = recorder.finish(Utc::now()).unwrap();
 
     // Verify summary was calculated
     assert_eq!(ride.duration_seconds, 299);

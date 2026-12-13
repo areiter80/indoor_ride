@@ -46,7 +46,7 @@ fn calculate_crc(data: &[u8]) -> u16 {
 /// Create a test ride with sample data at a fixed timestamp.
 fn create_test_ride() -> Ride {
     let user_id = Uuid::new_v4();
-    let mut ride = Ride::new(user_id, 200);
+    let mut ride = Ride::new(user_id, 200, Utc::now());
     ride.started_at = Utc.with_ymd_and_hms(2025, 1, 15, 10, 0, 0).unwrap();
     ride.ended_at = Some(Utc.with_ymd_and_hms(2025, 1, 15, 11, 0, 0).unwrap());
     ride.duration_seconds = 3600;

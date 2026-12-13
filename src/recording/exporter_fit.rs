@@ -883,13 +883,14 @@ pub fn generate_fit_filename(ride: &Ride) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::TimeZone;
     use uuid::Uuid;
 
     fn create_test_ride() -> Ride {
         let user_id = Uuid::new_v4();
-        let mut ride = Ride::new(user_id, 200);
-        ride.started_at = Utc::now();
-        ride.ended_at = Some(Utc::now());
+        let start = Utc.with_ymd_and_hms(2026, 1, 15, 7, 30, 0).unwrap();
+        let mut ride = Ride::new(user_id, 200, start);
+        ride.ended_at = Some(start + chrono::Duration::seconds(10));
         ride.duration_seconds = 3600;
         ride.distance_meters = 30000.0;
         ride.avg_power = Some(180);

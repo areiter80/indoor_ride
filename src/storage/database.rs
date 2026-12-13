@@ -1911,7 +1911,7 @@ mod tests {
     // ========== Ride CRUD Tests ==========
 
     fn create_test_ride(user_id: Uuid) -> Ride {
-        let mut ride = Ride::new(user_id, 250);
+        let mut ride = Ride::new(user_id, 250, Utc::now());
         ride.ended_at = Some(Utc::now());
         ride.duration_seconds = 3600;
         ride.distance_meters = 30000.0;
