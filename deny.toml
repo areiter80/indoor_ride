@@ -1,0 +1,25 @@
+# cargo deny check licenses
+#
+# Only the licenses below are allowed. Anything else, GPL and AGPL included, fails the
+# check. A crate offered under a choice of licenses (for example
+# "MIT OR Apache-2.0 OR LGPL-2.1-or-later") passes when one of the choices is allowed.
+
+[licenses]
+confidence-threshold = 0.93
+allow = [
+    "0BSD",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "ISC",
+    "MIT",
+    "MPL-2.0",
+    "OFL-1.1",          # egui's default fonts
+    "Ubuntu-font-1.0",  # egui's default fonts
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
