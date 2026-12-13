@@ -6,6 +6,7 @@
 pub mod input;
 pub mod metrics;
 pub mod recording;
+pub mod ride;
 pub mod sensors;
 pub mod storage;
 pub mod trainer;

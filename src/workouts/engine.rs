@@ -331,24 +331,18 @@ impl WorkoutEngine {
                     }
                 }
 
-                // Apply ramp smoothing for segment transitions
-                // On the transition frame itself, use base_power directly to show the new target.
-                // Smoothing applies from the next tick onwards.
-                let smoothed_power = if !is_transition {
-                    if let Some(prev) = self.previous_power {
-                        if self.ramp_elapsed < self.ramp_duration {
-                            let ramp_progress =
-                                self.ramp_elapsed as f32 / self.ramp_duration as f32;
-                            let diff = base_power as i32 - prev as i32;
-                            (prev as i32 + (diff as f32 * ramp_progress) as i32) as u16
-                        } else {
-                            base_power
-                        }
-                    } else {
-                        base_power
+                // Ramp smoothly into a new segment's target. The first step of the ramp
+                // is taken on the transition itself, so an ERG target moves straight
+                // toward the new value: 100 W to 200 W over 3 s gives 133, 166, 200 (it
+                // used to send 200 on the transition and then drop back to 133).
+                let smoothed_power = match self.previous_power {
+                    Some(prev) if self.ramp_elapsed < self.ramp_duration => {
+                        let ramp_progress =
+                            (self.ramp_elapsed + 1) as f32 / self.ramp_duration as f32;
+                        let diff = base_power as i32 - prev as i32;
+                        (prev as i32 + (diff as f32 * ramp_progress) as i32) as u16
                     }
-                } else {
-                    base_power
+                    _ => base_power,
                 };
 
                 // Apply power offset

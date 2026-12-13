@@ -1,0 +1,398 @@
+//! Tests for the ride controller, with `FakeTrainer` and time passed in by hand.
+
+use super::*;
+use crate::trainer::FakeTrainer;
+use crate::workouts::types::{PowerTarget, SegmentType, WorkoutSegment};
+use chrono::TimeZone;
+
+const LOW: u16 = 50;
+
+fn settings() -> RideSettings {
+    RideSettings {
+        ftp_watts: 200,
+        low_target_watts: LOW,
+        reconnect_ramp_seconds: 4,
+    }
+}
+
+fn step(seconds: u32, watts: u16) -> WorkoutSegment {
+    WorkoutSegment {
+        segment_type: SegmentType::SteadyState,
+        duration_seconds: seconds,
+        power_target: PowerTarget::absolute(watts),
+        cadence_target: None,
+        text_event: None,
+    }
+}
+
+/// 10 s at 100 W, then 20 s at 200 W.
+fn workout() -> Workout {
+    Workout::new("Test".to_string(), vec![step(10, 100), step(20, 200)])
+}
+
+fn at(seconds: u64) -> Duration {
+    Duration::from_secs(seconds)
+}
+
+fn wall(seconds: i64) -> DateTime<Utc> {
+    Utc.with_ymd_and_hms(2026, 12, 14, 18, 0, 0).unwrap() + chrono::Duration::seconds(seconds)
+}
+
+fn started_erg() -> RideController<FakeTrainer> {
+    let mut ride = RideController::new(FakeTrainer::new(), settings(), Some(workout())).unwrap();
+    ride.start(at(0), wall(0)).unwrap();
+    ride
+}
+
+/// Tick once a second from `from` to `to` (inclusive).
+fn ride_for(ride: &mut RideController<FakeTrainer>, from: u64, to: u64) {
+    for s in from..=to {
+        ride.on_measurement(
+            at(s),
+            Measurement {
+                power_watts: Some(150),
+                cadence_rpm: Some(90),
+                heart_rate_bpm: Some(140),
+                speed_kmh: Some(36.0),
+            },
+        );
+        ride.tick(at(s));
+    }
+}
+
+fn target(watts: u16, source: TargetSource) -> TrainerCommand {
+    TrainerCommand::SetTargetPower { watts, source }
+}
+
+fn last_error(ride: &RideController<FakeTrainer>) -> String {
+    ride.view(at(0))
+        .messages
+        .iter()
+        .rev()
+        .find(|m| m.is_error)
+        .map(|m| m.text.clone())
+        .unwrap_or_default()
+}
+
+#[test]
+fn start_takes_control_then_sends_the_first_target() {
+    let ride = started_erg();
+    assert_eq!(
+        ride.trainer().sent,
+        [
+            TrainerCommand::RequestControl,
+            TrainerCommand::Start,
+            target(100, TargetSource::Workout),
+        ]
+    );
+    assert_eq!(ride.phase(), RidePhase::Riding);
+}
+
+#[test]
+fn a_free_ride_never_sends_anything_to_the_trainer() {
+    let mut ride = RideController::new(FakeTrainer::new(), settings(), None).unwrap();
+    ride.start(at(0), wall(0)).unwrap();
+    ride_for(&mut ride, 1, 5);
+    ride.pause().unwrap();
+    ride.resume(at(6)).unwrap();
+    let finished = ride.end(wall(6)).unwrap();
+
+    assert!(ride.trainer().sent.is_empty());
+    assert_eq!(finished.samples.len(), 5);
+    assert_eq!(finished.workout_name, None);
+    assert_eq!(finished.samples[0].target_power, None);
+}
+
+#[test]
+fn targets_follow_the_workout_and_are_sent_only_when_they_change() {
+    let mut ride = started_erg();
+    ride_for(&mut ride, 1, 20);
+
+    let targets = ride.trainer().sent_targets();
+    assert_eq!(targets.first(), Some(&100));
+    assert_eq!(targets.last(), Some(&200));
+    assert!(targets.windows(2).all(|w| w[0] < w[1]), "{targets:?}");
+    assert_eq!(ride.view(at(20)).elapsed_seconds, 20);
+}
+
+#[test]
+fn pause_sends_the_low_target_and_stops_the_clock() {
+    let mut ride = started_erg();
+    ride_for(&mut ride, 1, 3);
+    ride.pause().unwrap();
+    assert_eq!(
+        ride.trainer().sent.last(),
+        Some(&target(LOW, TargetSource::Generated))
+    );
+
+    ride_for(&mut ride, 4, 30);
+    assert_eq!(ride.view(at(30)).elapsed_seconds, 3);
+    assert_eq!(ride.trainer().target(), Some(LOW));
+
+    ride.resume(at(30)).unwrap();
+    assert_eq!(
+        ride.trainer().sent.last(),
+        Some(&target(100, TargetSource::Workout))
+    );
+    ride_for(&mut ride, 31, 32);
+    assert_eq!(ride.view(at(32)).elapsed_seconds, 5);
+}
+
+#[test]
+fn end_sends_the_low_target_then_reset_and_returns_the_ride() {
+    let mut ride = started_erg();
+    ride_for(&mut ride, 1, 12);
+    let finished = ride.end(wall(12)).unwrap();
+
+    let sent = &ride.trainer().sent;
+    assert_eq!(
+        sent[sent.len() - 2..],
+        [target(LOW, TargetSource::Generated), TrainerCommand::Reset]
+    );
+    assert!(!ride.trainer().has_control());
+    assert_eq!(ride.phase(), RidePhase::Ended);
+    assert_eq!(finished.samples.len(), 12);
+    assert_eq!(finished.workout_name.as_deref(), Some("Test"));
+    assert_eq!(finished.ride.started_at, wall(0));
+    assert_eq!(finished.ride.ended_at, Some(wall(12)));
+    assert_eq!(finished.samples[0].power_watts, Some(150));
+    assert_eq!(finished.samples[0].target_power, Some(100));
+    assert!((finished.samples[11].distance_meters - 120.0).abs() < 1e-6);
+
+    // Ending twice does nothing more.
+    let count = ride.trainer().sent.len();
+    assert!(ride.end(wall(13)).is_none());
+    assert_eq!(ride.trainer().sent.len(), count);
+}
+
+#[test]
+fn a_lost_link_stops_the_clock_tells_the_rider_and_sends_nothing() {
+    let mut ride = started_erg();
+    ride_for(&mut ride, 1, 3);
+    ride.trainer_mut().drop_link();
+    ride.trainer_mut().clear_sent();
+    ride_for(&mut ride, 4, 20);
+
+    assert_eq!(ride.phase(), RidePhase::LinkLost);
+    assert_eq!(ride.view(at(20)).elapsed_seconds, 3);
+    assert!(ride.trainer().sent.is_empty());
+    assert!(last_error(&ride).contains("Lost the connection"));
+}
+
+#[test]
+fn a_reconnect_takes_control_starts_low_and_ramps_up() {
+    let mut ride = started_erg();
+    ride_for(&mut ride, 1, 15); // in the 200 W step
+    ride.trainer_mut().drop_link();
+    ride_for(&mut ride, 16, 20);
+    ride.trainer_mut().clear_sent();
+    ride.trainer_mut().restore_link();
+    ride.tick(at(21));
+
+    assert_eq!(
+        ride.trainer().sent,
+        [
+            TrainerCommand::RequestControl,
+            TrainerCommand::Start,
+            target(LOW, TargetSource::Generated),
+        ]
+    );
+    assert_eq!(ride.phase(), RidePhase::Riding);
+    assert!(ride.view(at(21)).ramping);
+
+    ride_for(&mut ride, 22, 30);
+    let sent = &ride.trainer().sent;
+    let ramp: Vec<u16> = ride.trainer().sent_targets();
+    assert!(ramp.windows(2).all(|w| w[0] < w[1]), "{ramp:?}");
+    assert_eq!(ramp.last(), Some(&200));
+    // Every ramp step is made up by the app; the end is the workout's own target.
+    assert!(sent[2..sent.len() - 1].iter().all(|c| matches!(
+        c,
+        TrainerCommand::SetTargetPower {
+            source: TargetSource::Generated,
+            ..
+        }
+    )));
+    assert_eq!(sent.last(), Some(&target(200, TargetSource::Workout)));
+    assert!(!ride.view(at(30)).ramping);
+    // The clock ran again after the reconnect, not during the outage.
+    assert_eq!(ride.view(at(30)).elapsed_seconds, 15 + 9);
+}
+
+#[test]
+fn a_link_lost_while_paused_comes_back_paused() {
+    let mut ride = started_erg();
+    ride_for(&mut ride, 1, 3);
+    ride.pause().unwrap();
+    ride.trainer_mut().drop_link();
+    ride.tick(at(4));
+    ride.trainer_mut().clear_sent();
+    ride.trainer_mut().restore_link();
+    ride.tick(at(5));
+
+    assert_eq!(ride.phase(), RidePhase::Paused);
+    assert_eq!(
+        ride.trainer().sent,
+        [
+            TrainerCommand::RequestControl,
+            TrainerCommand::Start,
+            target(LOW, TargetSource::Generated),
+        ]
+    );
+}
+
+#[test]
+fn losing_control_pauses_and_resume_takes_it_back() {
+    let mut ride = started_erg();
+    ride_for(&mut ride, 1, 3);
+    ride.trainer_mut().take_control_away();
+    ride.trainer_mut().clear_sent();
+    ride_for(&mut ride, 4, 8);
+
+    assert_eq!(ride.phase(), RidePhase::Paused);
+    assert_eq!(ride.view(at(8)).elapsed_seconds, 3);
+    // No target without control: it would take the trainer back from the other app.
+    assert!(ride.trainer().sent.is_empty());
+    assert!(last_error(&ride).contains("took control away"));
+
+    ride.resume(at(8)).unwrap();
+    assert_eq!(
+        ride.trainer().sent,
+        [
+            TrainerCommand::RequestControl,
+            TrainerCommand::Start,
+            target(100, TargetSource::Workout),
+        ]
+    );
+}
+
+#[test]
+fn a_failed_target_is_shown_and_sent_again() {
+    let mut ride = started_erg();
+    ride_for(&mut ride, 1, 5);
+    ride.trainer_mut().fail_next("the trainer did not answer");
+    ride.pause().unwrap(); // the low target fails
+    ride.tick(at(6));
+    assert!(last_error(&ride).contains("the 50 W target"));
+    assert!(last_error(&ride).contains("did not answer"));
+    ride.tick(at(7));
+
+    let sent = &ride.trainer().sent;
+    assert_eq!(
+        sent[sent.len() - 2..],
+        [
+            target(LOW, TargetSource::Generated),
+            target(LOW, TargetSource::Generated)
+        ]
+    );
+    assert_eq!(ride.trainer().target(), Some(LOW));
+}
+
+#[test]
+fn ending_while_the_link_is_lost_sends_nothing_but_keeps_the_ride() {
+    let mut ride = started_erg();
+    ride_for(&mut ride, 1, 4);
+    ride.trainer_mut().drop_link();
+    ride.tick(at(5));
+    ride.trainer_mut().clear_sent();
+
+    let finished = ride.end(wall(5)).unwrap();
+    assert!(ride.trainer().sent.is_empty());
+    assert_eq!(finished.samples.len(), 4);
+}
+
+#[test]
+fn a_finished_workout_holds_the_low_target() {
+    let mut ride = started_erg();
+    ride_for(&mut ride, 1, 35);
+
+    let view = ride.view(at(35));
+    assert!(view.workout.unwrap().complete);
+    assert_eq!(
+        ride.trainer().sent.last(),
+        Some(&target(LOW, TargetSource::Generated))
+    );
+    assert!(view
+        .messages
+        .iter()
+        .any(|m| m.text.contains("Workout complete")));
+    // Still recording until the rider ends it.
+    assert_eq!(view.elapsed_seconds, 35);
+}
+
+#[test]
+fn skip_moves_to_the_next_step() {
+    let mut ride = started_erg();
+    ride_for(&mut ride, 1, 2);
+    ride.skip_step().unwrap();
+    ride_for(&mut ride, 3, 8);
+    assert_eq!(ride.trainer().sent_targets().last(), Some(&200));
+    assert_eq!(ride.view(at(8)).workout.unwrap().step, 2);
+}
+
+#[test]
+fn stale_readings_are_neither_shown_nor_recorded() {
+    let mut ride = RideController::new(FakeTrainer::new(), settings(), None).unwrap();
+    ride.start(at(0), wall(0)).unwrap();
+    ride.on_measurement(
+        at(0),
+        Measurement {
+            heart_rate_bpm: Some(120),
+            ..Measurement::default()
+        },
+    );
+    for s in 1..=6 {
+        ride.tick(at(s));
+    }
+    let finished = ride.end(wall(6)).unwrap();
+    let hr: Vec<Option<u8>> = finished.samples.iter().map(|s| s.heart_rate_bpm).collect();
+    assert_eq!(
+        hr,
+        [Some(120), Some(120), Some(120), None, None, None],
+        "readings older than 3 s are dropped"
+    );
+    assert_eq!(ride.view(at(6)).current.heart_rate_bpm, None);
+}
+
+#[test]
+fn a_long_gap_between_ticks_is_not_counted() {
+    let mut ride = started_erg();
+    ride_for(&mut ride, 1, 2);
+    ride.tick(at(600)); // the computer slept
+    assert_eq!(ride.view(at(600)).elapsed_seconds, 2);
+    ride.tick(at(601));
+    assert_eq!(ride.view(at(601)).elapsed_seconds, 3);
+}
+
+#[test]
+fn ending_before_any_second_was_recorded_gives_no_ride() {
+    let mut ride = started_erg();
+    assert!(ride.end(wall(0)).is_none());
+    let sent = &ride.trainer().sent;
+    assert_eq!(sent.last(), Some(&TrainerCommand::Reset));
+}
+
+#[test]
+fn commands_in_the_wrong_phase_are_refused() {
+    let mut ride = started_erg();
+    assert_eq!(
+        ride.start(at(0), wall(0)),
+        Err(RideError::WrongPhase("start"))
+    );
+    assert_eq!(ride.resume(at(0)), Err(RideError::WrongPhase("resume")));
+    ride.pause().unwrap();
+    assert_eq!(ride.pause(), Err(RideError::WrongPhase("pause")));
+}
+
+#[test]
+fn a_step_down_ramps_down_without_a_bounce() {
+    let down = Workout::new("Down".to_string(), vec![step(10, 200), step(10, 100)]);
+    let mut ride = RideController::new(FakeTrainer::new(), settings(), Some(down)).unwrap();
+    ride.start(at(0), wall(0)).unwrap();
+    ride_for(&mut ride, 1, 16);
+
+    let targets = ride.trainer().sent_targets();
+    assert_eq!(targets.first(), Some(&200));
+    assert_eq!(targets.last(), Some(&100));
+    assert!(targets.windows(2).all(|w| w[0] > w[1]), "{targets:?}");
+}
