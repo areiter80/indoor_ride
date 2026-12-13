@@ -1,3 +1,7 @@
+# Personal files: never commit (this repo is public)
+tests/fixtures/private/
+garmin_workouts/
+
 # Rust build artifacts
 target/
 debug/
@@ -57,12 +61,3 @@ data/
 coverage/
 tarpaulin-report.html
 .worktrees/
-
-# React Native / Node.js (companion-app)
-companion-app/node_modules/
-companion-app/.bundle/
-companion-app/android/app/build/
-companion-app/android/.gradle/
-companion-app/ios/Pods/
-companion-app/ios/build/
-companion-app/.metro-health-check-*
