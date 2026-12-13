@@ -38,7 +38,7 @@ and the code at HEAD does not compile.
 | Storage | SQLite with about 80 tables, plus `config.toml`, both in the OS app-data folder. | See "Data and settings". |
 | Secrets | The `keyring` crate (OS keychain) is already used for MQTT and weather keys. | Use it for the Claude and intervals.icu keys. |
 | Keyboard | A few hard-coded keys on the ride screen (Space, F, +/−, G, V) and an unused shortcut table in `src/input/keyboard.rs`. | Phase 4. |
-| Integrations | Strava, TrainingPeaks and Garmin Connect upload clients (the Garmin one uses Connect's private web endpoints; untested by us), MQTT smart-fan control, weather. No intervals.icu. | Drop all but the MQTT fan code (kept dormant for Phase 10); Strava depends on open decision 7. |
+| Integrations | Strava, TrainingPeaks and Garmin Connect upload clients (the Garmin one uses Connect's private web endpoints; untested by us), MQTT smart-fan control, weather. No intervals.icu. The Strava client keeps its tokens in the OS keychain but reads its app secret from environment variables, and no screen uses it yet. | Keep the Strava client (Phase 7) and the MQTT fan code (dormant until Phase 10). Drop TrainingPeaks, Garmin upload and weather. |
 | Tests | About 5,300 test functions, none of which build today. No trainer abstraction: `SensorManager` calls btleplug directly, and `tests/integration/sensor_mock.rs` only builds byte packets. No fake trainer, no test clock. | Phase 0 adds the test seams. |
 | CI | The Windows and macOS jobs wait for self-hosted runners this fork doesn't have, and workflows run only on `main`/`master`/`develop`. The fork has no Actions runs yet. | Phase 0. |
 | License | `Cargo.toml` and README say MIT, author "Providence IT"; there is no LICENSE file. Fine for personal use. | Keep the attribution. |
@@ -118,9 +118,10 @@ Not in v1: heart-rate targets (`Z2 HR`, `130-140bpm HR`) and distance steps (`2.
   or the cache is missing. A SQLite file inside a synced folder can be corrupted when
   the sync client and the app write at the same time.
 - **Local only** (OS app-data folder, never synced): the path to the data folder, the
-  cache database, logs, window state, the intervals.icu upload queue.
-- **Secrets** (Claude and intervals.icu API keys): the OS keychain (Windows Credential
-  Manager, macOS Keychain) through `keyring`. Never in the data folder.
+  cache database, logs, window state, the upload queue for intervals.icu and Strava.
+- **Secrets** (Claude and intervals.icu API keys, Strava app secret and tokens): the OS
+  keychain (Windows Credential Manager, macOS Keychain) through `keyring`. Never in the
+  data folder or environment variables.
 - **Personal files never go into git.** The repo is public. TrainerRoad test fixtures go
   in `tests/fixtures/private/` (gitignored); tests that need them skip when it's
   missing. `garmin_workouts/` is gitignored too.
@@ -149,8 +150,8 @@ on Windows, macOS and Linux.
   `accessibility/`, `i18n/`, `onboarding/`, `integrations/weather` and `streaming`, the
   TrainingPeaks and Garmin sync clients, `metrics/analytics/` (keep only what
   NP/TSS/IF need), ANT+ (`sensors/ant/`, `dual_protocol`) and any other sensor code that
-  serves only removed features, `.zwo` support, the seeded workouts, and `audio/` (open
-  decision 6).
+  serves only removed features, `.zwo` support, the seeded workouts, and `audio/`
+  (including text-to-speech). Keep the Strava client and the MQTT fan code.
 - Delete upstream's planning tooling: `specs/`, `docs/specs/`, `.specify/`,
   `.auto-claude/`, `.auto-claude-status`, `.claude/commands/speckit.*`,
   `.claude_settings.json`.
@@ -226,6 +227,8 @@ on Windows, macOS and Linux.
 - **Keyboard shortcuts** for everything a rider needs mid-ride: pause/resume, skip
   interval, intensity ±1%/±5%, shift up/down, mode switch. One key map in
   `settings.toml`; a printable key-map page to set up BikeControl.
+- **Interval beeps:** a short countdown before each interval change, on/off in settings.
+  Simple tones only; RustRide's audio engine was deleted in Phase 0.
 - Wire Ride Summary and a simple Ride History list (from `rides/` via the cache).
 
 ### Phase 5 — Workout builder (no AI)
@@ -248,13 +251,20 @@ on Windows, macOS and Linux.
   with `reqwest`, following the current API docs. Check the stop reason before using the
   text.
 
-### Phase 7 — intervals.icu sync
-- API key (OS keychain) and athlete ID (settings).
-- Pull today's planned workout into the ride screen, in a format we import (never
-  `.zwo`).
-- Upload each finished `.fit` automatically, with a retry queue if offline. RustRide's
-  sync service (`src/integrations/sync/service.rs`) has a retry queue worth reusing.
-- Use the current API docs at intervals.icu rather than assuming endpoints.
+### Phase 7 — intervals.icu and Strava sync
+- intervals.icu: API key (OS keychain) and athlete ID (settings).
+- Pull today's planned workout from intervals.icu into the ride screen, in a format we
+  import (never `.zwo`).
+- Upload each finished `.fit` automatically to **intervals.icu and Strava**, with a retry
+  queue if offline and a separate status for each. RustRide's sync service
+  (`src/integrations/sync/service.rs`) has a retry queue worth reusing.
+- Strava: reuse RustRide's Strava client. The user creates their own Strava API
+  application and connects once in the browser. Move the app secret from environment
+  variables to the keychain, keep tokens only in the keychain (drop the token columns in
+  the SQLite schema), and wire a settings screen to connect and disconnect.
+- If intervals.icu also imports activities from Strava, check that a ride doesn't show up
+  there twice; if it does, upload to only one of them and let the link carry it.
+- Use the current API docs at intervals.icu and Strava rather than assuming endpoints.
 
 ### Phase 8 — Virtual shifting and other modes
 - Virtual gear table (configurable number of gears and ratios, relative to the physical
@@ -272,8 +282,11 @@ on Windows, macOS and Linux.
   week from the library. The user approves before anything is scheduled.
 
 ### Phase 10 — Optional extras
-- **Smart fan** from power or HR, using RustRide's MQTT fan controller if the smart plug
-  speaks MQTT.
+- **Smart fan** that follows power or HR. RustRide's fan code sends a 0–100% speed per
+  training zone over MQTT, so it suits a fan whose speed can be set remotely. A plain
+  smart plug is only on/off, which needs simpler logic: switch on above a threshold for
+  some time, off below it for longer, never flapping. Hardware not chosen yet (see
+  Decisions).
 - **OpenBikeControl** over Bluetooth instead of BikeControl's keyboard mode.
 - **Packaged builds** (a macOS `.app` with the Bluetooth permission text, a Windows
   installer) if building from source gets tiresome.
@@ -295,21 +308,20 @@ social and multiplayer, achievements and careers, the mobile companion app, voic
 control, Stream Deck, TrainingPeaks, deep analytics (intervals.icu covers that), `.zwo`,
 and Linux as a riding platform.
 
-## Open decisions
-Each has a recommendation; the plan above assumes it.
-1. **Shorthand as the master saved format**, `.mrc` for import and export only.
-   Recommended.
-2. **Remove `.zwo`** in Phase 0. Recommended.
-3. **Delete out-of-scope modules outright** (git history keeps them) rather than hiding
-   them behind feature flags. Recommended.
-4. **Plain files in the synced data folder, SQLite only as a local cache.** Recommended.
-5. **`settings.toml` instead of `settings.json`**: TOML is RustRide's existing format and
-   allows comments. Recommended.
-6. **Audio:** RustRide's audio/TTS engine is the most broken module. Delete it in Phase 0
-   and add simple interval beeps in Phase 4 if wanted. Recommended.
-7. **Where finished rides go:** intervals.icu only, or also Strava or Garmin Connect
-   (for example, so FasCat sees them)? This decides whether RustRide's Strava client
-   stays.
-8. **Private fixtures:** keep them in the gitignored `tests/fixtures/private/`
-   (recommended), or move the project to a new private repository.
-9. **Smart plug model** (for Phase 10): does it speak MQTT?
+## Decisions
+Made 2026-12-13:
+1. **Shorthand is the master saved format**; `.mrc` is for import and export only.
+2. **Finished rides go to intervals.icu and Strava.** Keep RustRide's Strava client;
+   drop TrainingPeaks and Garmin Connect upload.
+3. **Private fixtures** stay in the gitignored `tests/fixtures/private/`; the repo stays
+   public.
+4. **Audio:** delete RustRide's audio and text-to-speech engine in Phase 0; add simple
+   interval beeps in Phase 4.
+
+Accepted as proposed (no objection raised): remove `.zwo` in Phase 0; delete
+out-of-scope modules outright (git history keeps them) rather than hiding them behind
+feature flags; plain files in the synced data folder with SQLite only as a local cache;
+`settings.toml` instead of `settings.json`.
+
+Open:
+- **Smart fan hardware** (Phase 10): which plug or fan, and how it's controlled.

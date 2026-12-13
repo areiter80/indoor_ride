@@ -52,18 +52,19 @@ user has ridden it.
   possible.
 - The AI returns workout shorthand text only; it is always parsed and previewed by the
   normal builder before saving.
-- For the Claude and intervals.icu APIs, read the current official docs before writing
-  endpoint code rather than relying on memory. There is no official Anthropic SDK for
-  Rust; use `reqwest`.
+- For the Claude, intervals.icu and Strava APIs, read the current official docs before
+  writing endpoint code rather than relying on memory. There is no official Anthropic
+  SDK for Rust; use `reqwest`.
 
 ## Secrets and data
 - **This GitHub repo is public.** Never commit TrainerRoad files, FasCat or Garmin
   workout data, ride files, `garmin_workouts/`, or anything from the user's data folder.
   Personal test fixtures go in `tests/fixtures/private/` (gitignored); tests that need
   them skip when it's missing. Check `git status` before every commit.
-- API keys (Claude, intervals.icu) live in the OS keychain via `keyring`. Never commit,
-  log or print them, or write them to the data folder or `settings.toml`. Don't derive
-  `Debug` on a struct holding a key without redacting it.
+- API keys and tokens (Claude, intervals.icu, Strava) live in the OS keychain via
+  `keyring`. Never commit, log or print them, or write them to the data folder,
+  `settings.toml` or environment variables. Don't derive `Debug` on a struct holding a
+  key without redacting it.
 - Code from AGPL projects (Auuki) may be read for ideas, never copied.
 - Keep RustRide's MIT attribution (Cargo.toml, README).
 
