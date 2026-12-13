@@ -183,10 +183,7 @@ impl WorkoutLibraryScreen {
 
                             if filtered_workouts.is_empty() {
                                 ui.label(RichText::new("No workouts found").weak());
-                                ui.label(
-                                    RichText::new("Import a .mrc file to get started")
-                                        .weak(),
-                                );
+                                ui.label(RichText::new("Import a .mrc file to get started").weak());
                             } else {
                                 for (i, workout) in filtered_workouts.iter().enumerate() {
                                     let is_selected = self.selected_index == Some(i);
