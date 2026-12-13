@@ -30,8 +30,8 @@ and the code at HEAD does not compile.
 |---|---|---|
 | Build | **Does not compile.** On rustc 1.97 (Linux) the library has 83 errors and its unit tests 434. Causes date from the January 2026 bulk merges: a raw-string syntax error in `src/social/export.rs`, calls to newer `keyring`/`rumqttc` APIs than `Cargo.toml` pins, non-`Send` audio futures, and duplicate struct fields in the settings UI. `Cargo.lock` is stale (a build re-resolves it). | Phase 0. Most errors are in modules we delete. |
 | Size | About 225,000 lines of Rust in about 30 modules. Most of it is out of scope: 3D worlds, racing, social/LAN multiplayer, career and achievements, ML coaching, a React Native companion app, video, voice control, Stream Deck, a headless daemon, i18n, ANT+. | Delete in Phase 0. |
-| Sensors | FTMS Indoor Bike Data, Cycling Power and Heart Rate parsing; discovery, reconnection and a sensor cache. `SensorManager` pulls in about a dozen other sensor modules (ANT+, conflict handling, quality scoring and more). | Keep FTMS and heart rate; trim the rest in Phase 0. |
-| ERG control | Building blocks only. `SensorManager::set_target_power` and `set_simulation_grade` exist but nothing calls them. No FTMS Request Control is sent, the Control Point isn't subscribed for indications (the trainer refuses control writes without both), responses aren't checked, and the FTMS Feature characteristic is never read. Set Target Resistance is sent as two bytes; FTMS 1.0 defines it as one (uint8, 0.1 steps). | Phase 1. |
+| Sensors | FTMS Indoor Bike Data, Cycling Power and Heart Rate parsing; discovery, reconnection and a sensor cache. `SensorManager` pulls in about a dozen other sensor modules (ANT+, conflict handling, quality scoring and more). | Trim to FTMS and heart rate in Phase 0, enough to show live data. Phase 1 replaces it with Fiets' FTMS crate. |
+| ERG control | Building blocks only. `SensorManager::set_target_power` and `set_simulation_grade` exist but nothing calls them. No FTMS Request Control is sent, the Control Point isn't subscribed for indications (the trainer refuses control writes without both), responses aren't checked, and the FTMS Feature characteristic is never read. Set Target Resistance is sent as two bytes; FTMS 1.0 defines it as one (uint8, 0.1 steps). | Phase 1, starting from Fiets' FTMS crate. |
 | Workout engine | `WorkoutEngine` is a tick-driven state machine (start, pause, skip, extend, power offset, pause on trainer disconnect) with unit tests. `src/app.rs` keeps it in an unused `_workout_engine` field. | Wire it in Phase 1. |
 | Workout files | `parser_mrc.rs` exists but nothing calls it; the import dialog says "File picker not yet implemented". It stores % FTP as a whole number, so a line like `5.00 62.5` fails to parse and is silently dropped; `.erg` watts are read as percentages; cue text is kept only if it lands exactly on a segment start; times are truncated rather than rounded. `exporter_mrc.rs` writes `.mrc`. | Rewrite the reader in Phase 2; adapt the writer. |
 | Workout model | A flat list of segments with whole-number % FTP and one optional cadence range and text per segment. No repeats, no open-ended steps, no multiple cues. | Extend in Phase 2. |
@@ -191,8 +191,9 @@ on Windows, macOS and Linux.
   `.claude_settings.json`.
 - Fix the remaining compile errors on the current dependency versions first. Commit a
   fresh `Cargo.lock`; CI builds with `--locked`. Then, each in its own commit: bump
-  `fitparser` (0.5 → 0.12) and `btleplug` (0.11 → 0.13), and drop the direct `wgpu`
-  dependency (only `world/` used it). The egui/eframe upgrade comes later, on its own.
+  `fitparser` (0.5 → 0.12) and drop the direct `wgpu` dependency (only `world/` used
+  it). `btleplug` stays at 0.11, the version Fiets' FTMS crate uses. The egui/eframe
+  upgrade comes later, on its own.
 - CI on GitHub-hosted `ubuntu-latest`, `windows-latest` and `macos-latest`, on pushes to
   any branch and on pull requests: `cargo fmt --check`, `cargo clippy --all-targets -- -D
   warnings`, `cargo test`, `cargo deny check licenses` (fails on GPL or AGPL
@@ -218,16 +219,23 @@ on Windows, macOS and Linux.
   KICKR supports (target power, target resistance, simulation parameters, wheel
   circumference, spin-down) and its ranges in `docs/kickr-ftms.md`. Later phases depend
   on this list.
-- **Test seams.** A `Trainer` trait, with the btleplug FTMS implementation and a
-  `FakeTrainer` that records control writes, simulates power and cadence, and can fail
-  or disconnect on cue (modeled on VeloDrive's fake FTMS trainer, written fresh). Time
-  comes in as an argument; tests pass it by hand. Data-folder tests run in `tempfile`
-  directories.
+- **Copy Fiets' FTMS crate.** Copy `crates/fiets-ftms` from Fiets (commit `1cf6eaa`)
+  into `crates/ftms/` as a workspace member, with Fiets' MIT license file and a note of
+  the source commit. It replaces RustRide's FTMS and heart-rate code: discovery,
+  Indoor Bike Data and Heart Rate parsing, the Control Point client (indications,
+  Request Control, response codes) and the link supervisor (reconnects with back-off).
+  Remove what we don't use, and add our safety rules where they belong.
+- **Test seams.** A `Trainer` trait over that crate, and a `FakeTrainer` (start from
+  Fiets' test fakes in `testing.rs`) that records control writes, simulates power and
+  cadence, and can fail or disconnect on cue. Time comes in as an argument; tests pass
+  it by hand. Data-folder tests run in `tempfile` directories.
 - **FTMS control done properly.** Subscribe to Control Point indications, send Request
   Control and Start/Resume, and check the result code of every response. Every Control
-  Point write goes through one command filter: only the opcodes we use, targets clamped
-  to the power limits and to the ranges the trainer reported, a rate limit, and one write
-  in flight at a time (wait for its indication or a timeout before the next).
+  Point write goes through one command filter, adapted from OsmolControl's
+  `crates/bike-protocol/src/ftms_control.rs` (commit `aab7809`, MIT): only the opcodes
+  we use, targets clamped to the power limits and to the ranges the trainer reported, a
+  rate limit, and one write in flight at a time (wait for its indication or a timeout
+  before the next).
 - **Ride controller** (not UI code): owns the `WorkoutEngine`, the `Trainer` and the
   `RideRecorder`. It ticks once a second, sends ERG targets when they change, records
   samples, and handles pause, resume, skip and end. The recorder takes the end time as
@@ -252,8 +260,11 @@ on Windows, macOS and Linux.
 - Extend the workout model: decimal % FTP, repeat blocks, open-ended (`lap`) steps,
   ranges as well as ramps, cues per step, cadence ranges.
 - In `src/workouts/`, each converting to and from the model: shorthand reader and writer
-  (round-trip tests), `.mrc` reader (rewritten) and writer (adapted from
-  `exporter_mrc.rs`), `.erg` reader, `.fit` workout reader (`fitparser`).
+  (round-trip tests), `.mrc` and `.erg` reader (adapted from Fiets' `erg.rs`, which
+  already reports errors by line, reads the header FTP and rounds times), `.mrc` writer
+  (adapted from `exporter_mrc.rs`), `.fit` workout reader (`fitparser`; Fiets'
+  `fit_workout.rs` shows which fields matter, such as power targets above 1000 meaning
+  watts + 1000).
 - The library is the data folder's `workouts/`. Import keeps the original in
   `workouts/originals/` and writes shorthand next to it.
 - Unit tests against 10–20 real TrainerRoad `.mrc` files in `tests/fixtures/private/`
@@ -325,7 +336,8 @@ on Windows, macOS and Linux.
 - Resistance mode and simulation (grade) mode use the virtual gear. The leading option:
   compute the power the rider would need for the current gear, cadence and grade with a
   simple bike physics model, and send it as an ERG target with a limit on how fast it
-  can change (OsmolControl's `bike-gearing` does this). The alternative is FTMS
+  can change. Copy this from OsmolControl's `crates/bike-gearing` (`lib.rs` and
+  `shifting.rs`, not its cassette tables), with its MIT notice. The alternative is FTMS
   simulation mode with a scaled grade. Choose using what Phase 1 found the KICKR
   supports.
 - **Heart-rate-controlled rides:** hold a target HR by adjusting ERG watts slowly (small
@@ -348,7 +360,9 @@ The old Phase 9 (desktop shell) is gone: the app is native, so intervals.icu cal
 aren't blocked the way they would be in a browser, and the Headwind replaces the
 smart-plug fan idea.
 
-## Reference projects (study, don't copy unless MIT)
+## Reference projects and copied code
+Copied MIT code keeps its license file and copyright line, and notes the commit it came
+from.
 - VeloDrive (https://github.com/babymastodon/velo-drive, MIT): its fake FTMS trainer,
   fake file system and virtual clock are the model for our test seams.
 - Fiets (https://github.com/lyynsch/fiets, MIT, Tauri + React): Tauri-free Rust crates
@@ -388,6 +402,10 @@ Made 2026-12-13:
    crash-recovery autosave; add a cache only if startup is slow.
 9. **Tests** are required for code that controls the trainer, reads files or writes
    data, not for screen layout.
+10. **Copied code:** fork neither Fiets nor OsmolControl. Copy Fiets' FTMS crate
+    (Phase 1) and adapt its `.mrc`/`.erg` reader (Phase 2); adapt OsmolControl's command
+    filter (Phase 1) and copy its shifting physics (Phase 8). `btleplug` stays at 0.11
+    to match.
 
 Accepted as proposed (no objection raised): remove `.zwo` in Phase 0; delete
 out-of-scope modules outright (git history keeps them) rather than hiding them behind

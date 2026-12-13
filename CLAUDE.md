@@ -37,7 +37,7 @@ user has ridden it.
   controller) don't touch egui, btleplug, the file system or the wall clock. Time comes
   in as an argument.
 - Trainer control goes through the `Trainer` trait. btleplug is used only inside
-  `src/sensors/`. Every FTMS Control Point write passes through the one command filter
+  `src/sensors/` and, from Phase 1, `crates/ftms/` (copied from Fiets). Every FTMS Control Point write passes through the one command filter
   (allowed opcodes, power limits and trainer ranges, rate limit, one write in flight).
 - Data-folder reads and writes go through `src/storage/`. Plain files in the data folder
   are the source of truth; there is no library database. Write to a temporary file in
@@ -69,7 +69,9 @@ user has ridden it.
   `settings.toml` or environment variables. Don't derive `Debug` on a struct holding a
   key without redacting it. Enable `keyring`'s native Windows and macOS stores; without
   them it can fall back to an in-memory store that forgets keys.
-- Code from AGPL projects (Auuki) may be read for ideas, never copied.
+- Code from AGPL projects (Auuki) may be read for ideas, never copied. MIT code (Fiets,
+  OsmolControl) may be copied: keep its license file and copyright line with it and note
+  the source commit.
 - Keep RustRide's MIT attribution (Cargo.toml, README).
 
 ## Testing
