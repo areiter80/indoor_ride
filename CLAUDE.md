@@ -1,48 +1,90 @@
 # CLAUDE.md
 
-Personal indoor-trainer app forked from VeloDrive. Read `PROJECT_BRIEF.md` for full
-scope and build order. Work one phase at a time; don't start the next phase until the
-current one is tested and the user has ridden it.
+Personal indoor-trainer app, a fork of RustRide: a native Rust desktop app (egui,
+btleplug, SQLite) for the user's Windows PC and Mac. Read `PROJECT_BRIEF.md` for scope,
+the state of the code and the build order; `HANDOFF.md` has the planning history. Work
+one phase at a time; don't start the next phase until the current one is tested and the
+user has ridden it.
+
+## State of the code (until Phase 0 is done)
+- Upstream HEAD does not compile, and most of its ~225k lines are features we're
+  removing. Don't repair code in modules the brief marks for deletion; delete them, along
+  with their tests, fixtures, docs and unused Cargo dependencies.
+- Much of RustRide looks finished but isn't wired into `src/app.rs` (unused
+  `_workout_engine` and `_ride_recorder` fields, "coming soon" screens). Before relying
+  on code or calling it working, check that something actually calls it.
+- Ignore `specs/`, `docs/specs/`, `.specify/`, `.auto-claude/` and the `speckit.*`
+  commands: they're upstream's plans, not this project's.
 
 ## Hardware
 - Wahoo KICKR 2018 (v4) over Bluetooth FTMS only. No ANT+. No other trainers.
 - Zwift Cog: one physical gear. Virtual shifting is done in this app, not the trainer.
-- Only one app may control the trainer. Remind the user to disconnect Wahoo app,
+- Only one app may control the trainer. Remind the user to disconnect the Wahoo app,
   Zwift, or BikeControl's own trainer connection before riding.
+- Rides happen on Windows and macOS. Linux is for CI only.
 
 ## Formats
-- Primary workout format: `.mrc` (% of FTP). Builder saves `.mrc`.
-- Also import `.erg` (convert watts to % FTP on import) and `.fit`.
+- Master saved format: workout shorthand `.txt` (grammar in the brief). The builder, the
+  AI and `tools/garmin_pull.py` all produce it.
+- Import `.mrc`, `.erg` (convert watts to % FTP using the file's FTP; ask if it has
+  none), `.fit` workouts and shorthand. Export `.mrc`.
 - Ride history: `.fit`.
 - Never add `.zwo` support.
+- Import never guesses silently: a line it can't read is an error with a line number.
 
 ## Architecture rules
-- Keep VeloDrive's structure: framework-free logic in `web/src/core/`, Bluetooth and
-  file access behind the interfaces in `web/src/ports/`, UI in `web/src/ui/`.
-- New format codecs go in `core/` beside the existing ones, converting to and from the
-  internal workout model.
-- Config-driven: tunable values (thresholds, gear table, zones, HR-mode limits) live in
-  `settings.json`, not in code.
-- AI code lives in one module behind the AI on/off setting. With AI off, no AI UI
-  renders and no network call to Anthropic is possible.
+- Logic modules (`src/workouts/`, `src/metrics/`, `src/recording/`, the ride
+  controller) don't touch egui, btleplug, the file system or the wall clock. Time comes
+  in as an argument or through the `Clock` trait.
+- Trainer control goes through the `Trainer` trait. btleplug is used only inside
+  `src/sensors/`.
+- Data-folder reads and writes go through `src/storage/`. Plain files in the data folder
+  are the source of truth; SQLite is a local cache that can be deleted and rebuilt.
+- New format codecs go in `src/workouts/` beside `parser_mrc.rs`, converting to and from
+  the `Workout` model.
+- UI lives in `src/ui/`: screens render state and return actions. Keep logic out of
+  screens and `src/app.rs`.
+- Config-driven: tunable values (FTP, zones, power limits, spiral threshold, gear table,
+  HR-mode limits, key map) live in `settings.toml`, with defaults defined in one place,
+  not as constants scattered through the code.
+- AI code lives in one module (`src/ai/`) behind the AI on/off setting. With AI off, no
+  AI UI renders and the module isn't created, so no network call to Anthropic is
+  possible.
 - The AI returns workout shorthand text only; it is always parsed and previewed by the
   normal builder before saving.
+- For the Claude and intervals.icu APIs, read the current official docs before writing
+  endpoint code rather than relying on memory. There is no official Anthropic SDK for
+  Rust; use `reqwest`.
 
 ## Secrets and data
-- Never commit, log, or write API keys (Claude, intervals.icu) to the data folder.
-- TrainerRoad workout files are personal; test fixtures stay out of any public repo.
-- Keep the MIT LICENSE and VeloDrive copyright notice.
+- **This GitHub repo is public.** Never commit TrainerRoad files, FasCat or Garmin
+  workout data, ride files, `garmin_workouts/`, or anything from the user's data folder.
+  Personal test fixtures go in `tests/fixtures/private/` (gitignored); tests that need
+  them skip when it's missing. Check `git status` before every commit.
+- API keys (Claude, intervals.icu) live in the OS keychain via `keyring`. Never commit,
+  log or print them, or write them to the data folder or `settings.toml`. Don't derive
+  `Debug` on a struct holding a key without redacting it.
+- Code from AGPL projects (Auuki) may be read for ideas, never copied.
+- Keep RustRide's MIT attribution (Cargo.toml, README).
 
 ## Testing
-- Every feature needs unit tests (vitest) using VeloDrive's fake FTMS trainer, fake
-  file system and virtual clock. No real hardware needed for tests.
-- Run `npm run typecheck`, `npm run test`, and `npm run test:e2e` before calling a
-  phase done.
-- For anything that changes trainer control (ERG, spiral protection, shifting, HR
-  mode), give the user a short checklist to verify on the real KICKR.
+- Every feature needs unit tests that run without hardware: `FakeTrainer`, the manual
+  test clock, and `tempfile` directories for data-folder code.
+- Before calling a phase done, run these and make sure they pass:
+  ```
+  cargo fmt --all -- --check
+  cargo clippy --all-targets -- -D warnings
+  cargo test
+  ```
+- For anything that changes trainer control (ERG, spiral protection, shifting,
+  resistance or simulation mode, HR mode, reconnects), give the user a short checklist to
+  verify on the real KICKR.
 
 ## Safety on the bike
-- Clamp every power target to a configurable max (default 150% FTP for steady
-  targets) except intervals explicitly written higher.
-- Any trainer-control change must fail safe: on error or lost connection, drop to
-  low resistance, never high.
+- Clamp every power target to a configurable max (default 150% FTP for steady targets)
+  except intervals explicitly written higher, and never above the absolute ceiling in
+  settings.
+- Any trainer-control change must fail safe: on error, pause, end, app exit or lost
+  connection, drop to low resistance, never high. After a reconnect, resume from a low
+  target and ramp up.
+- A failed control write is an error the rider sees on screen, not just a log line.
