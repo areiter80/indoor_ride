@@ -83,8 +83,8 @@ user has ridden it.
   `cargo machete` from Phase 0 on):
   ```
   cargo fmt --all -- --check
-  cargo clippy --all-targets -- -D warnings
-  cargo test
+  cargo clippy --workspace --all-targets --all-features -- -D warnings
+  cargo test --workspace --all-features
   cargo deny check licenses
   cargo machete
   ```

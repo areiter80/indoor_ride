@@ -9,6 +9,9 @@ repository = "https://github.com/ProvidenceIT/rust-ride"
 keywords = ["cycling", "trainer", "fitness", "bluetooth", "ble"]
 categories = ["games"]
 
+[workspace]
+members = ["crates/ftms"]
+
 [dependencies]
 # GUI Framework
 eframe = { version = "0.33", features = ["wgpu"] }

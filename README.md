@@ -56,8 +56,8 @@ CI runs these on Linux, Windows and macOS for every push and pull request:
 
 ```bash
 cargo fmt --all -- --check
-cargo clippy --all-targets -- -D warnings
-cargo test
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace --all-features
 cargo deny check licenses
 cargo machete
 ```
