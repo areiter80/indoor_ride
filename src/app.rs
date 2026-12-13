@@ -120,7 +120,7 @@ impl RustRideApp {
         match action {
             SensorSetupAction::None => {}
             SensorSetupAction::StartScan => {
-                self.sensor_setup_screen.set_scanning(true);
+                self.sensor_setup_screen.begin_scan();
                 self.with_sensor_manager("Starting the scan", |m| async move {
                     m.lock().await.start_discovery().await
                 });
@@ -193,6 +193,7 @@ impl RustRideApp {
                 }
                 SensorEvent::ScanStarted => self.sensor_setup_screen.set_scanning(true),
                 SensorEvent::ScanStopped => self.sensor_setup_screen.set_scanning(false),
+                SensorEvent::DevicesSeen(count) => self.sensor_setup_screen.set_devices_seen(count),
                 SensorEvent::Error(err) => {
                     tracing::error!("Sensor error: {err}");
                     self.sensor_status = format!("Sensor error: {err}");

@@ -17,9 +17,12 @@ use crate::sensors::types::{
     ConnectionState, DiscoveredSensor, Protocol, SensorConfig, SensorError, SensorEvent,
     SensorReading, SensorState, SensorType,
 };
-use btleplug::api::{Central, CentralEvent, Manager as _, Peripheral as _, ScanFilter};
-use btleplug::platform::{Adapter, Manager, Peripheral};
+use btleplug::api::{
+    Central, CentralEvent, CentralState, Manager as _, Peripheral as _, ScanFilter,
+};
+use btleplug::platform::{Adapter, Manager, Peripheral, PeripheralId};
 use crossbeam::channel::{Receiver, Sender};
+use futures::stream::BoxStream;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
@@ -160,20 +163,26 @@ impl SensorManager {
         tracing::info!("Starting sensor discovery");
         self.discovered.lock().await.clear();
 
-        let scan_filter = ScanFilter {
-            services: vec![
-                FTMS_SERVICE_UUID,
-                CYCLING_POWER_SERVICE_UUID,
-                HEART_RATE_SERVICE_UUID,
-            ],
+        // Subscribe before scanning so no advertisement is missed.
+        let events = match adapter.events().await {
+            Ok(events) => events,
+            Err(e) => {
+                *self.is_scanning.lock().await = false;
+                return Err(SensorError::ScanFailed(e.to_string()));
+            }
         };
-        if let Err(e) = adapter.start_scan(scan_filter).await {
+
+        // Scan without a service filter. On Windows a filter with several services only
+        // matches devices that advertise all of them, so it would find nothing. Devices
+        // are sorted by their advertised services in `process_discovery_events` instead.
+        if let Err(e) = adapter.start_scan(ScanFilter::default()).await {
             *self.is_scanning.lock().await = false;
             return Err(SensorError::ScanFailed(e.to_string()));
         }
 
         tokio::spawn(Self::process_discovery_events(
             adapter.clone(),
+            events,
             self.discovered.clone(),
             self.event_tx.clone(),
             self.is_scanning.clone(),
@@ -212,70 +221,86 @@ impl SensorManager {
 
     async fn process_discovery_events(
         adapter: Adapter,
+        mut events: BoxStream<'static, CentralEvent>,
         discovered: Arc<Mutex<HashMap<String, DiscoveredSensor>>>,
         event_tx: Option<Sender<SensorEvent>>,
         is_scanning: Arc<Mutex<bool>>,
     ) {
         use futures::stream::StreamExt;
 
-        let mut events = match adapter.events().await {
-            Ok(events) => events,
-            Err(e) => {
-                tracing::error!("Failed to get adapter events: {}", e);
-                return;
+        let send = |event: SensorEvent| {
+            if let Some(tx) = &event_tx {
+                let _ = tx.send(event);
             }
         };
+        // Services last logged for each device, so the log shows changes, not every packet.
+        let mut seen: HashMap<PeripheralId, Vec<Uuid>> = HashMap::new();
 
         while let Some(event) = events.next().await {
             if !*is_scanning.lock().await {
                 break;
             }
 
-            let CentralEvent::DeviceDiscovered(id) = event else {
-                continue;
+            // A device's advertised services can arrive after the device is first
+            // reported (always on macOS; on Windows they may come in a later packet), so
+            // look at the device again on every advertisement.
+            let id = match event {
+                CentralEvent::DeviceDiscovered(id)
+                | CentralEvent::DeviceUpdated(id)
+                | CentralEvent::ServicesAdvertisement { id, .. } => id,
+                CentralEvent::StateUpdate(CentralState::PoweredOff) => {
+                    send(SensorEvent::Error(
+                        "Bluetooth is turned off. Turn it on and scan again.".to_string(),
+                    ));
+                    continue;
+                }
+                _ => continue,
             };
             let Ok(peripheral) = adapter.peripheral(&id).await else {
                 continue;
             };
-            if let Some(sensor) = Self::classify_peripheral(&peripheral).await {
-                discovered
-                    .lock()
-                    .await
-                    .insert(sensor.device_id.clone(), sensor.clone());
-                if let Some(tx) = &event_tx {
-                    let _ = tx.send(SensorEvent::Discovered(sensor));
-                }
+            let Ok(Some(properties)) = peripheral.properties().await else {
+                continue;
+            };
+
+            let is_new = !seen.contains_key(&id);
+            if seen.get(&id) != Some(&properties.services) {
+                tracing::debug!(
+                    "Bluetooth device {:?} ({}) advertises {:?}",
+                    properties.local_name,
+                    id,
+                    properties.services
+                );
+                seen.insert(id.clone(), properties.services.clone());
+            }
+            if is_new {
+                send(SensorEvent::DevicesSeen(seen.len()));
+            }
+
+            let Some((sensor_type, protocol)) = classify_services(&properties.services) else {
+                continue;
+            };
+            let sensor = DiscoveredSensor {
+                device_id: peripheral.id().to_string(),
+                name: properties
+                    .local_name
+                    .unwrap_or_else(|| format!("Unnamed {sensor_type}")),
+                sensor_type,
+                protocol,
+                signal_strength: properties.rssi,
+                last_seen: Instant::now(),
+            };
+
+            // Report a sensor when it first appears and again if its name arrives later.
+            let previous = discovered
+                .lock()
+                .await
+                .insert(sensor.device_id.clone(), sensor.clone());
+            if previous.is_none_or(|p| p.name != sensor.name) {
+                tracing::info!("Found {}: {}", sensor.sensor_type, sensor.name);
+                send(SensorEvent::Discovered(sensor));
             }
         }
-    }
-
-    /// Classify a peripheral by its advertised services.
-    async fn classify_peripheral(peripheral: &Peripheral) -> Option<DiscoveredSensor> {
-        let properties = peripheral.properties().await.ok()??;
-
-        let name = properties
-            .local_name
-            .unwrap_or_else(|| "Unknown Sensor".to_string());
-        let services = properties.services;
-
-        let (sensor_type, protocol) = if services.contains(&FTMS_SERVICE_UUID) {
-            (SensorType::Trainer, Protocol::BleFtms)
-        } else if services.contains(&CYCLING_POWER_SERVICE_UUID) {
-            (SensorType::PowerMeter, Protocol::BleCyclingPower)
-        } else if services.contains(&HEART_RATE_SERVICE_UUID) {
-            (SensorType::HeartRate, Protocol::BleHeartRate)
-        } else {
-            return None;
-        };
-
-        Some(DiscoveredSensor {
-            device_id: peripheral.id().to_string(),
-            name,
-            sensor_type,
-            protocol,
-            signal_strength: properties.rssi,
-            last_seen: Instant::now(),
-        })
     }
 
     /// Stop scanning.
@@ -573,9 +598,52 @@ impl SensorManager {
     }
 }
 
+/// Decide what kind of sensor a device is from the services it advertises.
+///
+/// A KICKR advertises both FTMS and Cycling Power; it counts as a trainer.
+fn classify_services(services: &[Uuid]) -> Option<(SensorType, Protocol)> {
+    if services.contains(&FTMS_SERVICE_UUID) {
+        Some((SensorType::Trainer, Protocol::BleFtms))
+    } else if services.contains(&CYCLING_POWER_SERVICE_UUID) {
+        Some((SensorType::PowerMeter, Protocol::BleCyclingPower))
+    } else if services.contains(&HEART_RATE_SERVICE_UUID) {
+        Some((SensorType::HeartRate, Protocol::BleHeartRate))
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trainer_advertising_ftms_and_power_is_a_trainer() {
+        let services = [CYCLING_POWER_SERVICE_UUID, FTMS_SERVICE_UUID];
+        assert_eq!(
+            classify_services(&services),
+            Some((SensorType::Trainer, Protocol::BleFtms))
+        );
+    }
+
+    #[test]
+    fn classifies_power_meter_and_heart_rate_strap() {
+        assert_eq!(
+            classify_services(&[CYCLING_POWER_SERVICE_UUID]),
+            Some((SensorType::PowerMeter, Protocol::BleCyclingPower))
+        );
+        assert_eq!(
+            classify_services(&[HEART_RATE_SERVICE_UUID]),
+            Some((SensorType::HeartRate, Protocol::BleHeartRate))
+        );
+    }
+
+    #[test]
+    fn device_without_known_services_is_not_a_sensor() {
+        // Before macOS delivers the advertised services, the list is empty.
+        assert_eq!(classify_services(&[]), None);
+        assert_eq!(classify_services(&[Uuid::nil()]), None);
+    }
 
     #[test]
     fn parses_heart_rate_notification() {

@@ -2,7 +2,7 @@
 //!
 //! The screen only renders state and returns what the user asked for; the app does the
 //! Bluetooth work and reports back through `add_discovered_sensor`,
-//! `update_connection_state` and `set_scanning`.
+//! `update_connection_state`, `set_scanning` and `set_devices_seen`.
 
 use egui::{Align, Color32, Layout, RichText, Ui};
 
@@ -36,6 +36,8 @@ pub struct SensorSetupScreen {
     pub discovered_sensors: Vec<DiscoveredSensor>,
     /// Sensors that are connected or connecting
     pub connected_sensors: Vec<SensorState>,
+    /// Bluetooth devices of any kind seen by the current or last scan
+    pub devices_seen: usize,
 }
 
 impl SensorSetupScreen {
@@ -44,18 +46,23 @@ impl SensorSetupScreen {
         Self::default()
     }
 
-    /// Add a sensor found by the scan, ignoring duplicates and connected sensors.
+    /// Add a sensor found by the scan. A sensor already in the list is updated (its name
+    /// can arrive after it is first found); connected sensors are ignored.
     pub fn add_discovered_sensor(&mut self, sensor: DiscoveredSensor) {
-        let known = self
-            .discovered_sensors
+        if self
+            .connected_sensors
             .iter()
             .any(|s| s.device_id == sensor.device_id)
-            || self
-                .connected_sensors
-                .iter()
-                .any(|s| s.device_id == sensor.device_id);
-        if !known {
-            self.discovered_sensors.push(sensor);
+        {
+            return;
+        }
+        match self
+            .discovered_sensors
+            .iter_mut()
+            .find(|s| s.device_id == sensor.device_id)
+        {
+            Some(existing) => *existing = sensor,
+            None => self.discovered_sensors.push(sensor),
         }
     }
 
@@ -102,6 +109,18 @@ impl SensorSetupScreen {
     /// Set whether scanning is active.
     pub fn set_scanning(&mut self, scanning: bool) {
         self.is_scanning = scanning;
+    }
+
+    /// Start a new scan: forget what the last scan found.
+    pub fn begin_scan(&mut self) {
+        self.is_scanning = true;
+        self.devices_seen = 0;
+        self.discovered_sensors.clear();
+    }
+
+    /// Record how many Bluetooth devices of any kind the scan has seen.
+    pub fn set_devices_seen(&mut self, count: usize) {
+        self.devices_seen = count;
     }
 
     /// Render the screen.
@@ -151,11 +170,7 @@ impl SensorSetupScreen {
         ui.add_space(16.0);
         ui.label(RichText::new("Found").strong());
         if self.discovered_sensors.is_empty() {
-            ui.label(if self.is_scanning {
-                "Searching…"
-            } else {
-                "Nothing found. Wake the sensors (pedal, wear the strap) and scan."
-            });
+            ui.label(empty_scan_hint(self.is_scanning, self.devices_seen));
         }
         for sensor in &self.discovered_sensors {
             ui.horizontal(|ui| {
@@ -169,7 +184,35 @@ impl SensorSetupScreen {
             });
         }
 
+        if self.is_scanning || self.devices_seen > 0 {
+            ui.add_space(8.0);
+            ui.label(
+                RichText::new(format!(
+                    "Bluetooth devices seen in this scan: {}",
+                    self.devices_seen
+                ))
+                .weak(),
+            );
+        }
+
         action
+    }
+}
+
+/// What to tell the rider when the scan has found no sensors.
+fn empty_scan_hint(is_scanning: bool, devices_seen: usize) -> &'static str {
+    match (is_scanning, devices_seen) {
+        (true, _) => "Searching…",
+        (false, 0) => {
+            "No Bluetooth devices were seen at all. Check that Bluetooth is on. On a Mac, \
+             allow the app you started this from (Terminal, iTerm or your editor) in System \
+             Settings → Privacy & Security → Bluetooth, then restart it and scan again."
+        }
+        (false, _) => {
+            "Bluetooth works, but no trainer or heart-rate strap was found. Wake them (pedal, \
+             wear the strap), make sure no other app or device is connected to them, and \
+             scan again."
+        }
     }
 }
 
@@ -234,5 +277,36 @@ mod tests {
         screen.update_connection_state("a", ConnectionState::Connected);
         screen.add_discovered_sensor(found("a"));
         assert!(screen.discovered_sensors.is_empty());
+    }
+
+    #[test]
+    fn a_name_that_arrives_later_replaces_the_placeholder() {
+        let mut screen = SensorSetupScreen::new();
+        let mut unnamed = found("a");
+        unnamed.name = "Unnamed Trainer".to_string();
+        screen.add_discovered_sensor(unnamed);
+        screen.add_discovered_sensor(found("a"));
+        assert_eq!(screen.discovered_sensors.len(), 1);
+        assert_eq!(screen.discovered_sensors[0].name, "KICKR");
+    }
+
+    #[test]
+    fn a_new_scan_forgets_the_last_one() {
+        let mut screen = SensorSetupScreen::new();
+        screen.add_discovered_sensor(found("a"));
+        screen.set_devices_seen(12);
+        screen.set_scanning(false);
+
+        screen.begin_scan();
+        assert!(screen.is_scanning);
+        assert!(screen.discovered_sensors.is_empty());
+        assert_eq!(screen.devices_seen, 0);
+    }
+
+    #[test]
+    fn hint_says_whether_bluetooth_saw_anything() {
+        assert_eq!(empty_scan_hint(true, 0), "Searching…");
+        assert!(empty_scan_hint(false, 0).contains("No Bluetooth devices were seen"));
+        assert!(empty_scan_hint(false, 5).contains("Bluetooth works"));
     }
 }

@@ -180,6 +180,8 @@ pub enum SensorEvent {
     ScanStarted,
     /// Scan stopped
     ScanStopped,
+    /// Number of Bluetooth devices of any kind seen so far in this scan
+    DevicesSeen(usize),
     /// Error occurred
     Error(String),
 }
