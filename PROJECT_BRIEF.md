@@ -257,7 +257,7 @@ on Windows, macOS and Linux.
 - Load a hand-written `.mrc` with whole-number percentages (the current parser drops
   decimals), ride it in ERG, record it, and save a `.fit` to `rides/`. Upload it to
   intervals.icu by hand and check that it looks right.
-- **Ride:** 10 minutes of fixed-watt ERG on each computer, then one short structured
+- **Ride:** 10 minutes of fixed-watt ERG on the Mac, then one short structured
   workout. Then, at 300 W in ERG, kill the app (Task Manager or Force Quit) and note what
   the KICKR does on its own; write it in `docs/kickr-ftms.md`.
 
