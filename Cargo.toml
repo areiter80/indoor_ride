@@ -13,7 +13,6 @@ categories = ["games"]
 # GUI Framework
 eframe = { version = "0.33", features = ["wgpu"] }
 egui = "0.33"
-wgpu = "0.20"
 
 # BLE Communication
 btleplug = { version = "0.11", features = ["serde"] }
