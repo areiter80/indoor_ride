@@ -3,7 +3,7 @@
 //! The screen edits a copy of the profile and hands it back on Save; the app decides
 //! where to store it.
 
-use egui::{Align, ComboBox, DragValue, Layout, RichText, Ui};
+use egui::{ComboBox, DragValue, RichText, Ui};
 
 use crate::storage::config::{Theme, Units, UserProfile};
 
@@ -141,7 +141,7 @@ impl SettingsScreen {
         }
 
         ui.add_space(16.0);
-        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+        ui.horizontal(|ui| {
             if ui.button("Save").clicked() {
                 match self.validate() {
                     Ok(()) => action = SettingsAction::Save,
@@ -208,5 +208,18 @@ mod tests {
         screen.draft.ftp = original_ftp + 10;
         screen.reset();
         assert_eq!(screen.profile().ftp, original_ftp);
+    }
+
+    #[test]
+    fn form_and_buttons_are_on_screen() {
+        use crate::ui::render_check::{assert_shows, painted_text};
+
+        let mut screen = SettingsScreen::new(UserProfile::default());
+        let texts = painted_text(|ui| {
+            screen.show(ui);
+        });
+        for label in ["FTP", "Weight", "Theme", "Save", "Cancel"] {
+            assert_shows(&texts, label);
+        }
     }
 }

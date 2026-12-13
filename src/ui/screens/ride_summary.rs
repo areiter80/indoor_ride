@@ -79,7 +79,7 @@ impl RideSummaryScreen {
 
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if self.is_saved {
-                        ui.label(RichText::new("✓ Saved").color(Color32::from_rgb(52, 168, 83)));
+                        ui.label(RichText::new("✔ Saved").color(Color32::from_rgb(52, 168, 83)));
                     }
                 });
             });

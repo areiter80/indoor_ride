@@ -111,7 +111,7 @@ impl RideDetailScreen {
 
         // Header
         ui.horizontal(|ui| {
-            if ui.button("← Back").clicked() {
+            if ui.button("⬅ Back").clicked() {
                 action = RideDetailAction::GoBack;
             }
 
@@ -498,7 +498,7 @@ impl RideDetailScreen {
                             ui.label(RichText::new("S").color(STRAVA_ORANGE).size(18.0).strong());
                         } else {
                             ui.label(
-                                RichText::new("✓")
+                                RichText::new("✔")
                                     .color(self.sync_status.color())
                                     .size(18.0),
                             );

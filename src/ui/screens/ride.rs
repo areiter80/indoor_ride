@@ -263,12 +263,12 @@ impl RideScreen {
             // Recording status
             let (status_icon, status_color) = match self.recording_status {
                 RecordingStatus::Recording if !self.is_paused => {
-                    ("●", Color32::from_rgb(234, 67, 53)) // Red = recording
+                    ("⏺", Color32::from_rgb(234, 67, 53)) // Red = recording
                 }
                 RecordingStatus::Recording if self.is_paused => {
-                    ("❚❚", Color32::from_rgb(251, 188, 4)) // Yellow = paused
+                    ("⏸", Color32::from_rgb(251, 188, 4)) // Yellow = paused
                 }
-                RecordingStatus::Paused => ("❚❚", Color32::from_rgb(251, 188, 4)),
+                RecordingStatus::Paused => ("⏸", Color32::from_rgb(251, 188, 4)),
                 _ => ("○", Color32::GRAY),
             };
             ui.label(RichText::new(status_icon).color(status_color));
@@ -286,7 +286,7 @@ impl RideScreen {
                 let pause_text = if self.is_paused {
                     "▶ Resume"
                 } else {
-                    "❚❚ Pause"
+                    "⏸ Pause"
                 };
                 if ui.button(pause_text).clicked() {
                     self.is_paused = !self.is_paused;
@@ -680,7 +680,7 @@ impl RideScreen {
                                 .size(14.0),
                         );
                     } else {
-                        ui.label(RichText::new("●").color(Color32::from_rgb(234, 67, 53)));
+                        ui.label(RichText::new("⏺").color(Color32::from_rgb(234, 67, 53)));
                     }
                 });
             });
@@ -1043,5 +1043,31 @@ impl RideScreen {
     pub fn toggle_fullscreen(&mut self) {
         self.full_screen_mode = !self.full_screen_mode;
         tracing::debug!("Fullscreen mode: {}", self.full_screen_mode);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::render_check::{assert_shows, painted_text};
+
+    #[test]
+    fn metrics_and_end_button_are_on_screen() {
+        let mut screen = RideScreen::new();
+        let texts = painted_text(|ui| {
+            screen.show(ui);
+        });
+        for label in [
+            "Power",
+            "Heart Rate",
+            "Cadence",
+            "Time",
+            "Distance",
+            "3s Avg",
+        ] {
+            assert_shows(&texts, label);
+        }
+        assert_shows(&texts, "Calories");
+        assert_shows(&texts, "End Ride");
     }
 }

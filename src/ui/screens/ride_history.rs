@@ -328,7 +328,7 @@ impl RideHistoryScreen {
 
         // Header
         ui.horizontal(|ui| {
-            if ui.button("← Back").clicked() {
+            if ui.button("⬅ Back").clicked() {
                 action = RideHistoryAction::Navigate(Screen::Home);
             }
             ui.heading("Ride History");
@@ -568,7 +568,7 @@ impl RideHistoryScreen {
 
                 // Workout indicator and sync status
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.label(RichText::new("→").weak());
+                    ui.label(RichText::new("➡").weak());
 
                     if ride.workout_id.is_some() {
                         ui.label(
@@ -629,7 +629,7 @@ impl RideHistoryScreen {
                         if platform.to_lowercase() == "strava" {
                             ui.label(RichText::new("S").color(STRAVA_ORANGE).size(12.0).strong());
                         } else {
-                            ui.label(RichText::new("✓").color(status.color()).size(12.0));
+                            ui.label(RichText::new("✔").color(status.color()).size(12.0));
                         }
                         ui.label(
                             RichText::new(status.label())
@@ -725,7 +725,7 @@ impl RideHistoryScreen {
                 Layout::centered_and_justified(egui::Direction::LeftToRight),
                 |ui| {
                     if ui
-                        .add_enabled(self.current_page > 0, egui::Button::new("← Previous"))
+                        .add_enabled(self.current_page > 0, egui::Button::new("⬅ Previous"))
                         .clicked()
                     {
                         self.current_page = self.current_page.saturating_sub(1);
@@ -736,7 +736,7 @@ impl RideHistoryScreen {
                     if ui
                         .add_enabled(
                             self.current_page < total_pages - 1,
-                            egui::Button::new("Next →"),
+                            egui::Button::new("Next ➡"),
                         )
                         .clicked()
                     {

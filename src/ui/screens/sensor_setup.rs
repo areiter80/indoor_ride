@@ -4,7 +4,7 @@
 //! Bluetooth work and reports back through `add_discovered_sensor`,
 //! `update_connection_state`, `set_scanning` and `set_devices_seen`.
 
-use egui::{Align, Color32, Layout, RichText, Ui};
+use egui::{Color32, RichText, Ui};
 
 use crate::sensors::types::{ConnectionState, DiscoveredSensor, SensorState};
 
@@ -127,8 +127,8 @@ impl SensorSetupScreen {
     pub fn show(&mut self, ui: &mut Ui) -> SensorSetupAction {
         let mut action = SensorSetupAction::None;
 
-        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-            if ui.button("← Back").clicked() {
+        ui.horizontal(|ui| {
+            if ui.button("⬅ Back").clicked() {
                 action = SensorSetupAction::Navigate(Screen::Home);
             }
             ui.heading("Sensors");
@@ -140,7 +140,7 @@ impl SensorSetupScreen {
         );
         ui.add_space(12.0);
 
-        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+        ui.horizontal(|ui| {
             if self.is_scanning {
                 if ui.button("Stop scanning").clicked() {
                     action = SensorSetupAction::StopScan;
@@ -206,7 +206,7 @@ fn empty_scan_hint(is_scanning: bool, devices_seen: usize) -> &'static str {
         (false, 0) => {
             "No Bluetooth devices were seen at all. Check that Bluetooth is on. On a Mac, \
              allow the app you started this from (Terminal, iTerm or your editor) in System \
-             Settings → Privacy & Security → Bluetooth, then restart it and scan again."
+             Settings > Privacy & Security > Bluetooth, then restart it and scan again."
         }
         (false, _) => {
             "Bluetooth works, but no trainer or heart-rate strap was found. Wake them (pedal, \
@@ -219,10 +219,10 @@ fn empty_scan_hint(is_scanning: bool, devices_seen: usize) -> &'static str {
 /// Short label and colour for a connection state.
 fn state_label(state: ConnectionState) -> (&'static str, Color32) {
     match state {
-        ConnectionState::Connected => ("●", Color32::from_rgb(52, 168, 83)),
-        ConnectionState::Connecting => ("◌", Color32::from_rgb(251, 188, 4)),
-        ConnectionState::Reconnecting => ("◌", Color32::from_rgb(251, 188, 4)),
-        ConnectionState::Disconnected => ("○", Color32::GRAY),
+        ConnectionState::Connected => ("Connected", Color32::from_rgb(52, 168, 83)),
+        ConnectionState::Connecting => ("Connecting…", Color32::from_rgb(251, 188, 4)),
+        ConnectionState::Reconnecting => ("Reconnecting…", Color32::from_rgb(251, 188, 4)),
+        ConnectionState::Disconnected => ("Disconnected", Color32::GRAY),
     }
 }
 
@@ -308,5 +308,28 @@ mod tests {
         assert_eq!(empty_scan_hint(true, 0), "Searching…");
         assert!(empty_scan_hint(false, 0).contains("No Bluetooth devices were seen"));
         assert!(empty_scan_hint(false, 5).contains("Bluetooth works"));
+    }
+
+    #[test]
+    fn scan_button_and_lists_are_on_screen() {
+        use crate::ui::render_check::{assert_shows, painted_text};
+
+        let mut screen = SensorSetupScreen::new();
+        screen.add_discovered_sensor(found("a"));
+        let texts = painted_text(|ui| {
+            screen.show(ui);
+        });
+        assert_shows(&texts, "Back");
+        assert_shows(&texts, "Scan for sensors");
+        assert_shows(&texts, "Connected");
+        assert_shows(&texts, "Found");
+        assert_shows(&texts, "Connect");
+
+        screen.begin_scan();
+        let texts = painted_text(|ui| {
+            screen.show(ui);
+        });
+        assert_shows(&texts, "Stop scanning");
+        assert_shows(&texts, "Bluetooth devices seen in this scan: 0");
     }
 }

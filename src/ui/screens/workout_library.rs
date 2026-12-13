@@ -130,7 +130,7 @@ impl WorkoutLibraryScreen {
         ui.vertical(|ui| {
             // Header
             ui.horizontal(|ui| {
-                if ui.button("← Back").clicked() {
+                if ui.button("⬅ Back").clicked() {
                     result = Some((Screen::Home, None));
                 }
                 ui.heading("Workout Library");
@@ -405,7 +405,7 @@ impl WorkoutLibraryScreen {
                                 (
                                     crate::workouts::types::PowerTarget::PercentFtp { percent: s },
                                     crate::workouts::types::PowerTarget::PercentFtp { percent: e },
-                                ) => format!("{}% → {}%", s, e),
+                                ) => format!("{}% to {}%", s, e),
                                 _ => "Ramp".to_string(),
                             }
                         }

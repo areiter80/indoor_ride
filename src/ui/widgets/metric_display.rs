@@ -196,9 +196,11 @@ impl<'a> MetricDisplay<'a> {
         };
 
         egui::Frame::new().inner_margin(8.0).show(ui, |ui| {
-            ui.set_min_size(min_size);
+            // A box of its own size: `with_layout` would take the rest of the row and push
+            // the metrics after this one off the screen.
+            ui.allocate_ui_with_layout(min_size, Layout::top_down(Align::Center), |ui| {
+                ui.set_min_size(min_size);
 
-            ui.with_layout(Layout::top_down(Align::Center), |ui| {
                 // Label
                 ui.label(
                     RichText::new(self.label)
