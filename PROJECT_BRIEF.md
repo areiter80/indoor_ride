@@ -15,6 +15,7 @@ to merge from it.
 | Computers | Windows PC and Mac | Native app built from source with `cargo` on each. Linux is used only by CI. |
 | Video | Watched on a separate TV | Ride screen shows numbers only, readable from across the room. No video, no overlay. |
 | Controller | BikeControl on iPhone (paid, v7.4.0) acting as a Bluetooth keyboard. No Zwift Click/Play yet. | Everything mid-ride works from keyboard shortcuts. A future Click/Play plugs into BikeControl with no app changes. |
+| Fan | Wahoo KICKR Headwind | Runs on its own (heart-rate or speed mode); the app doesn't control it. If it's paired to the HR strap or the KICKR it may use one of that device's Bluetooth connections, so check this first if the app can't find a sensor. |
 | Training log | intervals.icu | Push rides there; pull planned workouts from there. No deep analytics in the app. |
 | Workout sources | TrainerRoad library (.mrc); FasCat plans via Garmin Connect; intervals.icu calendar | See "Workout sources" below. |
 
@@ -38,7 +39,7 @@ and the code at HEAD does not compile.
 | Storage | SQLite with about 80 tables, plus `config.toml`, both in the OS app-data folder. | See "Data and settings". |
 | Secrets | The `keyring` crate (OS keychain) is already used for MQTT and weather keys. | Use it for the Claude and intervals.icu keys. |
 | Keyboard | A few hard-coded keys on the ride screen (Space, F, +/−, G, V) and an unused shortcut table in `src/input/keyboard.rs`. | Phase 4. |
-| Integrations | Strava, TrainingPeaks and Garmin Connect upload clients (the Garmin one uses Connect's private web endpoints; untested by us), MQTT smart-fan control, weather. No intervals.icu. The Strava client keeps its tokens in the OS keychain but reads its app secret from environment variables, and no screen uses it yet. | Keep the Strava client (Phase 7) and the MQTT fan code (dormant until Phase 10). Drop TrainingPeaks, Garmin upload and weather. |
+| Integrations | Strava, TrainingPeaks and Garmin Connect upload clients (the Garmin one uses Connect's private web endpoints; untested by us), MQTT smart-fan control, weather. No intervals.icu. The Strava client keeps its tokens in the OS keychain but reads its app secret from environment variables, and no screen uses it yet. | Keep the Strava client (Phase 7). Drop TrainingPeaks, Garmin upload, MQTT fan control and weather. |
 | Tests | About 5,300 test functions, none of which build today. No trainer abstraction: `SensorManager` calls btleplug directly, and `tests/integration/sensor_mock.rs` only builds byte packets. No fake trainer, no test clock. | Phase 0 adds the test seams. |
 | CI | The Windows and macOS jobs wait for self-hosted runners this fork doesn't have, and workflows run only on `main`/`master`/`develop`. The fork has no Actions runs yet. | Phase 0. |
 | License | `Cargo.toml` and README say MIT, author "Providence IT"; there is no LICENSE file. Fine for personal use. | Keep the attribution. |
@@ -151,7 +152,8 @@ on Windows, macOS and Linux.
   TrainingPeaks and Garmin sync clients, `metrics/analytics/` (keep only what
   NP/TSS/IF need), ANT+ (`sensors/ant/`, `dual_protocol`) and any other sensor code that
   serves only removed features, `.zwo` support, the seeded workouts, and `audio/`
-  (including text-to-speech). Keep the Strava client and the MQTT fan code.
+  (including text-to-speech), and MQTT fan control (`integrations/mqtt/`). Keep the
+  Strava client.
 - Delete upstream's planning tooling: `specs/`, `docs/specs/`, `.specify/`,
   `.auto-claude/`, `.auto-claude-status`, `.claude/commands/speckit.*`,
   `.claude_settings.json`.
@@ -282,17 +284,13 @@ on Windows, macOS and Linux.
   week from the library. The user approves before anything is scheduled.
 
 ### Phase 10 — Optional extras
-- **Smart fan** that follows power or HR. RustRide's fan code sends a 0–100% speed per
-  training zone over MQTT, so it suits a fan whose speed can be set remotely. A plain
-  smart plug is only on/off, which needs simpler logic: switch on above a threshold for
-  some time, off below it for longer, never flapping. Hardware not chosen yet (see
-  Decisions).
 - **OpenBikeControl** over Bluetooth instead of BikeControl's keyboard mode.
 - **Packaged builds** (a macOS `.app` with the Bluetooth permission text, a Windows
   installer) if building from source gets tiresome.
 
-The old Phase 9 (desktop shell) is gone: the app is native, so intervals.icu calls and
-local-network devices aren't blocked the way they were in a browser.
+The old Phase 9 (desktop shell) is gone: the app is native, so intervals.icu calls
+aren't blocked the way they would be in a browser, and the Headwind replaces the
+smart-plug fan idea.
 
 ## Reference projects (study, don't copy unless MIT)
 - VeloDrive (https://github.com/babymastodon/velo-drive, MIT): its fake FTMS trainer,
@@ -305,7 +303,7 @@ local-network devices aren't blocked the way they were in a browser.
 ## Out of scope
 Multiple riders, other trainers, ANT+, treadmills and rowers, video, 3D worlds, racing,
 social and multiplayer, achievements and careers, the mobile companion app, voice
-control, Stream Deck, TrainingPeaks, deep analytics (intervals.icu covers that), `.zwo`,
+control, Stream Deck, fan control, TrainingPeaks, deep analytics (intervals.icu covers that), `.zwo`,
 and Linux as a riding platform.
 
 ## Decisions
@@ -317,11 +315,12 @@ Made 2026-12-13:
    public.
 4. **Audio:** delete RustRide's audio and text-to-speech engine in Phase 0; add simple
    interval beeps in Phase 4.
+5. **Fan:** no fan control in the app. The Wahoo KICKR Headwind runs on its own, so
+   RustRide's MQTT fan code is deleted in Phase 0.
 
 Accepted as proposed (no objection raised): remove `.zwo` in Phase 0; delete
 out-of-scope modules outright (git history keeps them) rather than hiding them behind
 feature flags; plain files in the synced data folder with SQLite only as a local cache;
 `settings.toml` instead of `settings.json`.
 
-Open:
-- **Smart fan hardware** (Phase 10): which plug or fan, and how it's controlled.
+Open: none.
