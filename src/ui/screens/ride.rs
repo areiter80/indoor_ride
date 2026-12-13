@@ -8,33 +8,18 @@
 //! T077: Display current interval, target power, time remaining
 //! T078: Implement pause/resume/skip interval buttons
 //! T079: Implement keyboard shortcuts: +/- for power adjustment
-//! T105: Integrate 3D view into ride screen
-//! T107: Wire power data to World3D::update()
 //! T110: Implement full-screen mode toggle
 //! T111: Implement configurable metric panel layout
 
-use std::collections::HashMap;
 use std::time::Instant;
 
 use egui::{Align, Color32, Layout, RichText, Ui, Vec2};
-use uuid::Uuid;
 
-use crate::integrations::mqtt::fan::FanState;
-use crate::integrations::mqtt::ConnectionState as MqttConnectionState;
-use crate::integrations::weather::{WeatherData, WeatherUnits};
-use crate::metrics::analytics::sweet_spot::SweetSpotRecommender;
 use crate::metrics::calculator::AggregatedMetrics;
 use crate::recording::types::RecordingStatus;
-use crate::sensors::smo2::SmO2Reading;
-use crate::sensors::{CyclingDynamicsData, DynamicsAverages};
 use crate::storage::config::{DashboardLayout, MetricType};
 use crate::ui::theme::zone_colors;
-use crate::sensors::quality::QualityStats;
-use crate::ui::widgets::{
-    BalanceBar, HudConnectionState, InlineHudSensorStatus, MetricDisplay, MetricSize, SmO2Display,
-    SmO2Placeholder, SmO2WidgetSize, WeatherPlaceholder, WeatherWidget, WeatherWidgetSize,
-};
-use crate::video::{VideoFrame, VideoTextureManager};
+use crate::ui::widgets::{MetricDisplay, MetricSize};
 use crate::workouts::types::{SegmentProgress, SegmentType, Workout, WorkoutStatus};
 
 use super::Screen;
@@ -45,7 +30,6 @@ pub enum RideMode {
     #[default]
     FreeRide,
     Workout,
-    World3D,
 }
 
 /// Ride view mode (what content to display on the ride screen).
@@ -96,60 +80,10 @@ pub struct RideScreen {
     pub full_screen_mode: bool,
     /// Dashboard layout configuration
     pub dashboard_layout: DashboardLayout,
-    /// 3D world mode enabled
-    pub world_3d_enabled: bool,
     /// Last frame time for delta calculation
     pub last_frame_time: Option<Instant>,
     /// Athlete's FTP for Sweet Spot calculation
     pub ftp: u16,
-    /// T043: Current route gradient (for incline controller)
-    pub current_gradient: f32,
-    /// T052: Current cycling dynamics data
-    pub dynamics_data: Option<CyclingDynamicsData>,
-    /// T052: Session dynamics averages
-    pub dynamics_averages: DynamicsAverages,
-    /// T052: Whether to show dynamics panel
-    pub show_dynamics_panel: bool,
-    /// T099: Current weather data (if available)
-    pub weather_data: Option<WeatherData>,
-    /// T099: Weather display units
-    pub weather_units: WeatherUnits,
-    /// T099: Whether weather is enabled
-    pub weather_enabled: bool,
-    /// T117: Current SmO2 reading (if sensor connected)
-    pub smo2_reading: Option<SmO2Reading>,
-    /// T117: SmO2 reading history for trend display
-    pub smo2_history: Vec<SmO2Reading>,
-    /// T117: Whether SmO2 display is enabled
-    pub smo2_enabled: bool,
-    /// T125: Whether video panel is enabled
-    pub video_enabled: bool,
-    /// T125: Whether video panel is visible (togglable during ride)
-    pub video_panel_visible: bool,
-    /// T125: Current video frame for display
-    pub video_frame: Option<VideoFrame>,
-    /// T125: Video texture manager for egui rendering
-    pub video_texture_manager: VideoTextureManager,
-    /// T125: Current video playback speed
-    pub video_playback_speed: f32,
-    /// T125: Whether video is paused
-    pub video_paused: bool,
-    /// T009-3.5: Connection quality state for HUD display
-    pub connection_quality_state: HudConnectionState,
-    /// MQTT connection state for fan control status display
-    pub mqtt_connection_state: Option<MqttConnectionState>,
-    /// Whether MQTT is enabled in settings
-    pub mqtt_enabled: bool,
-    /// Fan control panel expanded/collapsed state (T012/6.1)
-    pub fan_control_panel_expanded: bool,
-    /// Current fan states from the fan controller (T012/6.1)
-    pub fan_states: HashMap<Uuid, FanState>,
-    /// Manual speed override value for slider (T012/6.1)
-    pub manual_speed_value: u8,
-    /// Currently selected fan profile ID for manual control (T012/6.1)
-    pub selected_fan_id: Option<Uuid>,
-    /// Pending fan control action to be processed by the app (T012/6.2)
-    pending_fan_action: Option<FanControlAction>,
 }
 
 impl Default for RideScreen {
@@ -171,282 +105,13 @@ impl Default for RideScreen {
             text_event: None,
             full_screen_mode: false,
             dashboard_layout: DashboardLayout::default(),
-            world_3d_enabled: false,
             last_frame_time: None,
             ftp: 200, // Default FTP
-            current_gradient: 0.0,
-            dynamics_data: None,
-            dynamics_averages: DynamicsAverages::default(),
-            show_dynamics_panel: true,
-            weather_data: None,
-            weather_units: WeatherUnits::Metric,
-            weather_enabled: false,
-            smo2_reading: None,
-            smo2_history: Vec::new(),
-            smo2_enabled: false,
-            video_enabled: false,
-            video_panel_visible: true,
-            video_frame: None,
-            video_texture_manager: VideoTextureManager::new(),
-            video_playback_speed: 1.0,
-            video_paused: false,
-            connection_quality_state: HudConnectionState::default(),
-            mqtt_connection_state: None,
-            mqtt_enabled: false,
-            fan_control_panel_expanded: false,
-            fan_states: HashMap::new(),
-            manual_speed_value: 50,
-            selected_fan_id: None,
-            pending_fan_action: None,
         }
     }
 }
 
-impl RideScreen {
-    /// T117: Update current SmO2 reading.
-    pub fn update_smo2(&mut self, reading: Option<SmO2Reading>) {
-        if let Some(ref r) = reading {
-            // Add to history, keeping last 60 readings (~1 minute at 1Hz)
-            self.smo2_history.push(r.clone());
-            if self.smo2_history.len() > 60 {
-                self.smo2_history.remove(0);
-            }
-        }
-        self.smo2_reading = reading;
-    }
-
-    /// T117: Enable or disable SmO2 display.
-    pub fn set_smo2_enabled(&mut self, enabled: bool) {
-        self.smo2_enabled = enabled;
-    }
-
-    /// T117: Clear SmO2 history.
-    pub fn clear_smo2_history(&mut self) {
-        self.smo2_history.clear();
-    }
-
-    /// T099: Update current weather data.
-    pub fn update_weather(&mut self, data: Option<WeatherData>) {
-        self.weather_data = data;
-    }
-
-    /// T099: Set weather display units.
-    pub fn set_weather_units(&mut self, units: WeatherUnits) {
-        self.weather_units = units;
-    }
-
-    /// T099: Enable or disable weather display.
-    pub fn set_weather_enabled(&mut self, enabled: bool) {
-        self.weather_enabled = enabled;
-    }
-
-    /// T125: Update current video frame.
-    pub fn update_video_frame(&mut self, frame: Option<VideoFrame>) {
-        self.video_frame = frame;
-    }
-
-    /// T125: Set video enabled state.
-    pub fn set_video_enabled(&mut self, enabled: bool) {
-        self.video_enabled = enabled;
-        if !enabled {
-            self.video_frame = None;
-            self.video_texture_manager.clear();
-        }
-    }
-
-    /// T125: Toggle video panel visibility.
-    pub fn toggle_video_panel(&mut self) {
-        self.video_panel_visible = !self.video_panel_visible;
-    }
-
-    /// T125: Update video playback speed.
-    pub fn set_video_playback_speed(&mut self, speed: f32) {
-        self.video_playback_speed = speed;
-    }
-
-    /// T125: Set video paused state.
-    pub fn set_video_paused(&mut self, paused: bool) {
-        self.video_paused = paused;
-    }
-
-    /// T009-3.5: Update sensor connection quality for HUD display.
-    ///
-    /// This should be called periodically with the latest quality stats
-    /// from all connected sensors.
-    pub fn update_connection_quality(&mut self, stats: Vec<QualityStats>) {
-        self.connection_quality_state = HudConnectionState::from_stats(stats);
-    }
-
-    /// T009-3.5: Check if any sensor has poor connection quality.
-    pub fn has_poor_connection_quality(&self) -> bool {
-        self.connection_quality_state.has_poor_quality
-    }
-
-    /// T009-3.5: Check if any sensor has degraded connection quality (fair or poor).
-    pub fn has_degraded_connection_quality(&self) -> bool {
-        self.connection_quality_state.has_degraded_quality
-    }
-
-    /// T009-3.5: Get the number of connected sensors.
-    pub fn connected_sensor_count(&self) -> usize {
-        self.connection_quality_state.connected_count
-    }
-
-    /// Update MQTT connection state for status display.
-    ///
-    /// This should be called periodically with the latest connection state
-    /// from the MQTT client to show fan control status in the ride screen.
-    pub fn update_mqtt_state(&mut self, state: MqttConnectionState, enabled: bool) {
-        self.mqtt_connection_state = Some(state);
-        self.mqtt_enabled = enabled;
-    }
-
-    /// Set whether MQTT is enabled.
-    pub fn set_mqtt_enabled(&mut self, enabled: bool) {
-        self.mqtt_enabled = enabled;
-    }
-
-    /// Check if MQTT is connected.
-    pub fn is_mqtt_connected(&self) -> bool {
-        matches!(
-            self.mqtt_connection_state,
-            Some(MqttConnectionState::Connected)
-        )
-    }
-
-    /// Check if MQTT is reconnecting.
-    pub fn is_mqtt_reconnecting(&self) -> bool {
-        matches!(
-            self.mqtt_connection_state,
-            Some(MqttConnectionState::Reconnecting { .. })
-        )
-    }
-
-    /// Get the MQTT status text for display.
-    pub fn mqtt_status_text(&self) -> &str {
-        match &self.mqtt_connection_state {
-            Some(MqttConnectionState::Connected) => "Fan Connected",
-            Some(MqttConnectionState::Connecting) => "Connecting...",
-            Some(MqttConnectionState::Reconnecting { attempt }) => {
-                // Return static string, attempt can be shown separately
-                let _ = attempt; // Acknowledge we're ignoring attempt for now
-                "Reconnecting..."
-            }
-            Some(MqttConnectionState::ConnectionLost) => "Connection Lost",
-            Some(MqttConnectionState::Disconnected) | None => "Fan Disconnected",
-        }
-    }
-
-    /// Get the MQTT status color for display.
-    pub fn mqtt_status_color(&self) -> Color32 {
-        match &self.mqtt_connection_state {
-            Some(MqttConnectionState::Connected) => Color32::from_rgb(52, 168, 83), // Green
-            Some(MqttConnectionState::Connecting) => Color32::from_rgb(66, 133, 244), // Blue
-            Some(MqttConnectionState::Reconnecting { .. }) => Color32::from_rgb(251, 188, 4), // Yellow
-            Some(MqttConnectionState::ConnectionLost) => Color32::from_rgb(234, 67, 53), // Red
-            Some(MqttConnectionState::Disconnected) | None => Color32::GRAY,
-        }
-    }
-
-    /// Get the MQTT status icon for display.
-    pub fn mqtt_status_icon(&self) -> &str {
-        match &self.mqtt_connection_state {
-            Some(MqttConnectionState::Connected) => "🌀", // Fan/wind icon
-            Some(MqttConnectionState::Connecting) => "⏳",
-            Some(MqttConnectionState::Reconnecting { .. }) => "🔄",
-            Some(MqttConnectionState::ConnectionLost) => "⚠",
-            Some(MqttConnectionState::Disconnected) | None => "○",
-        }
-    }
-
-    /// T012/6.1: Update fan states from the fan controller.
-    ///
-    /// This should be called periodically with the latest fan states
-    /// so the ride screen can display current fan speed and status.
-    pub fn update_fan_states(&mut self, states: HashMap<Uuid, FanState>) {
-        // Select the first fan if none is selected and we have states
-        if self.selected_fan_id.is_none() && !states.is_empty() {
-            self.selected_fan_id = states.keys().next().copied();
-        }
-
-        // Update manual speed value to match current speed if in auto mode
-        if let Some(id) = self.selected_fan_id {
-            if let Some(state) = states.get(&id) {
-                if state.auto_mode {
-                    self.manual_speed_value = state.current_speed;
-                }
-            }
-        }
-
-        self.fan_states = states;
-    }
-
-    /// T012/6.1: Toggle the fan control panel visibility.
-    pub fn toggle_fan_control_panel(&mut self) {
-        self.fan_control_panel_expanded = !self.fan_control_panel_expanded;
-    }
-
-    /// T012/6.1: Set the fan control panel visibility.
-    pub fn set_fan_control_panel_expanded(&mut self, expanded: bool) {
-        self.fan_control_panel_expanded = expanded;
-    }
-
-    /// T012/6.1: Get the currently selected fan state.
-    pub fn get_selected_fan_state(&self) -> Option<&FanState> {
-        self.selected_fan_id
-            .as_ref()
-            .and_then(|id| self.fan_states.get(id))
-    }
-
-    /// T012/6.1: Get the current fan speed for display.
-    pub fn get_current_fan_speed(&self) -> u8 {
-        self.get_selected_fan_state()
-            .map(|s| s.current_speed)
-            .unwrap_or(0)
-    }
-
-    /// T012/6.1: Check if fan is in auto mode.
-    pub fn is_fan_auto_mode(&self) -> bool {
-        self.get_selected_fan_state()
-            .map(|s| s.auto_mode)
-            .unwrap_or(true)
-    }
-
-    /// T012/6.1: Check if fan is currently on.
-    pub fn is_fan_on(&self) -> bool {
-        self.get_selected_fan_state()
-            .map(|s| s.is_on)
-            .unwrap_or(false)
-    }
-
-    /// T012/6.1: Select a fan profile for manual control.
-    pub fn select_fan(&mut self, id: Uuid) {
-        if self.fan_states.contains_key(&id) {
-            self.selected_fan_id = Some(id);
-            // Update manual speed value to match selected fan
-            if let Some(state) = self.fan_states.get(&id) {
-                self.manual_speed_value = state.current_speed;
-            }
-        }
-    }
-
-    /// T012/6.1: Set the manual speed value from slider.
-    ///
-    /// This only updates the local value; the actual speed change
-    /// is triggered by the app when it processes the change.
-    pub fn set_manual_speed_value(&mut self, speed: u8) {
-        self.manual_speed_value = speed.min(100);
-    }
-
-    /// T012/6.2: Take the pending fan control action if any.
-    ///
-    /// Returns and clears the pending action. The app should call this
-    /// each frame to check for and process user interactions with the
-    /// fan control panel.
-    pub fn take_pending_fan_action(&mut self) -> Option<FanControlAction> {
-        self.pending_fan_action.take()
-    }
-}
+impl RideScreen {}
 
 impl RideScreen {
     /// Create a new ride screen.
@@ -478,20 +143,6 @@ impl RideScreen {
         self.workout = Some(workout);
         self.workout_status = WorkoutStatus::InProgress;
         self.power_offset = 0;
-    }
-
-    /// Start a 3D world ride.
-    pub fn start_world_ride(&mut self) {
-        self.mode = RideMode::World3D;
-        self.recording_status = RecordingStatus::Recording;
-        self.is_paused = false;
-        self.elapsed_seconds = 0;
-        self.metrics = AggregatedMetrics::default();
-        self.workout = None;
-        self.workout_status = WorkoutStatus::NotStarted;
-        self.power_offset = 0;
-        self.world_3d_enabled = true;
-        self.last_frame_time = Some(Instant::now());
     }
 
     /// Get the delta time since the last frame for 3D updates.
@@ -548,11 +199,6 @@ impl RideScreen {
             }
         }
 
-        // T012/6.1: Fan control panel toggle shortcut (G key)
-        if ui.input(|i| i.key_pressed(egui::Key::G)) {
-            self.toggle_fan_control_panel();
-        }
-
         if self.full_screen_mode {
             // Full-screen mode: show only essential metrics in large format
             self.render_full_screen_mode(ui);
@@ -584,48 +230,6 @@ impl RideScreen {
                 // Secondary metrics
                 self.render_secondary_metrics(ui);
 
-                // Cycling dynamics panel (T052)
-                if self.show_dynamics_panel {
-                    ui.add_space(8.0);
-                    ui.horizontal(|ui| {
-                        ui.add_space((ui.available_width() - 220.0) / 2.0);
-                        self.render_dynamics_panel(ui);
-                    });
-                }
-
-                // T117: SmO2 display panel
-                if self.smo2_enabled {
-                    ui.add_space(8.0);
-                    ui.horizontal(|ui| {
-                        ui.add_space((ui.available_width() - 140.0) / 2.0);
-                        if let Some(ref reading) = self.smo2_reading {
-                            SmO2Display::new(reading)
-                                .with_size(SmO2WidgetSize::Standard)
-                                .with_history(&self.smo2_history)
-                                .show(ui);
-                        } else {
-                            SmO2Placeholder::not_connected().show(ui);
-                        }
-                    });
-                }
-
-                // T012/6.1: Fan control panel (collapsible)
-                // T012/6.2: Actions from the panel are stored in pending_fan_action
-                // and processed by the app via take_pending_fan_action()
-                if self.mqtt_enabled && !self.fan_states.is_empty() {
-                    ui.add_space(8.0);
-                    ui.horizontal(|ui| {
-                        ui.add_space((ui.available_width() - 260.0) / 2.0);
-                        self.render_fan_control_panel(ui);
-                    });
-                }
-
-                // T125: Video panel (togglable scenic video display)
-                if self.video_enabled && self.video_panel_visible {
-                    ui.add_space(8.0);
-                    self.render_video_panel(ui);
-                }
-
                 // Spacer
                 ui.add_space(ui.available_height() - 60.0);
 
@@ -653,7 +257,6 @@ impl RideScreen {
             let mode_text = match self.mode {
                 RideMode::FreeRide => "Free Ride",
                 RideMode::Workout => "Workout",
-                RideMode::World3D => "3D World",
             };
             ui.label(RichText::new(mode_text).size(18.0).strong());
 
@@ -669,37 +272,6 @@ impl RideScreen {
                 _ => ("○", Color32::GRAY),
             };
             ui.label(RichText::new(status_icon).color(status_color));
-
-            // T009-3.5: Inline sensor connection quality indicator
-            if self.connection_quality_state.should_show() {
-                ui.add_space(8.0);
-                ui.separator();
-                ui.add_space(4.0);
-                InlineHudSensorStatus::from_state(self.connection_quality_state.clone()).show(ui);
-            }
-
-            // MQTT/Fan control status indicator
-            if self.mqtt_enabled {
-                ui.add_space(8.0);
-                ui.separator();
-                ui.add_space(4.0);
-                self.render_mqtt_status_inline(ui);
-            }
-
-            // T099: Weather widget (compact, in top bar)
-            if self.weather_enabled {
-                ui.add_space(8.0);
-                if let Some(ref weather) = self.weather_data {
-                    WeatherWidget::new(weather, self.weather_units)
-                        .with_size(WeatherWidgetSize::Compact)
-                        .with_feels_like(false)
-                        .show(ui);
-                } else {
-                    WeatherPlaceholder::loading()
-                        .with_size(WeatherWidgetSize::Compact)
-                        .show(ui);
-                }
-            }
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 // Full-screen button
@@ -845,13 +417,6 @@ impl RideScreen {
                 }
             });
         }
-
-        // T112: Sweet Spot zone indicator
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            ui.add_space((ui.available_width() - 200.0) / 2.0);
-            self.render_sweet_spot_indicator(ui);
-        });
     }
 
     /// Render the bottom control buttons.
@@ -1117,24 +682,6 @@ impl RideScreen {
                     } else {
                         ui.label(RichText::new("●").color(Color32::from_rgb(234, 67, 53)));
                     }
-
-                    // T009-3.5: Connection quality indicator in full-screen mode
-                    if self.connection_quality_state.should_show() {
-                        ui.add_space(12.0);
-                        InlineHudSensorStatus::from_state(self.connection_quality_state.clone()).show(ui);
-                    }
-
-                    // MQTT/Fan control status indicator in full-screen mode
-                    if self.mqtt_enabled {
-                        ui.add_space(12.0);
-                        self.render_mqtt_status_compact(ui);
-                    }
-
-                    // T012/6.1: Fan speed indicator in full-screen mode
-                    if self.mqtt_enabled && !self.fan_states.is_empty() {
-                        ui.add_space(12.0);
-                        self.render_fan_control_compact(ui);
-                    }
                 });
             });
 
@@ -1300,13 +847,12 @@ impl RideScreen {
                     .with_size(size)
                     .show(ui);
             }
-            MetricType::Cadence3s => {
-                MetricDisplay::cadence_3s(self.metrics.cadence_3s_avg)
-                    .with_size(size)
-                    .show(ui);
-            }
-            MetricType::Cadence10s => {
-                MetricDisplay::cadence_10s(self.metrics.cadence_10s_avg)
+            MetricType::CadenceZone => {
+                let zone = self
+                    .metrics
+                    .cadence_zone
+                    .map_or("-".to_string(), |z| format!("Z{z}"));
+                MetricDisplay::new(zone, "", "Cadence zone")
                     .with_size(size)
                     .show(ui);
             }
@@ -1452,95 +998,9 @@ impl RideScreen {
         }
     }
 
-    /// Check if current power is in Sweet Spot zone (88-94% FTP).
-    ///
-    /// T112: Add live Sweet Spot zone indicator to ride screen.
-    pub fn is_in_sweet_spot(&self) -> bool {
-        if let Some(power) = self.metrics.power_instant {
-            let recommender = SweetSpotRecommender::new(self.ftp);
-            let (min, max) = recommender
-                .zone_power_range(crate::metrics::analytics::sweet_spot::IntensityZone::SweetSpot);
-            power >= min && power <= max
-        } else {
-            false
-        }
-    }
-
-    /// Get Sweet Spot zone power range.
-    pub fn sweet_spot_range(&self) -> (u16, u16) {
-        let recommender = SweetSpotRecommender::new(self.ftp);
-        recommender
-            .zone_power_range(crate::metrics::analytics::sweet_spot::IntensityZone::SweetSpot)
-    }
-
-    /// Render the Sweet Spot zone indicator.
-    ///
-    /// Shows a visual indicator when rider is in the Sweet Spot zone.
-    pub fn render_sweet_spot_indicator(&self, ui: &mut Ui) {
-        let (min, max) = self.sweet_spot_range();
-        let in_sweet_spot = self.is_in_sweet_spot();
-
-        ui.horizontal(|ui| {
-            // Sweet Spot indicator badge
-            let (bg_color, text_color, icon) = if in_sweet_spot {
-                (
-                    Color32::from_rgb(255, 140, 0), // Orange background when in zone
-                    Color32::WHITE,
-                    "●",
-                )
-            } else {
-                (ui.visuals().faint_bg_color, Color32::GRAY, "○")
-            };
-
-            let frame = egui::Frame::new()
-                .fill(bg_color)
-                .inner_margin(egui::Margin::symmetric(8, 4))
-                .corner_radius(4.0);
-
-            frame.show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(icon).color(text_color));
-                    ui.label(RichText::new("Sweet Spot").color(text_color).strong());
-                    ui.label(
-                        RichText::new(format!("{}-{}W", min, max))
-                            .color(text_color)
-                            .small(),
-                    );
-                });
-            });
-        });
-    }
-
     /// Set the athlete's FTP for Sweet Spot calculations.
     pub fn set_ftp(&mut self, ftp: u16) {
         self.ftp = ftp;
-    }
-
-    /// T043: Set the current route gradient for incline controller.
-    ///
-    /// This is typically called from World3D updates with the route gradient.
-    pub fn set_gradient(&mut self, gradient: f32) {
-        self.current_gradient = gradient;
-    }
-
-    /// T043: Get the current route gradient.
-    pub fn get_gradient(&self) -> f32 {
-        self.current_gradient
-    }
-
-    /// T052: Update cycling dynamics data.
-    pub fn update_dynamics(&mut self, data: Option<CyclingDynamicsData>) {
-        self.dynamics_data = data;
-    }
-
-    /// T052: Update cycling dynamics session averages.
-    pub fn update_dynamics_averages(&mut self, averages: DynamicsAverages) {
-        self.dynamics_averages = averages;
-    }
-
-    /// T052: Toggle dynamics panel visibility.
-    pub fn toggle_dynamics_panel(&mut self) {
-        self.show_dynamics_panel = !self.show_dynamics_panel;
     }
 
     /// T091: Set the current view mode.
@@ -1584,469 +1044,4 @@ impl RideScreen {
         self.full_screen_mode = !self.full_screen_mode;
         tracing::debug!("Fullscreen mode: {}", self.full_screen_mode);
     }
-
-    /// T052: Render cycling dynamics panel.
-    ///
-    /// Shows L/R power balance visualization and extended metrics
-    /// when dynamics data is available from the power meter.
-    fn render_dynamics_panel(&self, ui: &mut Ui) {
-        // Only show if we have dynamics data or user wants to see the panel
-        if !self.show_dynamics_panel {
-            return;
-        }
-
-        // Check if we have meaningful dynamics data
-        let has_dynamics = self
-            .dynamics_data
-            .as_ref()
-            .is_some_and(|d| d.balance.left_percent != 50.0 || d.balance.right_percent != 50.0);
-
-        if !has_dynamics && self.dynamics_data.is_none() {
-            return;
-        }
-
-        let frame = egui::Frame::new()
-            .fill(ui.visuals().faint_bg_color)
-            .inner_margin(8.0)
-            .corner_radius(4.0);
-
-        frame.show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Power Balance").size(14.0).strong());
-
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    // Show session average if available
-                    let avg = &self.dynamics_averages;
-                    if avg.avg_left_balance != 50.0 || avg.avg_right_balance != 50.0 {
-                        ui.label(
-                            RichText::new(format!(
-                                "Avg: {:.0}/{:.0}",
-                                avg.avg_left_balance, avg.avg_right_balance
-                            ))
-                            .size(11.0)
-                            .weak(),
-                        );
-                    }
-                });
-            });
-
-            ui.add_space(4.0);
-
-            // Compact balance bar for inline display
-            if let Some(ref data) = self.dynamics_data {
-                BalanceBar::new(data.balance.left_percent, data.balance.right_percent)
-                    .with_size(ui.available_width().min(200.0), 20.0)
-                    .show(ui);
-
-                // Show extended metrics if available
-                let smoothness = &data.smoothness;
-                let torque = &data.torque_effectiveness;
-
-                if smoothness.combined_percent > 0.0 || torque.combined_percent > 0.0 {
-                    ui.add_space(8.0);
-
-                    ui.horizontal(|ui| {
-                        // Pedal smoothness
-                        if smoothness.combined_percent > 0.0 {
-                            ui.vertical(|ui| {
-                                ui.label(RichText::new("Smoothness").size(10.0).weak());
-                                ui.label(format!(
-                                    "L:{:.0}% R:{:.0}%",
-                                    smoothness.left_percent, smoothness.right_percent
-                                ));
-                            });
-
-                            ui.add_space(16.0);
-                        }
-
-                        // Torque effectiveness
-                        if torque.combined_percent > 0.0 {
-                            ui.vertical(|ui| {
-                                ui.label(RichText::new("Torque Eff.").size(10.0).weak());
-                                ui.label(format!(
-                                    "L:{:.0}% R:{:.0}%",
-                                    torque.left_percent, torque.right_percent
-                                ));
-                            });
-                        }
-                    });
-                }
-            } else {
-                // Show placeholder when no data
-                ui.label(
-                    RichText::new("Waiting for dynamics data...")
-                        .weak()
-                        .italics(),
-                );
-            }
-        });
-    }
-
-    /// T125: Render video panel for scenic ride video display.
-    ///
-    /// Shows the video frame synchronized to ride speed, with playback controls
-    /// and status information. The video panel can be toggled on/off during a ride.
-    fn render_video_panel(&mut self, ui: &mut Ui) {
-        let available_width = ui.available_width();
-        let panel_width = (available_width * 0.6).clamp(400.0, 800.0);
-        let panel_height = panel_width * 9.0 / 16.0; // 16:9 aspect ratio
-
-        ui.horizontal(|ui| {
-            ui.add_space((available_width - panel_width) / 2.0);
-
-            let frame = egui::Frame::new()
-                .fill(Color32::BLACK)
-                .inner_margin(0.0)
-                .corner_radius(8.0)
-                .stroke(egui::Stroke::new(1.0, Color32::from_gray(60)));
-
-            frame.show(ui, |ui| {
-                ui.set_min_size(Vec2::new(panel_width, panel_height));
-
-                // Update texture if we have a new frame
-                if let Some(ref video_frame) = self.video_frame {
-                    self.video_texture_manager
-                        .update_frame(ui.ctx(), video_frame);
-                }
-
-                // Render video frame or placeholder
-                if let Some(handle) = self.video_texture_manager.get_handle() {
-                    // Render the video texture
-                    let image_size = egui::vec2(panel_width, panel_height);
-                    let image = egui::Image::new((handle.texture_id(), image_size))
-                        .fit_to_exact_size(image_size);
-                    ui.add(image);
-                } else {
-                    // No video frame available - show placeholder
-                    ui.vertical_centered(|ui| {
-                        ui.add_space(panel_height / 2.0 - 30.0);
-                        ui.label(RichText::new("🎬").size(48.0).color(Color32::from_gray(80)));
-                        ui.label(
-                            RichText::new("No video loaded")
-                                .size(14.0)
-                                .color(Color32::from_gray(100)),
-                        );
-                    });
-                }
-
-                // Overlay with playback info
-                let overlay_rect = ui.min_rect();
-                let painter = ui.painter();
-
-                // Speed indicator (bottom-left)
-                let speed_text = if self.video_paused {
-                    "⏸ Paused".to_string()
-                } else {
-                    format!("▶ {:.1}x", self.video_playback_speed)
-                };
-                let speed_pos = overlay_rect.left_bottom() + egui::vec2(8.0, -8.0);
-                painter.text(
-                    speed_pos,
-                    egui::Align2::LEFT_BOTTOM,
-                    speed_text,
-                    egui::FontId::proportional(12.0),
-                    Color32::from_rgba_unmultiplied(255, 255, 255, 200),
-                );
-
-                // Toggle button indicator (bottom-right)
-                let toggle_text = "V: toggle video";
-                let toggle_pos = overlay_rect.right_bottom() + egui::vec2(-8.0, -8.0);
-                painter.text(
-                    toggle_pos,
-                    egui::Align2::RIGHT_BOTTOM,
-                    toggle_text,
-                    egui::FontId::proportional(10.0),
-                    Color32::from_rgba_unmultiplied(255, 255, 255, 120),
-                );
-            });
-        });
-
-        // Handle keyboard shortcut to toggle video panel
-        if ui.input(|i| i.key_pressed(egui::Key::V)) {
-            self.video_panel_visible = !self.video_panel_visible;
-        }
-    }
-
-    /// Render inline MQTT/fan control status indicator.
-    ///
-    /// Shows a compact status indicator in the top bar displaying
-    /// the current MQTT connection state for fan control.
-    fn render_mqtt_status_inline(&self, ui: &mut Ui) {
-        let icon = self.mqtt_status_icon();
-        let text = self.mqtt_status_text();
-        let color = self.mqtt_status_color();
-
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(icon).size(14.0).color(color));
-            ui.label(RichText::new(text).size(12.0).color(color));
-        });
-    }
-
-    /// Render compact MQTT status for full-screen mode.
-    ///
-    /// Shows a minimal status indicator suitable for full-screen display
-    /// without cluttering the interface.
-    fn render_mqtt_status_compact(&self, ui: &mut Ui) {
-        let icon = self.mqtt_status_icon();
-        let color = self.mqtt_status_color();
-
-        // Only show non-connected states as compact indicator in full-screen
-        // Connected state can be more subtle
-        let show_text = !matches!(
-            self.mqtt_connection_state,
-            Some(MqttConnectionState::Connected)
-        );
-
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(icon).size(12.0).color(color));
-            if show_text {
-                ui.label(RichText::new(self.mqtt_status_text()).size(10.0).color(color));
-            }
-        });
-    }
-
-    /// T012/6.1: Render collapsible fan control panel.
-    ///
-    /// Shows current fan speed, mode indicator, and manual override slider
-    /// when the panel is expanded. The header is always visible when MQTT
-    /// is enabled and connected, allowing users to expand/collapse the panel.
-    ///
-    /// T012/6.2: Actions are stored in pending_fan_action and can be retrieved
-    /// via take_pending_fan_action() for the app to process.
-    pub fn render_fan_control_panel(&mut self, ui: &mut Ui) {
-        // Only show if MQTT is enabled and we have fan states
-        if !self.mqtt_enabled || self.fan_states.is_empty() {
-            return;
-        }
-
-        let mut action = None;
-
-        let frame = egui::Frame::new()
-            .fill(ui.visuals().faint_bg_color)
-            .inner_margin(8.0)
-            .corner_radius(4.0);
-
-        frame.show(ui, |ui| {
-            ui.set_min_width(220.0);
-
-            // Collapsible header
-            ui.horizontal(|ui| {
-                // Expand/collapse toggle button
-                let toggle_icon = if self.fan_control_panel_expanded {
-                    "▼"
-                } else {
-                    "▶"
-                };
-                if ui
-                    .add(egui::Button::new(RichText::new(toggle_icon).size(10.0)).frame(false))
-                    .clicked()
-                {
-                    self.fan_control_panel_expanded = !self.fan_control_panel_expanded;
-                }
-
-                // Fan icon and title
-                ui.label(RichText::new("🌀").size(14.0));
-                ui.label(RichText::new("Fan Control").size(14.0).strong());
-
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    // Current speed display
-                    let speed = self.get_current_fan_speed();
-                    let speed_color = self.fan_speed_color(speed);
-                    ui.label(
-                        RichText::new(format!("{}%", speed))
-                            .size(14.0)
-                            .strong()
-                            .color(speed_color),
-                    );
-
-                    // Mode indicator (Auto/Manual)
-                    let (mode_text, mode_color) = if self.is_fan_auto_mode() {
-                        ("AUTO", Color32::from_rgb(52, 168, 83)) // Green
-                    } else {
-                        ("MANUAL", Color32::from_rgb(251, 188, 4)) // Yellow
-                    };
-                    ui.label(RichText::new(mode_text).size(10.0).color(mode_color));
-                });
-            });
-
-            // Expanded content with slider and controls
-            if self.fan_control_panel_expanded {
-                ui.add_space(8.0);
-                ui.separator();
-                ui.add_space(8.0);
-
-                // Speed slider
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("Speed:").size(12.0));
-
-                    // Slider for manual speed control
-                    let mut speed = self.manual_speed_value as f32;
-                    let slider_response = ui.add(
-                        egui::Slider::new(&mut speed, 0.0..=100.0)
-                            .step_by(5.0)
-                            .suffix("%")
-                            .clamp_to_range(true),
-                    );
-
-                    // Update value and check for changes
-                    let new_speed = speed as u8;
-                    if new_speed != self.manual_speed_value {
-                        self.manual_speed_value = new_speed;
-                    }
-
-                    // Trigger speed change when slider is released
-                    if slider_response.drag_stopped() || slider_response.lost_focus() {
-                        if let Some(id) = self.selected_fan_id {
-                            action = Some(FanControlAction::SetSpeed {
-                                fan_id: id,
-                                speed: new_speed,
-                            });
-                        }
-                    }
-                });
-
-                ui.add_space(4.0);
-
-                // Speed preset buttons
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("Quick:").size(11.0).weak());
-
-                    for (label, speed) in [("Off", 0), ("Low", 25), ("Med", 50), ("High", 75), ("Max", 100)] {
-                        if ui
-                            .add(egui::Button::new(RichText::new(label).size(10.0)).min_size(Vec2::new(36.0, 20.0)))
-                            .clicked()
-                        {
-                            self.manual_speed_value = speed;
-                            if let Some(id) = self.selected_fan_id {
-                                action = Some(FanControlAction::SetSpeed {
-                                    fan_id: id,
-                                    speed,
-                                });
-                            }
-                        }
-                    }
-                });
-
-                ui.add_space(4.0);
-
-                // Auto mode toggle button
-                ui.horizontal(|ui| {
-                    let auto_mode = self.is_fan_auto_mode();
-                    let button_text = if auto_mode {
-                        "Switch to Manual"
-                    } else {
-                        "Switch to Auto"
-                    };
-
-                    if ui.button(button_text).clicked() {
-                        if let Some(id) = self.selected_fan_id {
-                            action = Some(FanControlAction::SetAutoMode {
-                                fan_id: id,
-                                enabled: !auto_mode,
-                            });
-                        }
-                    }
-
-                    // Show current zone if in auto mode
-                    if auto_mode {
-                        if let Some(state) = self.get_selected_fan_state() {
-                            ui.label(
-                                RichText::new(format!("Zone {}", state.last_zone))
-                                    .size(11.0)
-                                    .weak(),
-                            );
-                        }
-                    }
-                });
-
-                // Multiple fans selector (if more than one fan)
-                if self.fan_states.len() > 1 {
-                    ui.add_space(8.0);
-                    ui.separator();
-                    ui.add_space(4.0);
-
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new("Fans:").size(11.0).weak());
-
-                        // Show buttons for each fan
-                        let fan_ids: Vec<Uuid> = self.fan_states.keys().copied().collect();
-                        for (idx, id) in fan_ids.iter().enumerate() {
-                            let is_selected = Some(*id) == self.selected_fan_id;
-                            let button = egui::Button::new(
-                                RichText::new(format!("Fan {}", idx + 1))
-                                    .size(10.0)
-                                    .color(if is_selected {
-                                        Color32::WHITE
-                                    } else {
-                                        ui.visuals().text_color()
-                                    }),
-                            )
-                            .fill(if is_selected {
-                                Color32::from_rgb(66, 133, 244)
-                            } else {
-                                ui.visuals().widgets.inactive.bg_fill
-                            });
-
-                            if ui.add(button).clicked() {
-                                self.select_fan(*id);
-                            }
-                        }
-                    });
-                }
-
-                // Hint for keyboard shortcut
-                ui.add_space(4.0);
-                ui.label(RichText::new("Press G to toggle panel").size(9.0).weak());
-            }
-        });
-
-        // T012/6.2: Store the action for the app to retrieve
-        if action.is_some() {
-            self.pending_fan_action = action;
-        }
-    }
-
-    /// Get color for fan speed display based on speed percentage.
-    fn fan_speed_color(&self, speed: u8) -> Color32 {
-        if speed == 0 {
-            Color32::GRAY
-        } else if speed <= 25 {
-            Color32::from_rgb(52, 168, 83) // Green - low
-        } else if speed <= 50 {
-            Color32::from_rgb(66, 133, 244) // Blue - medium
-        } else if speed <= 75 {
-            Color32::from_rgb(251, 188, 4) // Yellow - high
-        } else {
-            Color32::from_rgb(234, 67, 53) // Red - max
-        }
-    }
-
-    /// T012/6.1: Render compact fan control indicator for full-screen mode.
-    ///
-    /// Shows just the fan speed in a minimal format suitable for full-screen display.
-    fn render_fan_control_compact(&self, ui: &mut Ui) {
-        if !self.mqtt_enabled || self.fan_states.is_empty() {
-            return;
-        }
-
-        let speed = self.get_current_fan_speed();
-        let color = self.fan_speed_color(speed);
-
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("🌀").size(12.0));
-            ui.label(RichText::new(format!("{}%", speed)).size(12.0).color(color));
-        });
-    }
-}
-
-/// Actions that can be triggered from the fan control panel.
-///
-/// These actions need to be processed by the app to actually
-/// communicate with the fan controller.
-#[derive(Debug, Clone)]
-pub enum FanControlAction {
-    /// Set the fan speed to a specific value (0-100%)
-    SetSpeed { fan_id: Uuid, speed: u8 },
-    /// Toggle auto/manual mode for a fan
-    SetAutoMode { fan_id: Uuid, enabled: bool },
 }

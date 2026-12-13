@@ -1,12 +1,9 @@
 //! FIT file export functionality for ride data.
 //!
-//! T050: Update FIT export to include cycling dynamics fields.
-//!
 //! Implements FIT (Flexible and Interoperable Data Transfer) binary format export
-//! according to the ANT+ FIT SDK specification. Includes support for:
+//! according to the Garmin FIT SDK specification. Includes support for:
 //! - File header and CRC
 //! - Activity, session, lap, and record messages
-//! - Cycling dynamics (L/R balance, torque effectiveness, pedal smoothness)
 //! - Multiple laps based on workout segments/intervals
 //! - Workout structure integration for automatic lap boundaries
 
@@ -114,23 +111,11 @@ impl LapData {
             }
         }
 
-        let avg_hr = if hr_count > 0 {
-            Some((hr_sum / hr_count) as u8)
-        } else {
-            None
-        };
+        let avg_hr = hr_sum.checked_div(hr_count).map(|v| v as u8);
 
-        let avg_cadence = if cadence_count > 0 {
-            Some((cadence_sum / cadence_count) as u8)
-        } else {
-            None
-        };
+        let avg_cadence = cadence_sum.checked_div(cadence_count).map(|v| v as u8);
 
-        let avg_power = if power_count > 0 {
-            Some((power_sum / power_count) as u16)
-        } else {
-            None
-        };
+        let avg_power = power_sum.checked_div(power_count).map(|v| v as u16);
 
         Some(LapData {
             start_time,
@@ -176,12 +161,9 @@ impl LapData {
 
             // Only create a lap if we have samples in this range
             if current_index < end_index {
-                if let Some(lap) = LapData::from_samples(
-                    samples,
-                    current_index,
-                    end_index,
-                    ride_start_time,
-                ) {
+                if let Some(lap) =
+                    LapData::from_samples(samples, current_index, end_index, ride_start_time)
+                {
                     laps.push(lap);
                 }
             }
@@ -239,17 +221,7 @@ mod field_type {
     pub const CADENCE: u8 = 4;
     pub const DISTANCE: u8 = 5;
     pub const SPEED: u8 = 6;
-    pub const LEFT_RIGHT_BALANCE: u8 = 30;
-    pub const LEFT_TORQUE_EFFECTIVENESS: u8 = 57;
-    pub const RIGHT_TORQUE_EFFECTIVENESS: u8 = 58;
-    pub const LEFT_PEDAL_SMOOTHNESS: u8 = 59;
-    pub const RIGHT_PEDAL_SMOOTHNESS: u8 = 60;
     pub const _CALORIES: u8 = 33; // Reserved for future use
-                                  // T130: Power phase fields for extended pedal metrics
-    pub const LEFT_POWER_PHASE: u8 = 69; // Start/end as 2x u16 (degrees * 256 / 360)
-    pub const LEFT_POWER_PHASE_PEAK: u8 = 70; // Peak as 2x u16
-    pub const RIGHT_POWER_PHASE: u8 = 71;
-    pub const RIGHT_POWER_PHASE_PEAK: u8 = 72;
 }
 
 /// FIT base types
@@ -400,6 +372,10 @@ impl FitWriter {
         let data_size_bytes = data_size.to_le_bytes();
         data[4..8].copy_from_slice(&data_size_bytes);
 
+        // The header CRC covers the data size, so recompute it now that the size is known
+        let header_crc = calculate_crc(&data[0..12]);
+        data[12..14].copy_from_slice(&header_crc.to_le_bytes());
+
         // Calculate CRC for the entire file (excluding the final CRC itself)
         let file_crc = calculate_crc(&data[..]);
         data.extend_from_slice(&file_crc.to_le_bytes());
@@ -429,7 +405,7 @@ fn calculate_crc(data: &[u8]) -> u16 {
     crc
 }
 
-/// Export a ride to FIT format with cycling dynamics support.
+/// Export a ride to FIT format.
 pub fn export_fit(ride: &Ride, samples: &[RideSample]) -> Result<Vec<u8>, ExportError> {
     if samples.is_empty() {
         return Err(ExportError::NoData);
@@ -449,28 +425,8 @@ pub fn export_fit(ride: &Ride, samples: &[RideSample]) -> Result<Vec<u8>, Export
     // Write Event message (timer start)
     write_event(&mut writer, ride.started_at, 0, 0)?; // timer start
 
-    // Check if any sample has dynamics data
-    let has_dynamics = samples.iter().any(|s| {
-        s.left_right_balance.is_some()
-            || s.left_torque_effectiveness.is_some()
-            || s.right_torque_effectiveness.is_some()
-            || s.left_pedal_smoothness.is_some()
-            || s.right_pedal_smoothness.is_some()
-    });
-
-    // T130: Check if any sample has power phase data
-    let has_power_phase = samples
-        .iter()
-        .any(|s| s.left_power_phase_start.is_some() || s.right_power_phase_start.is_some());
-
     // Write Record messages for each sample
-    write_records(
-        &mut writer,
-        ride.started_at,
-        samples,
-        has_dynamics,
-        has_power_phase,
-    )?;
+    write_records(&mut writer, ride.started_at, samples)?;
 
     // Write Event message (timer stop)
     let end_time = ride.ended_at.unwrap_or(ride.started_at);
@@ -529,28 +485,8 @@ pub fn export_fit_with_laps(
     // Write Event message (timer start)
     write_event(&mut writer, ride.started_at, 0, 0)?; // timer start
 
-    // Check if any sample has dynamics data
-    let has_dynamics = samples.iter().any(|s| {
-        s.left_right_balance.is_some()
-            || s.left_torque_effectiveness.is_some()
-            || s.right_torque_effectiveness.is_some()
-            || s.left_pedal_smoothness.is_some()
-            || s.right_pedal_smoothness.is_some()
-    });
-
-    // Check if any sample has power phase data
-    let has_power_phase = samples
-        .iter()
-        .any(|s| s.left_power_phase_start.is_some() || s.right_power_phase_start.is_some());
-
     // Write Record messages for each sample
-    write_records(
-        &mut writer,
-        ride.started_at,
-        samples,
-        has_dynamics,
-        has_power_phase,
-    )?;
+    write_records(&mut writer, ride.started_at, samples)?;
 
     // Write Event message (timer stop)
     let end_time = ride.ended_at.unwrap_or(ride.started_at);
@@ -732,16 +668,13 @@ fn write_event(
     Ok(())
 }
 
-/// Write Record messages with cycling dynamics
+/// Write Record messages
 fn write_records(
     writer: &mut FitWriter,
     start_time: DateTime<Utc>,
     samples: &[RideSample],
-    has_dynamics: bool,
-    has_power_phase: bool,
 ) -> Result<(), ExportError> {
-    // Define Record message with or without dynamics fields
-    let mut fields = vec![
+    let fields = [
         (field_type::TIMESTAMP, 4, base_type::UINT32), // timestamp
         (field_type::POWER, 2, base_type::UINT16),     // power (watts)
         (field_type::HEART_RATE, 1, base_type::UINT8), // heart_rate (bpm)
@@ -749,26 +682,6 @@ fn write_records(
         (field_type::DISTANCE, 4, base_type::UINT32),  // distance (scaled, 100 * m)
         (field_type::SPEED, 2, base_type::UINT16),     // speed (scaled, 1000 * m/s)
     ];
-
-    if has_dynamics {
-        fields.extend_from_slice(&[
-            (field_type::LEFT_RIGHT_BALANCE, 1, base_type::UINT8), // left_right_balance (scaled)
-            (field_type::LEFT_TORQUE_EFFECTIVENESS, 1, base_type::UINT8), // left_torque_eff (0.5%)
-            (field_type::RIGHT_TORQUE_EFFECTIVENESS, 1, base_type::UINT8), // right_torque_eff (0.5%)
-            (field_type::LEFT_PEDAL_SMOOTHNESS, 1, base_type::UINT8), // left_pedal_smoothness (0.5%)
-            (field_type::RIGHT_PEDAL_SMOOTHNESS, 1, base_type::UINT8), // right_pedal_smoothness (0.5%)
-        ]);
-    }
-
-    // T130: Add power phase fields
-    if has_power_phase {
-        fields.extend_from_slice(&[
-            (field_type::LEFT_POWER_PHASE, 4, base_type::UINT16), // start, end (2x u16)
-            (field_type::LEFT_POWER_PHASE_PEAK, 4, base_type::UINT16), // peak start, peak end
-            (field_type::RIGHT_POWER_PHASE, 4, base_type::UINT16),
-            (field_type::RIGHT_POWER_PHASE_PEAK, 4, base_type::UINT16),
-        ]);
-    }
 
     writer.write_definition(3, message_type::RECORD, &fields)?;
 
@@ -795,86 +708,6 @@ fn write_records(
         // Speed (1000 * m/s, convert from km/h)
         let speed_ms = sample.speed_kmh.map(|s| (s / 3.6 * 1000.0) as u16);
         writer.write_u16(speed_ms.unwrap_or(0xFFFF))?;
-
-        if has_dynamics {
-            // Left/Right balance: 0-100 for left %, bit 7 set = left is reference
-            // FIT format: bit 7 = which side is reference, bits 0-6 = percentage
-            let balance = sample.left_right_balance.map(|b| {
-                let pct = (b.clamp(0.0, 100.0) * 1.27) as u8; // Scale 0-100 to 0-127
-                pct | 0x80 // Set bit 7 to indicate left is reference
-            });
-            writer.write_byte(balance.unwrap_or(0xFF))?;
-
-            // Torque effectiveness: 0.5% per bit (0-100% = 0-200)
-            let left_te = sample
-                .left_torque_effectiveness
-                .map(|t| (t.clamp(0.0, 100.0) * 2.0) as u8);
-            writer.write_byte(left_te.unwrap_or(0xFF))?;
-
-            let right_te = sample
-                .right_torque_effectiveness
-                .map(|t| (t.clamp(0.0, 100.0) * 2.0) as u8);
-            writer.write_byte(right_te.unwrap_or(0xFF))?;
-
-            // Pedal smoothness: 0.5% per bit (0-100% = 0-200)
-            let left_ps = sample
-                .left_pedal_smoothness
-                .map(|s| (s.clamp(0.0, 100.0) * 2.0) as u8);
-            writer.write_byte(left_ps.unwrap_or(0xFF))?;
-
-            let right_ps = sample
-                .right_pedal_smoothness
-                .map(|s| (s.clamp(0.0, 100.0) * 2.0) as u8);
-            writer.write_byte(right_ps.unwrap_or(0xFF))?;
-        }
-
-        // T130: Write power phase data
-        if has_power_phase {
-            // Convert degrees to FIT format: degrees * 256 / 360 (0.7111 factor)
-            fn degrees_to_fit(deg: f32) -> u16 {
-                ((deg.clamp(0.0, 360.0) * 256.0 / 360.0) as u16).min(255)
-            }
-
-            // Left power phase (start, end)
-            let left_start = sample
-                .left_power_phase_start
-                .map(degrees_to_fit)
-                .unwrap_or(0xFFFF);
-            let left_end = sample
-                .left_power_phase_end
-                .map(degrees_to_fit)
-                .unwrap_or(0xFFFF);
-            writer.write_u16(left_start)?;
-            writer.write_u16(left_end)?;
-
-            // Left power phase peak (peak start, peak end - we use same value for both)
-            let left_peak = sample
-                .left_power_phase_peak
-                .map(degrees_to_fit)
-                .unwrap_or(0xFFFF);
-            writer.write_u16(left_peak)?;
-            writer.write_u16(left_peak)?;
-
-            // Right power phase (start, end)
-            let right_start = sample
-                .right_power_phase_start
-                .map(degrees_to_fit)
-                .unwrap_or(0xFFFF);
-            let right_end = sample
-                .right_power_phase_end
-                .map(degrees_to_fit)
-                .unwrap_or(0xFFFF);
-            writer.write_u16(right_start)?;
-            writer.write_u16(right_end)?;
-
-            // Right power phase peak
-            let right_peak = sample
-                .right_power_phase_peak
-                .map(degrees_to_fit)
-                .unwrap_or(0xFFFF);
-            writer.write_u16(right_peak)?;
-            writer.write_u16(right_peak)?;
-        }
     }
 
     Ok(())
@@ -1081,45 +914,6 @@ mod tests {
                 resistance_level: None,
                 target_power: None,
                 trainer_grade: None,
-                left_right_balance: None,
-                left_torque_effectiveness: None,
-                right_torque_effectiveness: None,
-                left_pedal_smoothness: None,
-                right_pedal_smoothness: None,
-                left_power_phase_start: None,
-                left_power_phase_end: None,
-                left_power_phase_peak: None,
-                right_power_phase_start: None,
-                right_power_phase_end: None,
-                right_power_phase_peak: None,
-            })
-            .collect()
-    }
-
-    fn create_test_samples_with_dynamics(count: usize) -> Vec<RideSample> {
-        (0..count)
-            .map(|i| RideSample {
-                elapsed_seconds: i as u32,
-                power_watts: Some(180 + (i % 30) as u16),
-                cadence_rpm: Some(85),
-                heart_rate_bpm: Some(145),
-                speed_kmh: Some(30.0),
-                distance_meters: i as f64 * 8.33,
-                calories: (i as f64 * 0.2) as u32,
-                resistance_level: None,
-                target_power: None,
-                trainer_grade: None,
-                left_right_balance: Some(52.0),
-                left_torque_effectiveness: Some(75.0),
-                right_torque_effectiveness: Some(72.0),
-                left_pedal_smoothness: Some(22.0),
-                right_pedal_smoothness: Some(24.0),
-                left_power_phase_start: None,
-                left_power_phase_end: None,
-                left_power_phase_peak: None,
-                right_power_phase_start: None,
-                right_power_phase_end: None,
-                right_power_phase_peak: None,
             })
             .collect()
     }
@@ -1151,25 +945,15 @@ mod tests {
     }
 
     #[test]
-    fn test_export_fit_with_dynamics() {
-        let ride = create_test_ride();
-        let samples = create_test_samples_with_dynamics(10);
-
-        let result = export_fit(&ride, &samples);
-        assert!(result.is_ok());
-
-        let data = result.unwrap();
-        // File should be larger with dynamics fields
-        assert!(data.len() > 100);
-    }
-
-    #[test]
-    fn test_export_fit_without_dynamics() {
+    fn test_export_fit_header_crc_covers_data_size() {
         let ride = create_test_ride();
         let samples = create_test_samples(10);
 
-        let result = export_fit(&ride, &samples);
-        assert!(result.is_ok());
+        let data = export_fit(&ride, &samples).unwrap();
+        let data_size = u32::from_le_bytes([data[4], data[5], data[6], data[7]]);
+        assert_eq!(data_size as usize, data.len() - 14 - 2);
+        let stored = u16::from_le_bytes([data[12], data[13]]);
+        assert_eq!(stored, calculate_crc(&data[0..12]));
     }
 
     #[test]

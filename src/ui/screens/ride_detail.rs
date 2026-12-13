@@ -5,14 +5,12 @@
 //! T135: Display HR data
 //! T136: Show lap/segment breakdown (if workout)
 //! T137: Implement export and delete actions
-//! T142: Add motion visualization to post-ride analysis
 //! 3.4: Add sync status display and retry button for failed syncs
 
 use chrono::Local;
-use egui::{Align, Color32, CursorIcon, Layout, Pos2, RichText, ScrollArea, Stroke, Ui, Vec2};
+use egui::{Align, Color32, CursorIcon, Layout, RichText, ScrollArea, Stroke, Ui, Vec2};
 
 use crate::recording::types::{ExportFormat, Ride, RideSample};
-use crate::sensors::MotionSample;
 use crate::storage::config::Units;
 use crate::ui::theme::zone_colors;
 
@@ -45,8 +43,6 @@ pub struct RideDetailScreen {
     pub ride: Option<Ride>,
     /// Ride samples (for charts)
     pub samples: Vec<RideSample>,
-    /// T142: Motion samples (for motion visualization)
-    pub motion_samples: Vec<MotionSample>,
     /// Show delete confirmation
     pub show_delete_dialog: bool,
     /// Show export dialog
@@ -66,7 +62,6 @@ impl Default for RideDetailScreen {
         Self {
             ride: None,
             samples: Vec::new(),
-            motion_samples: Vec::new(),
             show_delete_dialog: false,
             show_export_dialog: false,
             export_format: ExportFormat::Tcx,
@@ -88,7 +83,6 @@ impl RideDetailScreen {
         self.ftp = ride.ftp_at_ride;
         self.ride = Some(ride);
         self.samples = samples;
-        self.motion_samples.clear();
         self.show_delete_dialog = false;
         self.show_export_dialog = false;
         self.sync_status = RideSyncStatus::NotSynced;
@@ -102,16 +96,6 @@ impl RideDetailScreen {
     /// 3.4: Get the sync status for this ride.
     pub fn get_sync_status(&self) -> &RideSyncStatus {
         &self.sync_status
-    }
-
-    /// T142: Set motion samples for visualization.
-    pub fn set_motion_samples(&mut self, samples: Vec<MotionSample>) {
-        self.motion_samples = samples;
-    }
-
-    /// T142: Check if motion data is available.
-    pub fn has_motion_data(&self) -> bool {
-        !self.motion_samples.is_empty()
     }
 
     /// Render the ride detail screen.
@@ -182,12 +166,6 @@ impl RideDetailScreen {
             self.render_power_distribution(ui);
 
             ui.add_space(16.0);
-
-            // T142: Motion data visualization
-            if self.has_motion_data() {
-                self.render_motion_section(ui);
-                ui.add_space(16.0);
-            }
 
             // Notes
             if let Some(ref notes) = ride.notes {
@@ -338,7 +316,7 @@ impl RideDetailScreen {
                 });
 
                 // Normalized Power
-ui.group(|ui| {
+                ui.group(|ui| {
                     ui.vertical(|ui| {
                         let np = ride
                             .normalized_power
@@ -475,7 +453,8 @@ ui.group(|ui| {
                     ui.painter().rect_stroke(
                         egui::Rect::from_min_size(rect.min, Vec2::new(bar_max_width, 16.0)),
                         0.0,
-                        Stroke::new(1.0, Color32::GRAY),
+                        Stroke::new(1.0_f32, Color32::GRAY),
+                        egui::StrokeKind::Inside,
                     );
 
                     ui.add_space(8.0);
@@ -640,54 +619,6 @@ ui.group(|ui| {
         });
 
         action
-    }
-
-    /// Render motion visualization section.
-    fn render_motion_section(&self, ui: &mut Ui) {
-        ui.group(|ui| {
-            ui.set_min_width(ui.available_width() - 16.0);
-
-            ui.label(RichText::new("Motion Data").size(18.0).strong());
-            ui.add_space(8.0);
-
-            if self.motion_samples.is_empty() {
-                ui.label(RichText::new("No motion data available").weak().italics());
-                return;
-            }
-
-            // Display motion data summary
-            ui.label(format!("Motion samples: {}", self.motion_samples.len()));
-
-            // Calculate acceleration stats
-            let mut max_accel = 0.0f32;
-            let mut avg_accel = 0.0f32;
-            for sample in &self.motion_samples {
-                let accel_magnitude =
-                    (sample.accel_x.powi(2) + sample.accel_y.powi(2) + sample.accel_z.powi(2))
-                        .sqrt();
-                if accel_magnitude > max_accel {
-                    max_accel = accel_magnitude;
-                }
-                avg_accel += accel_magnitude;
-            }
-            avg_accel /= self.motion_samples.len() as f32;
-
-            ui.horizontal(|ui| {
-                ui.group(|ui| {
-                    ui.vertical(|ui| {
-                        ui.label(RichText::new(format!("{:.2} m/s²", max_accel)).strong());
-                        ui.label(RichText::new("Max Acceleration").weak());
-                    });
-                });
-
-                ui.group(|ui| {
-                    ui.vertical(|ui| {
-                        ui.label(RichText::new(format!("{:.2} m/s²", avg_accel)).strong());
-                        ui.label(RichText::new("Avg Acceleration").weak());
-                    });
-                });
-            });
-        });
     }
 
     /// Render notes section.

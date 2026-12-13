@@ -130,16 +130,12 @@ pub enum WorkoutStatus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WorkoutFormat {
-    /// Zwift workout format (.zwo)
-    Zwo,
     /// TrainerRoad/generic format (.mrc, .erg)
     Mrc,
     /// Garmin workout format (.fit)
     Fit,
     /// RustRide native format (JSON)
     Native,
-    /// TrainingPeaks synced workout
-    TrainingPeaks,
 }
 
 /// A single segment within a workout.
@@ -372,7 +368,7 @@ pub enum WorkoutParseError {
 
     /// Unsupported workout format
     #[error("Unsupported format: {0}")]
-UnsupportedFormat(String),
+    UnsupportedFormat(String),
 
     /// Empty workout (no segments)
     #[error("Workout has no segments")]

@@ -73,14 +73,13 @@ impl WorkoutLibraryScreen {
                 vec![
                     "The file may be corrupted or not a valid workout file".to_string(),
                     "Try re-exporting the workout from the original application".to_string(),
-                    "Make sure the file has a .zwo extension for Zwift workouts".to_string(),
                 ],
             ),
             WorkoutParseError::UnsupportedFormat(msg) => (
                 format!("Unsupported workout format: {}", msg),
                 vec![
                     "This file type may not be supported".to_string(),
-                    "Supported formats: .zwo (Zwift), .mrc (TrainerRoad)".to_string(),
+                    "Supported formats: .mrc (TrainerRoad)".to_string(),
                     "Try converting the workout to a supported format".to_string(),
                 ],
             ),
@@ -185,7 +184,7 @@ impl WorkoutLibraryScreen {
                             if filtered_workouts.is_empty() {
                                 ui.label(RichText::new("No workouts found").weak());
                                 ui.label(
-                                    RichText::new("Import a .zwo or .mrc file to get started")
+                                    RichText::new("Import a .mrc file to get started")
                                         .weak(),
                                 );
                             } else {
@@ -290,15 +289,11 @@ impl WorkoutLibraryScreen {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(&workout.name).strong());
 
-                        // Source badge (show for TrainingPeaks and other external sources)
+                        // Source badge
                         if let Some(source_format) = workout.source_format {
                             let source_name = format_workout_source(source_format);
                             let source_color = source_badge_color(source_format);
-                            ui.label(
-                                RichText::new(source_name)
-                                    .small()
-                                    .color(source_color),
-                            );
+                            ui.label(RichText::new(source_name).small().color(source_color));
                         }
                     });
 
@@ -359,10 +354,7 @@ impl WorkoutLibraryScreen {
             if let Some(source_format) = workout.source_format {
                 let source_name = format_workout_source(source_format);
                 let source_color = source_badge_color(source_format);
-                ui.label(
-                    RichText::new(source_name)
-                        .color(source_color),
-                );
+                ui.label(RichText::new(source_name).color(source_color));
             }
         });
 
@@ -465,7 +457,6 @@ impl WorkoutLibraryScreen {
                     ui.add_space(16.0);
 
                     ui.label("Supported formats:");
-                    ui.label(RichText::new(".zwo (Zwift)").weak());
                     ui.label(RichText::new(".mrc (TrainerRoad/Generic)").weak());
 
                     ui.add_space(16.0);
@@ -479,7 +470,7 @@ impl WorkoutLibraryScreen {
                         if ui.button("Browse...").clicked() {
                             // TODO: Open file picker
                             // For now, just close the dialog
-                            self.error_message = Some("File picker not yet implemented. Place .zwo or .mrc files in the workouts folder.".to_string());
+                            self.error_message = Some("File picker not yet implemented. Place .mrc files in the workouts folder.".to_string());
                         }
 
                         ui.add_space(16.0);
@@ -580,25 +571,18 @@ impl WorkoutLibraryScreen {
     }
 }
 
-/// TrainingPeaks brand color (teal)
-const TRAININGPEAKS_TEAL: Color32 = Color32::from_rgb(0, 128, 128);
-
 /// Format a workout format for display (short name for badges).
 fn format_workout_source(format: WorkoutFormat) -> &'static str {
     match format {
-        WorkoutFormat::Zwo => "Zwift",
         WorkoutFormat::Mrc => "TrainerRoad",
         WorkoutFormat::Fit => "Garmin",
         WorkoutFormat::Native => "RustRide",
-        WorkoutFormat::TrainingPeaks => "TrainingPeaks",
     }
 }
 
 /// Get the color for a workout source badge.
 fn source_badge_color(format: WorkoutFormat) -> Color32 {
     match format {
-        WorkoutFormat::TrainingPeaks => TRAININGPEAKS_TEAL,
-        WorkoutFormat::Zwo => Color32::from_rgb(252, 82, 0), // Zwift orange
         WorkoutFormat::Mrc => Color32::from_rgb(213, 0, 50), // TrainerRoad red
         WorkoutFormat::Fit => Color32::from_rgb(0, 122, 201), // Garmin blue
         WorkoutFormat::Native => Color32::from_rgb(66, 133, 244), // RustRide blue
@@ -611,49 +595,19 @@ mod tests {
 
     #[test]
     fn test_format_workout_source() {
-        assert_eq!(format_workout_source(WorkoutFormat::TrainingPeaks), "TrainingPeaks");
-        assert_eq!(format_workout_source(WorkoutFormat::Zwo), "Zwift");
         assert_eq!(format_workout_source(WorkoutFormat::Mrc), "TrainerRoad");
         assert_eq!(format_workout_source(WorkoutFormat::Fit), "Garmin");
         assert_eq!(format_workout_source(WorkoutFormat::Native), "RustRide");
     }
 
     #[test]
-    fn test_source_badge_color_trainingpeaks() {
-        let color = source_badge_color(WorkoutFormat::TrainingPeaks);
-        assert_eq!(color, TRAININGPEAKS_TEAL);
-        assert_eq!(color, Color32::from_rgb(0, 128, 128));
-    }
-
-    #[test]
-    fn test_source_badge_color_all_formats() {
-        // Verify all formats have distinct colors
-        let tp_color = source_badge_color(WorkoutFormat::TrainingPeaks);
-        let zwo_color = source_badge_color(WorkoutFormat::Zwo);
+    fn test_source_badge_colors_differ() {
         let mrc_color = source_badge_color(WorkoutFormat::Mrc);
         let fit_color = source_badge_color(WorkoutFormat::Fit);
         let native_color = source_badge_color(WorkoutFormat::Native);
 
-        // All colors should be different (not transparent)
-        assert_ne!(tp_color, Color32::TRANSPARENT);
-        assert_ne!(zwo_color, Color32::TRANSPARENT);
-        assert_ne!(mrc_color, Color32::TRANSPARENT);
-        assert_ne!(fit_color, Color32::TRANSPARENT);
-        assert_ne!(native_color, Color32::TRANSPARENT);
-
-        // TrainingPeaks should be teal
-        assert_eq!(tp_color, Color32::from_rgb(0, 128, 128));
-        // Zwift should be orange
-        assert_eq!(zwo_color, Color32::from_rgb(252, 82, 0));
-        // TrainerRoad should be red
-        assert_eq!(mrc_color, Color32::from_rgb(213, 0, 50));
-    }
-
-    #[test]
-    fn test_trainingpeaks_teal_constant() {
-        // Verify the constant matches expected TrainingPeaks brand color
-        assert_eq!(TRAININGPEAKS_TEAL.r(), 0);
-        assert_eq!(TRAININGPEAKS_TEAL.g(), 128);
-        assert_eq!(TRAININGPEAKS_TEAL.b(), 128);
+        assert_ne!(mrc_color, fit_color);
+        assert_ne!(mrc_color, native_color);
+        assert_ne!(fit_color, native_color);
     }
 }

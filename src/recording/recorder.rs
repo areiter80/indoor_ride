@@ -3,16 +3,10 @@
 //! T087: Implement RideRecorder struct
 //! T156: Implement storage-full warning
 //! T031-T038: Autosave and crash recovery
-//! T140: Integrate motion data recording
-//! T115: Integrate SmO2 data recording
-//! T104: Integrate auto-sync on ride completion
 
-use crate::integrations::sync::{PlatformConfig, SyncPlatform, SyncServiceHandle};
-use crate::recording::exporter_fit::export_fit;
 use crate::recording::types::{
     LiveRideSummary, RecorderConfig, RecorderError, RecordingStatus, Ride, RideSample,
 };
-use crate::sensors::{MotionSample, MuscleLocation, SmO2Reading};
 use crate::storage::database::Database;
 #[cfg(target_os = "windows")]
 use std::path::Path;
@@ -73,10 +67,6 @@ pub struct RideRecorder {
     current_ride: Option<Ride>,
     /// Recorded samples
     samples: Vec<RideSample>,
-    /// T140: Recorded motion samples (IMU data)
-    motion_samples: Vec<MotionSample>,
-    /// T115: Recorded SmO2 samples (muscle oxygen data)
-    smo2_samples: Vec<SmO2Sample>,
     /// Lap markers during the ride
     lap_markers: Vec<LapMarker>,
     /// Live summary statistics
@@ -87,29 +77,6 @@ pub struct RideRecorder {
     autosave_handle: Option<Arc<TokioMutex<Option<tokio::task::JoinHandle<()>>>>>,
     /// Flag to indicate if autosave is running
     autosave_running: Arc<TokioMutex<bool>>,
-    /// T104: Sync service handle for auto-upload
-    sync_service: Option<SyncServiceHandle>,
-    /// T104: Platform configurations for auto-sync
-    platform_configs: std::collections::HashMap<SyncPlatform, PlatformConfig>,
-}
-
-/// T115: SmO2 sample for recording.
-#[derive(Debug, Clone)]
-pub struct SmO2Sample {
-    /// Elapsed time in seconds
-    pub elapsed_seconds: u32,
-    /// Sensor ID
-    pub sensor_id: uuid::Uuid,
-    /// Muscle location
-    pub location: MuscleLocation,
-    /// SmO2 percentage (0-100)
-    pub smo2_percent: f32,
-    /// Total hemoglobin (optional, g/dL)
-    pub thb: Option<f32>,
-    /// Temperature (optional, Celsius)
-    pub temperature: Option<f32>,
-    /// Signal quality (0-100)
-    pub quality: u8,
 }
 
 impl RideRecorder {
@@ -120,15 +87,11 @@ impl RideRecorder {
             status: RecordingStatus::Idle,
             current_ride: None,
             samples: Vec::new(),
-            motion_samples: Vec::new(),
-            smo2_samples: Vec::new(),
             lap_markers: Vec::new(),
             live_summary: LiveRideSummary::default(),
             database: None,
             autosave_handle: None,
             autosave_running: Arc::new(TokioMutex::new(false)),
-            sync_service: None,
-            platform_configs: std::collections::HashMap::new(),
         }
     }
 
@@ -144,44 +107,17 @@ impl RideRecorder {
             status: RecordingStatus::Idle,
             current_ride: None,
             samples: Vec::new(),
-            motion_samples: Vec::new(),
-            smo2_samples: Vec::new(),
             lap_markers: Vec::new(),
             live_summary: LiveRideSummary::default(),
             database: Some(database),
             autosave_handle: None,
             autosave_running: Arc::new(TokioMutex::new(false)),
-            sync_service: None,
-            platform_configs: std::collections::HashMap::new(),
         }
     }
 
     /// Set the database for autosave functionality.
     pub fn set_database(&mut self, database: Arc<Mutex<Database>>) {
         self.database = Some(database);
-    }
-
-    /// T104: Set the sync service handle for auto-upload functionality.
-    ///
-    /// When a sync service is configured, completed rides will be automatically
-    /// exported to FIT format and queued for upload to platforms with auto_sync enabled.
-    pub fn set_sync_service(&mut self, sync_service: SyncServiceHandle) {
-        self.sync_service = Some(sync_service);
-    }
-
-    /// T104: Update platform configuration for auto-sync.
-    ///
-    /// This determines which platforms will receive automatic uploads when rides complete.
-    pub fn set_platform_config(&mut self, platform: SyncPlatform, config: PlatformConfig) {
-        self.platform_configs.insert(platform, config);
-    }
-
-    /// T104: Get the current auto-sync status for a platform.
-    pub fn is_auto_sync_enabled(&self, platform: SyncPlatform) -> bool {
-        self.platform_configs
-            .get(&platform)
-            .map(|c| c.enabled && c.auto_sync)
-            .unwrap_or(false)
     }
 
     /// Start recording a new ride.
@@ -192,8 +128,6 @@ impl RideRecorder {
 
         self.current_ride = Some(Ride::new(user_id, ftp));
         self.samples.clear();
-        self.motion_samples.clear();
-        self.smo2_samples.clear();
         self.lap_markers.clear();
         self.live_summary = LiveRideSummary::default();
         self.status = RecordingStatus::Recording;
@@ -226,81 +160,6 @@ impl RideRecorder {
         self.update_live_summary();
 
         Ok(())
-    }
-
-    /// T140: Record a motion sample from IMU/rocker plate.
-    pub fn record_motion_sample(&mut self, sample: MotionSample) -> Result<(), RecorderError> {
-        if self.status != RecordingStatus::Recording {
-            return Err(RecorderError::NotRecording);
-        }
-
-        self.motion_samples.push(sample);
-        Ok(())
-    }
-
-    /// T140: Get recorded motion samples.
-    pub fn get_motion_samples(&self) -> &[MotionSample] {
-        &self.motion_samples
-    }
-
-    /// T140: Check if motion data is being recorded.
-    pub fn has_motion_data(&self) -> bool {
-        !self.motion_samples.is_empty()
-    }
-
-    /// T115: Record a SmO2 reading from a muscle oxygen sensor.
-    pub fn record_smo2_reading(
-        &mut self,
-        reading: &SmO2Reading,
-        elapsed_seconds: u32,
-    ) -> Result<(), RecorderError> {
-        if self.status != RecordingStatus::Recording {
-            return Err(RecorderError::NotRecording);
-        }
-
-        // Only record valid readings
-        if !reading.is_valid() {
-            return Ok(());
-        }
-
-        let sample = SmO2Sample {
-            elapsed_seconds,
-            sensor_id: reading.sensor_id,
-            location: reading.location,
-            smo2_percent: reading.smo2_percent,
-            thb: reading.thb,
-            temperature: None, // SmO2Reading doesn't have temp, could be added
-            quality: reading.signal_quality.unwrap_or(100),
-        };
-
-        self.smo2_samples.push(sample);
-        Ok(())
-    }
-
-    /// T115: Get recorded SmO2 samples.
-    pub fn get_smo2_samples(&self) -> &[SmO2Sample] {
-        &self.smo2_samples
-    }
-
-    /// T115: Check if SmO2 data is being recorded.
-    pub fn has_smo2_data(&self) -> bool {
-        !self.smo2_samples.is_empty()
-    }
-
-    /// T115: Get SmO2 samples by sensor ID.
-    pub fn get_smo2_samples_for_sensor(&self, sensor_id: &uuid::Uuid) -> Vec<&SmO2Sample> {
-        self.smo2_samples
-            .iter()
-            .filter(|s| &s.sensor_id == sensor_id)
-            .collect()
-    }
-
-    /// T115: Get SmO2 samples by muscle location.
-    pub fn get_smo2_samples_for_location(&self, location: MuscleLocation) -> Vec<&SmO2Sample> {
-        self.smo2_samples
-            .iter()
-            .filter(|s| s.location == location)
-            .collect()
     }
 
     /// Add a lap marker at the current position in the ride.
@@ -469,8 +328,6 @@ impl RideRecorder {
     pub fn discard(&mut self) {
         self.current_ride = None;
         self.samples.clear();
-        self.motion_samples.clear();
-        self.smo2_samples.clear();
         self.lap_markers.clear();
         self.live_summary = LiveRideSummary::default();
         self.status = RecordingStatus::Idle;
@@ -541,9 +398,6 @@ impl RideRecorder {
     }
 
     /// Save the current ride to the database (T031).
-    ///
-    /// After saving, this will automatically queue uploads to any platforms
-    /// with auto_sync enabled.
     pub fn save_ride(&mut self) -> Result<Ride, RecorderError> {
         let (ride, samples) = self.finish()?;
 
@@ -570,88 +424,7 @@ impl RideRecorder {
             tracing::warn!("No database configured, ride not persisted");
         }
 
-        // T104: Trigger auto-sync for platforms with auto_sync enabled
-        self.trigger_auto_sync(&ride, &samples);
-
         Ok(ride)
-    }
-
-    /// T104: Trigger automatic sync to platforms with auto_sync enabled.
-    ///
-    /// This exports the ride to FIT format and queues uploads for each platform
-    /// that has auto_sync enabled. The upload runs in the background so it doesn't
-    /// block ride saving.
-    fn trigger_auto_sync(&self, ride: &Ride, samples: &[RideSample]) {
-        // Check if sync service is configured
-        let sync_service = match &self.sync_service {
-            Some(s) => s.clone(),
-            None => {
-                tracing::debug!("No sync service configured, skipping auto-sync");
-                return;
-            }
-        };
-
-        // Find platforms with auto_sync enabled
-        let auto_sync_platforms: Vec<SyncPlatform> = self
-            .platform_configs
-            .iter()
-            .filter(|(_, config)| config.enabled && config.auto_sync)
-            .map(|(platform, _)| *platform)
-            .collect();
-
-        if auto_sync_platforms.is_empty() {
-            tracing::debug!("No platforms have auto_sync enabled, skipping");
-            return;
-        }
-
-        // Export ride to FIT format
-        let fit_data = match export_fit(ride, samples) {
-            Ok(data) => data,
-            Err(e) => {
-                tracing::error!("Failed to export ride to FIT format for auto-sync: {}", e);
-                return;
-            }
-        };
-
-        let ride_id = ride.id;
-        let activity_name = ride.notes.clone();
-
-        tracing::info!(
-            "Auto-syncing ride {} to {} platform(s)",
-            ride_id,
-            auto_sync_platforms.len()
-        );
-
-        // Queue uploads for each platform (spawn async task)
-        for platform in auto_sync_platforms {
-            let sync_handle = sync_service.clone();
-            let fit_data_clone = fit_data.clone();
-            let activity_name_clone = activity_name.clone();
-
-            tokio::spawn(async move {
-                match sync_handle
-                    .queue_upload(ride_id, platform, fit_data_clone, activity_name_clone)
-                    .await
-                {
-                    Ok(record) => {
-                        tracing::info!(
-                            "Queued auto-sync upload for ride {} to {:?} (record: {})",
-                            ride_id,
-                            platform,
-                            record.id
-                        );
-                    }
-                    Err(e) => {
-                        tracing::error!(
-                            "Failed to queue auto-sync upload for ride {} to {:?}: {}",
-                            ride_id,
-                            platform,
-                            e
-                        );
-                    }
-                }
-            });
-        }
     }
 
     /// Enable autosave with periodic saves (T032).
