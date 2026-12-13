@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Personal indoor-trainer app, a fork of RustRide: a native Rust desktop app (egui,
-btleplug, SQLite) for the user's Windows PC and Mac. Read `PROJECT_BRIEF.md` for scope,
+btleplug) for the user's Windows PC and Mac. Read `PROJECT_BRIEF.md` for scope,
 the state of the code and the build order; `HANDOFF.md` has the planning history. Work
 one phase at a time; don't start the next phase until the current one is tested and the
 user has ridden it.
@@ -35,11 +35,14 @@ user has ridden it.
 ## Architecture rules
 - Logic modules (`src/workouts/`, `src/metrics/`, `src/recording/`, the ride
   controller) don't touch egui, btleplug, the file system or the wall clock. Time comes
-  in as an argument or through the `Clock` trait.
+  in as an argument.
 - Trainer control goes through the `Trainer` trait. btleplug is used only inside
-  `src/sensors/`.
+  `src/sensors/`. Every FTMS Control Point write passes through the one command filter
+  (allowed opcodes, power limits and trainer ranges, rate limit, one write in flight).
 - Data-folder reads and writes go through `src/storage/`. Plain files in the data folder
-  are the source of truth; SQLite is a local cache that can be deleted and rebuilt.
+  are the source of truth; there is no library database. Write to a temporary file in
+  the same folder, then rename it over the target. SQLite holds only the crash-recovery
+  autosave of the ride in progress, in the OS app-data folder, never in the data folder.
 - New format codecs go in `src/workouts/` beside `parser_mrc.rs`, converting to and from
   the `Workout` model.
 - UI lives in `src/ui/`: screens render state and return actions. Keep logic out of
@@ -64,28 +67,36 @@ user has ridden it.
 - API keys and tokens (Claude, intervals.icu, Strava) live in the OS keychain via
   `keyring`. Never commit, log or print them, or write them to the data folder,
   `settings.toml` or environment variables. Don't derive `Debug` on a struct holding a
-  key without redacting it.
+  key without redacting it. Enable `keyring`'s native Windows and macOS stores; without
+  them it can fall back to an in-memory store that forgets keys.
 - Code from AGPL projects (Auuki) may be read for ideas, never copied.
 - Keep RustRide's MIT attribution (Cargo.toml, README).
 
 ## Testing
-- Every feature needs unit tests that run without hardware: `FakeTrainer`, the manual
-  test clock, and `tempfile` directories for data-folder code.
-- Before calling a phase done, run these and make sure they pass:
+- Code that controls the trainer, reads files or writes data needs unit tests that run
+  without hardware: `FakeTrainer`, time passed in by hand, and `tempfile` directories
+  for data-folder code. Screen layout doesn't need tests.
+- Before calling a phase done, run these and make sure they pass (`cargo deny` and
+  `cargo machete` from Phase 0 on):
   ```
   cargo fmt --all -- --check
   cargo clippy --all-targets -- -D warnings
   cargo test
+  cargo deny check licenses
+  cargo machete
   ```
 - For anything that changes trainer control (ERG, spiral protection, shifting,
   resistance or simulation mode, HR mode, reconnects), give the user a short checklist to
   verify on the real KICKR.
 
 ## Safety on the bike
-- Clamp every power target to a configurable max (default 150% FTP for steady targets)
-  except intervals explicitly written higher, and never above the absolute ceiling in
-  settings.
-- Any trainer-control change must fail safe: on error, pause, end, app exit or lost
-  connection, drop to low resistance, never high. After a reconnect, resume from a low
-  target and ramp up.
+- Power limits (details in the brief): every target is clamped to the absolute watt
+  ceiling in settings. Targets the app makes up (intensity offsets, HR mode, the
+  reconnect ramp) are also capped at the steady max (default 150% FTP). Workout steps
+  above the steady max are flagged in the preview; long ones are import errors.
+- Any trainer-control change must fail safe, never high:
+  - pause: send a low target;
+  - end, app exit or an error: a low target, then Reset to release control;
+  - lost connection: nothing can be sent, so stop the workout clock and tell the rider;
+  - reconnect: indications, Request Control, Start, a low target, then ramp up.
 - A failed control write is an error the rider sees on screen, not just a log line.
