@@ -1,4 +1,0 @@
-{
-  "task_description": "# Mobile Companion App\n\nCreate a mobile app (iOS/Android) for remote workout control, real-time metrics viewing, and ride history access. Connect to the desktop app over local network.\n\n## Rationale\nA mobile companion enables users to mount their phone near the trainer for easy control while keeping the main app on a separate screen. This addresses the gap of no mobile app and improves the overall training experience.\n\n## User Stories\n- As a cyclist, I want to control my workout from my phone so that I have easy access to controls\n- As a user with a TV display, I want to use my phone for control while the main screen shows the 3D world\n\n## Acceptance Criteria\n- [ ] Mobile app connects to desktop app over LAN\n- [ ] Real-time metrics display (power, HR, cadence)\n- [ ] Basic workout controls (pause, resume, skip)\n- [ ] View ride history and statistics\n- [ ] Works on iOS and Android\n",
-  "workflow_type": "feature"
-}
