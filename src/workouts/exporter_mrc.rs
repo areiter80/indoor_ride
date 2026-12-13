@@ -5,7 +5,6 @@
 use crate::workouts::types::{
     PowerTarget, SegmentType, Workout, WorkoutExportError, WorkoutSegment,
 };
-use std::path::Path;
 
 /// A point in the MRC course data (time in minutes, power in percent FTP).
 #[derive(Debug, Clone, PartialEq)]
@@ -231,17 +230,6 @@ pub fn export_mrc_with_ftp(
     }
 
     Ok(output)
-}
-
-/// Export a workout to MRC format and write to a file.
-///
-/// # Errors
-/// Returns `WorkoutExportError::IoError` if the file cannot be written.
-/// Returns `WorkoutExportError::EmptyWorkout` if the workout has no segments.
-pub fn export_mrc_to_file(workout: &Workout, path: &Path) -> Result<(), WorkoutExportError> {
-    let content = export_mrc(workout)?;
-    std::fs::write(path, content)?;
-    Ok(())
 }
 
 /// Generate a default filename for a workout MRC export.

@@ -226,7 +226,7 @@ mod field_type {
 
 /// FIT base types
 mod base_type {
-    pub const UINT8: u8 = 0x00;
+    pub const UINT8: u8 = 0x02;
     pub const _SINT8: u8 = 0x01; // Reserved for future use
     pub const UINT16: u8 = 0x84;
     pub const _SINT16: u8 = 0x83; // Reserved for future use
@@ -863,23 +863,6 @@ fn write_activity(writer: &mut FitWriter, ride: &Ride) -> Result<(), ExportError
     Ok(())
 }
 
-/// Export a ride to FIT and write to a file.
-pub fn export_fit_to_file(
-    ride: &Ride,
-    samples: &[RideSample],
-    path: &std::path::Path,
-) -> Result<(), ExportError> {
-    let content = export_fit(ride, samples)?;
-    std::fs::write(path, content)?;
-    Ok(())
-}
-
-/// Generate a default filename for a FIT ride export.
-pub fn generate_fit_filename(ride: &Ride) -> String {
-    let timestamp = ride.started_at.format("%Y%m%d_%H%M%S");
-    format!("RustRide_{}.fit", timestamp)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -919,6 +902,101 @@ mod tests {
             .collect()
     }
 
+    /// Decode a FIT file with `fitparser` and return its messages.
+    fn decode(bytes: &[u8]) -> Vec<fitparser::FitDataRecord> {
+        fitparser::from_bytes(bytes).expect("the exported file must decode")
+    }
+
+    fn of_kind(
+        records: &[fitparser::FitDataRecord],
+        kind: fitparser::profile::MesgNum,
+    ) -> Vec<&fitparser::FitDataRecord> {
+        records.iter().filter(|r| r.kind() == kind).collect()
+    }
+
+    fn field<'a>(record: &'a fitparser::FitDataRecord, name: &str) -> &'a fitparser::Value {
+        record
+            .fields()
+            .iter()
+            .find(|f| f.name() == name)
+            .map(|f| f.value())
+            .unwrap_or_else(|| panic!("no {name} in {:?}", record.kind()))
+    }
+
+    fn workout_with_two_steps() -> Workout {
+        use crate::workouts::types::{PowerTarget, SegmentType, WorkoutSegment};
+        let step = |seconds, percent| WorkoutSegment {
+            segment_type: SegmentType::SteadyState,
+            duration_seconds: seconds,
+            power_target: PowerTarget::percent_ftp(percent),
+            cadence_target: None,
+            text_event: None,
+        };
+        Workout::new("Two steps".to_string(), vec![step(4, 50), step(6, 80)])
+    }
+
+    #[test]
+    fn every_export_decodes_with_its_records_and_uint8_fields_intact() {
+        use fitparser::profile::MesgNum;
+        use fitparser::Value;
+
+        let ride = create_test_ride();
+        let samples = create_test_samples(10);
+        let workout = workout_with_two_steps();
+        let laps = LapData::from_segment_durations(&samples, &[4, 6], ride.started_at);
+        let exports = [
+            ("export_fit", export_fit(&ride, &samples).unwrap(), 1),
+            (
+                "export_fit_with_laps",
+                export_fit_with_laps(&ride, &samples, &laps).unwrap(),
+                2,
+            ),
+            (
+                "export_fit_with_segments",
+                export_fit_with_segments(&ride, &samples, &[4, 6]).unwrap(),
+                2,
+            ),
+            (
+                "export_fit_with_workout",
+                export_fit_with_workout(&ride, &samples, Some(&workout)).unwrap(),
+                2,
+            ),
+            (
+                "export_fit_with_workout (free ride)",
+                export_fit_with_workout(&ride, &samples, None).unwrap(),
+                1,
+            ),
+        ];
+
+        for (name, bytes, lap_count) in exports {
+            let records = decode(&bytes);
+            let points = of_kind(&records, MesgNum::Record);
+            assert_eq!(points.len(), samples.len(), "{name}: records");
+            for (point, sample) in points.iter().zip(&samples) {
+                assert_eq!(
+                    field(point, "power"),
+                    &Value::UInt16(sample.power_watts.unwrap()),
+                    "{name}"
+                );
+                assert_eq!(field(point, "heart_rate"), &Value::UInt8(145), "{name}");
+                assert_eq!(field(point, "cadence"), &Value::UInt8(85), "{name}");
+            }
+            assert_eq!(
+                of_kind(&records, MesgNum::Lap).len(),
+                lap_count,
+                "{name}: laps"
+            );
+            let sessions = of_kind(&records, MesgNum::Session);
+            assert_eq!(sessions.len(), 1, "{name}: sessions");
+            assert_eq!(
+                field(sessions[0], "avg_heart_rate"),
+                &Value::UInt8(145),
+                "{name}"
+            );
+            assert_eq!(of_kind(&records, MesgNum::Activity).len(), 1, "{name}");
+        }
+    }
+
     #[test]
     fn test_export_fit_generates_valid_header() {
         let ride = create_test_ride();
@@ -955,15 +1033,6 @@ mod tests {
         assert_eq!(data_size as usize, data.len() - 14 - 2);
         let stored = u16::from_le_bytes([data[12], data[13]]);
         assert_eq!(stored, calculate_crc(&data[0..12]));
-    }
-
-    #[test]
-    fn test_generate_fit_filename() {
-        let ride = create_test_ride();
-        let filename = generate_fit_filename(&ride);
-
-        assert!(filename.starts_with("RustRide_"));
-        assert!(filename.ends_with(".fit"));
     }
 
     #[test]
