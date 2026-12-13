@@ -1,194 +1,48 @@
-﻿# RustRide - Claude Code Context
+# CLAUDE.md
 
-## Project Overview
+Personal indoor-trainer app forked from VeloDrive. Read `PROJECT_BRIEF.md` for full
+scope and build order. Work one phase at a time; don't start the next phase until the
+current one is tested and the user has ridden it.
 
-RustRide is an open-source, self-hosted indoor cycling training application built in Rust. It provides BLE sensor connectivity (smart trainers, power meters, HR monitors), structured workout execution with ERG mode control, real-time metrics display, ride recording, and export to standard formats (.fit, .tcx).
+## Hardware
+- Wahoo KICKR 2018 (v4) over Bluetooth FTMS only. No ANT+. No other trainers.
+- Zwift Cog: one physical gear. Virtual shifting is done in this app, not the trainer.
+- Only one app may control the trainer. Remind the user to disconnect Wahoo app,
+  Zwift, or BikeControl's own trainer connection before riding.
 
-## Technology Stack
+## Formats
+- Primary workout format: `.mrc` (% of FTP). Builder saves `.mrc`.
+- Also import `.erg` (convert watts to % FTP on import) and `.fit`.
+- Ride history: `.fit`.
+- Never add `.zwo` support.
 
-| Component | Technology |
-|-----------|------------|
-| Language | Rust stable (1.75+) |
-| GUI Framework | egui + eframe (0.33+) |
-| Accessibility | accesskit (built into eframe) |
-| BLE Communication | btleplug |
-| Audio | rodio |
-| Voice Control | vosk (optional feature) |
-| Async Runtime | tokio |
-| Database | SQLite via rusqlite |
-| Configuration | TOML via toml crate |
-| Internationalization | fluent, fluent-langneg, unic-langid |
-| Theme Detection | dark-light |
-| Logging | tracing |
-| Serialization | serde |
+## Architecture rules
+- Keep VeloDrive's structure: framework-free logic in `web/src/core/`, Bluetooth and
+  file access behind the interfaces in `web/src/ports/`, UI in `web/src/ui/`.
+- New format codecs go in `core/` beside the existing ones, converting to and from the
+  internal workout model.
+- Config-driven: tunable values (thresholds, gear table, zones, HR-mode limits) live in
+  `settings.json`, not in code.
+- AI code lives in one module behind the AI on/off setting. With AI off, no AI UI
+  renders and no network call to Anthropic is possible.
+- The AI returns workout shorthand text only; it is always parsed and previewed by the
+  normal builder before saving.
 
-## Project Structure
+## Secrets and data
+- Never commit, log, or write API keys (Claude, intervals.icu) to the data folder.
+- TrainerRoad workout files are personal; test fixtures stay out of any public repo.
+- Keep the MIT LICENSE and VeloDrive copyright notice.
 
-```
-src/
-├── main.rs              # Application entry point
-├── app.rs               # egui application state
-├── lib.rs               # Library exports
-├── accessibility/       # Accessibility features (WCAG 2.1 AA/AAA)
-│   ├── colorblind.rs    # Colorblind-safe palettes
-│   ├── focus.rs         # Keyboard focus management
-│   ├── high_contrast.rs # High contrast mode
-│   ├── screen_reader.rs # Screen reader support (accesskit)
-│   └── voice_control.rs # Voice control (optional Vosk feature)
-├── audio/               # Audio system (rodio)
-│   ├── engine.rs        # Audio engine
-│   └── tones.rs         # Tone generation for cues
-├── i18n/                # Internationalization (fluent)
-├── input/               # Input handling
-│   ├── keyboard.rs      # Keyboard shortcuts
-│   ├── touch.rs         # Touch input
-│   └── gestures.rs      # Gesture recognition
-├── onboarding/          # First-run onboarding wizard
-├── sensors/             # BLE/ANT+ sensor management
-├── workouts/            # Workout parsing and execution
-├── recording/           # Ride recording and file export
-├── metrics/             # Training metric calculations
-├── storage/             # SQLite and config persistence
-└── ui/                  # egui screens and widgets
-    ├── screens/         # Main application screens
-    ├── widgets/         # Reusable UI components
-    ├── display_modes/   # Flow mode, TV mode
-    ├── layout/          # Widget layout management
-    └── theme.rs         # Theme detection and management
+## Testing
+- Every feature needs unit tests (vitest) using VeloDrive's fake FTMS trainer, fake
+  file system and virtual clock. No real hardware needed for tests.
+- Run `npm run typecheck`, `npm run test`, and `npm run test:e2e` before calling a
+  phase done.
+- For anything that changes trainer control (ERG, spiral protection, shifting, HR
+  mode), give the user a short checklist to verify on the real KICKR.
 
-tests/
-├── unit/               # Unit tests
-├── integration/        # Integration tests
-└── fixtures/           # Test data (workouts, rides)
-
-specs/                  # Feature specifications
-├── 001-indoor-cycling-app/  # MVP cycling features
-├── 008-ux-accessibility/    # UX & Accessibility features
-│   ├── spec.md         # Feature specification
-│   ├── plan.md         # Implementation plan
-│   └── tasks.md        # Implementation tasks
-```
-
-## Key Modules
-
-### sensors/
-BLE sensor discovery and connection using btleplug. Supports:
-- FTMS (Fitness Machine Service) for smart trainers
-- Cycling Power Service for power meters
-- Heart Rate Service for HR monitors
-
-### workouts/
-Workout file parsing (.zwo, .mrc) and execution engine. Manages:
-- Workout state machine (start, pause, resume, skip)
-- ERG mode power target calculations
-- Interval timing and transitions
-
-### recording/
-Ride data capture and export. Features:
-- 1-second sample recording
-- Auto-save for crash recovery (30-second intervals)
-- Export to TCX, FIT, GPX, CSV formats
-
-### metrics/
-Training metric calculations:
-- Normalized Power (NP)
-- Training Stress Score (TSS)
-- Intensity Factor (IF)
-- Power and HR zone calculations
-
-### storage/
-Data persistence:
-- SQLite for rides, workouts, sensors
-- TOML for user configuration
-- Auto-migrations on startup
-
-## Development Commands
-
-```bash
-# Build
-cargo build              # Debug build
-cargo build --release    # Release build
-
-# Test
-cargo test               # Run all tests
-cargo test sensors       # Test specific module
-
-# Run
-cargo run                # Debug mode
-cargo run --release      # Release mode
-
-# Code quality
-cargo fmt                # Format code
-cargo clippy             # Lint
-```
-
-## Important Patterns
-
-### Thread Communication
-- Use `crossbeam::channel` for sensor data (BLE → UI)
-- Use `Arc<Mutex<T>>` for shared state (ride samples)
-- Call `ctx.request_repaint()` from background threads to wake UI
-
-### BLE Protocol
-- FTMS Control Point writes for ERG mode: `[0x05, watts_lo, watts_hi]`
-- Always request control (`[0x00]`) before setting targets
-- Handle automatic reconnection on signal loss
-
-### Metrics Calculations
-- Normalized Power: 30s rolling average → 4th power → mean → 4th root
-- TSS = (hours × IF²) × 100
-- Filter power spikes > 2000W as noise
-
-## Configuration Locations
-
-- **Windows**: `%APPDATA%\rustride\`
-- **macOS**: `~/Library/Application Support/rustride/`
-- **Linux**: `~/.config/rustride/` (config), `~/.local/share/rustride/` (data)
-
-## Accessibility Features
-
-The application follows WCAG 2.1 AA/AAA guidelines:
-
-### Keyboard Navigation
-- Tab/Shift+Tab for focus navigation
-- Enter/Space for button activation
-- Escape to close modals
-- F1/? to show keyboard shortcuts overlay
-- Ctrl+M for screen reader metrics announcement
-
-### Visual Accessibility
-- High contrast mode (7:1 WCAG AAA ratio)
-- Colorblind-safe palettes (deuteranopia, protanopia, tritanopia)
-- System theme detection and follow (dark/light)
-- Minimum 44x44px touch targets
-
-### Screen Reader Support
-- AccessKit integration (NVDA, VoiceOver, Orca)
-- Live regions for interval changes
-- Immediate alert announcements
-- Focus management for modal dialogs
-
-### Voice Control (optional)
-Enable with `--features voice-control`:
-- Commands: start, pause, resume, end, skip
-- Increase/decrease power targets
-- Status announcements
-
-### Touch/Gesture Support
-- Swipe navigation between screens
-- Pinch-zoom for charts
-- 44x44 minimum touch targets
-- Visual touch feedback (ripple/scale/highlight)
-
-## Current Feature: 001-indoor-cycling-app
-
-MVP implementation covering:
-- P1: Connect smart trainer and start free ride
-- P2: Execute structured workouts with ERG mode
-- P3: Record and export ride data
-- P4: Real-time training metrics display
-- P5: User profile and training zones
-- P6: Ride history browsing
-- P7: Multi-sensor support
-
-See `specs/001-indoor-cycling-app/` for full specifications.
+## Safety on the bike
+- Clamp every power target to a configurable max (default 150% FTP for steady
+  targets) except intervals explicitly written higher.
+- Any trainer-control change must fail safe: on error or lost connection, drop to
+  low resistance, never high.
