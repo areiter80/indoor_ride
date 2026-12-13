@@ -146,10 +146,25 @@ impl SensorManager {
         }
     }
 
+    /// Send an error to the event receiver, so the app can show it to the rider.
+    pub fn report_error(&self, message: String) {
+        self.send_event(SensorEvent::Error(message));
+    }
+
     /// Start scanning for trainers, power meters and heart-rate straps.
     ///
     /// The scan stops by itself after `discovery_timeout_secs`.
+    /// If the scan can't start, a `ScanStopped` event is sent so the screen leaves its
+    /// scanning state, and the error is returned.
     pub async fn start_discovery(&mut self) -> Result<(), SensorError> {
+        let result = self.begin_discovery().await;
+        if result.is_err() {
+            self.send_event(SensorEvent::ScanStopped);
+        }
+        result
+    }
+
+    async fn begin_discovery(&mut self) -> Result<(), SensorError> {
         let adapter = self.adapter.as_ref().ok_or(SensorError::AdapterNotFound)?;
 
         {
@@ -643,6 +658,17 @@ mod tests {
         // Before macOS delivers the advertised services, the list is empty.
         assert_eq!(classify_services(&[]), None);
         assert_eq!(classify_services(&[Uuid::nil()]), None);
+    }
+
+    #[tokio::test]
+    async fn a_scan_that_cannot_start_reports_scan_stopped() {
+        // No adapter: initialize() was never called, as when Bluetooth is unavailable.
+        let mut manager = SensorManager::with_defaults();
+        let events = manager.event_receiver();
+
+        assert!(manager.start_discovery().await.is_err());
+        assert!(matches!(events.try_recv(), Ok(SensorEvent::ScanStopped)));
+        assert!(!manager.is_scanning().await);
     }
 
     #[test]

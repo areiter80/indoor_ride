@@ -110,8 +110,13 @@ impl RustRideApp {
     {
         let manager = self.sensor_manager.clone();
         self.tokio_runtime.spawn(async move {
-            if let Err(e) = job(manager).await {
+            if let Err(e) = job(manager.clone()).await {
                 tracing::error!("{label} failed: {e}");
+                // Show it in the status bar too, not only in the log.
+                manager
+                    .lock()
+                    .await
+                    .report_error(format!("{label} failed: {e}"));
             }
         });
     }
