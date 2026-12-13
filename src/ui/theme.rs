@@ -305,7 +305,10 @@ fn light_visuals() -> Visuals {
     visuals.widgets.noninteractive.bg_fill = LightTheme::CARD_BG;
     visuals.widgets.inactive.bg_fill = LightTheme::CARD_BG;
     visuals.widgets.hovered.bg_fill = Color32::from_rgb(230, 230, 235);
-    visuals.widgets.active.bg_fill = LightTheme::ACCENT;
+    // egui draws bold (`strong`) text in the pressed-widget text colour, so that colour
+    // must be readable on the panel as well as on a pressed button: dark text on a pale
+    // accent, not white on the accent (white made every bold label invisible).
+    visuals.widgets.active.bg_fill = Color32::from_rgb(210, 227, 252);
 
     visuals.selection.bg_fill = LightTheme::ACCENT.linear_multiply(0.2);
     visuals.selection.stroke.color = LightTheme::ACCENT;
@@ -313,7 +316,7 @@ fn light_visuals() -> Visuals {
     visuals.widgets.noninteractive.fg_stroke.color = LightTheme::TEXT_PRIMARY;
     visuals.widgets.inactive.fg_stroke.color = LightTheme::TEXT_SECONDARY;
     visuals.widgets.hovered.fg_stroke.color = LightTheme::TEXT_PRIMARY;
-    visuals.widgets.active.fg_stroke.color = Color32::WHITE;
+    visuals.widgets.active.fg_stroke.color = LightTheme::TEXT_PRIMARY;
 
     visuals.widgets.noninteractive.bg_stroke.color = LightTheme::BORDER;
     visuals.widgets.inactive.bg_stroke.color = LightTheme::BORDER;
@@ -357,6 +360,57 @@ pub mod zone_colors {
             4 => Z4_THRESHOLD,
             5 => Z6_ANAEROBIC, // Red for max effort
             _ => Color32::GRAY,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// WCAG contrast ratio between two colours (1 = none, 21 = black on white).
+    fn contrast(a: Color32, b: Color32) -> f32 {
+        fn luminance(c: Color32) -> f32 {
+            let channel = |v: u8| {
+                let v = f32::from(v) / 255.0;
+                if v <= 0.040_45 {
+                    v / 12.92
+                } else {
+                    ((v + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * channel(c.r()) + 0.7152 * channel(c.g()) + 0.0722 * channel(c.b())
+        }
+        let (la, lb) = (luminance(a), luminance(b));
+        (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+    }
+
+    #[test]
+    fn text_is_readable_in_both_themes() {
+        for (name, visuals) in [("light", light_visuals()), ("dark", dark_visuals())] {
+            let panel = visuals.panel_fill;
+            let checks = [
+                ("normal text", visuals.text_color(), panel),
+                ("bold text", visuals.strong_text_color(), panel),
+                ("weak text", visuals.weak_text_color(), panel),
+                (
+                    "button text",
+                    visuals.widgets.inactive.text_color(),
+                    visuals.widgets.inactive.bg_fill,
+                ),
+                (
+                    "pressed button text",
+                    visuals.widgets.active.text_color(),
+                    visuals.widgets.active.bg_fill,
+                ),
+            ];
+            for (what, fg, bg) in checks {
+                let ratio = contrast(fg, bg);
+                assert!(
+                    ratio >= 3.0,
+                    "{name} theme: {what} has contrast {ratio:.1}, below 3"
+                );
+            }
         }
     }
 }

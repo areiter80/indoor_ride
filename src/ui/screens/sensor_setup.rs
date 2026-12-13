@@ -170,7 +170,11 @@ impl SensorSetupScreen {
         ui.add_space(16.0);
         ui.label(RichText::new("Found").strong());
         if self.discovered_sensors.is_empty() {
-            ui.label(empty_scan_hint(self.is_scanning, self.devices_seen));
+            ui.label(empty_scan_hint(
+                self.is_scanning,
+                self.devices_seen,
+                !self.connected_sensors.is_empty(),
+            ));
         }
         for sensor in &self.discovered_sensors {
             ui.horizontal(|ui| {
@@ -199,16 +203,21 @@ impl SensorSetupScreen {
     }
 }
 
-/// What to tell the rider when the scan has found no sensors.
-fn empty_scan_hint(is_scanning: bool, devices_seen: usize) -> &'static str {
-    match (is_scanning, devices_seen) {
-        (true, _) => "Searching…",
-        (false, 0) => {
+/// What to tell the rider when the scan has found no sensors that aren't already
+/// connected.
+fn empty_scan_hint(is_scanning: bool, devices_seen: usize, any_connected: bool) -> &'static str {
+    match (is_scanning, devices_seen, any_connected) {
+        (true, _, _) => "Searching…",
+        (false, _, true) => {
+            "No other sensors found. To add one, wake it (wear the heart-rate strap) and \
+             scan again."
+        }
+        (false, 0, false) => {
             "No Bluetooth devices were seen at all. Check that Bluetooth is on. On a Mac, \
              allow the app you started this from (Terminal, iTerm or your editor) in System \
              Settings > Privacy & Security > Bluetooth, then restart it and scan again."
         }
-        (false, _) => {
+        (false, _, false) => {
             "Bluetooth works, but no trainer or heart-rate strap was found. Wake them (pedal, \
              wear the strap), make sure no other app or device is connected to them, and \
              scan again."
@@ -305,9 +314,17 @@ mod tests {
 
     #[test]
     fn hint_says_whether_bluetooth_saw_anything() {
-        assert_eq!(empty_scan_hint(true, 0), "Searching…");
-        assert!(empty_scan_hint(false, 0).contains("No Bluetooth devices were seen"));
-        assert!(empty_scan_hint(false, 5).contains("Bluetooth works"));
+        assert_eq!(empty_scan_hint(true, 0, false), "Searching…");
+        assert!(empty_scan_hint(false, 0, false).contains("No Bluetooth devices were seen"));
+        assert!(empty_scan_hint(false, 5, false).contains("Bluetooth works"));
+    }
+
+    #[test]
+    fn hint_does_not_say_nothing_was_found_while_a_sensor_is_connected() {
+        // The trainer is connected and the scan found nothing else: the screen must not
+        // tell the rider no trainer was found.
+        let hint = empty_scan_hint(false, 40, true);
+        assert!(hint.contains("No other sensors"), "{hint}");
     }
 
     #[test]

@@ -309,7 +309,7 @@ impl RideScreen {
                 .metrics
                 .power_zone
                 .map(zone_colors::power_zone_color)
-                .unwrap_or(Color32::WHITE);
+                .unwrap_or_else(|| ui.visuals().strong_text_color());
 
             MetricDisplay::power(self.metrics.power_instant)
                 .with_size(MetricSize::Large)
@@ -323,7 +323,7 @@ impl RideScreen {
                 .metrics
                 .hr_zone
                 .map(zone_colors::hr_zone_color)
-                .unwrap_or(Color32::WHITE);
+                .unwrap_or_else(|| ui.visuals().strong_text_color());
 
             MetricDisplay::heart_rate(self.metrics.heart_rate)
                 .with_size(MetricSize::Large)
@@ -695,7 +695,7 @@ impl RideScreen {
                 .metrics
                 .power_zone
                 .map(zone_colors::power_zone_color)
-                .unwrap_or(Color32::WHITE);
+                .unwrap_or_else(|| ui.visuals().strong_text_color());
 
             ui.horizontal(|ui| {
                 ui.add_space((ui.available_width() - 800.0) / 2.0);
@@ -726,7 +726,7 @@ impl RideScreen {
                     .metrics
                     .hr_zone
                     .map(zone_colors::hr_zone_color)
-                    .unwrap_or(Color32::WHITE);
+                    .unwrap_or_else(|| ui.visuals().strong_text_color());
 
                 ui.vertical(|ui| {
                     ui.label(RichText::new("HR").size(16.0).weak());
@@ -813,7 +813,7 @@ impl RideScreen {
                     .metrics
                     .power_zone
                     .map(zone_colors::power_zone_color)
-                    .unwrap_or(Color32::WHITE);
+                    .unwrap_or_else(|| ui.visuals().strong_text_color());
                 MetricDisplay::power(self.metrics.power_instant)
                     .with_size(size)
                     .with_zone_color(power_color)
@@ -836,7 +836,7 @@ impl RideScreen {
                     .metrics
                     .hr_zone
                     .map(zone_colors::hr_zone_color)
-                    .unwrap_or(Color32::WHITE);
+                    .unwrap_or_else(|| ui.visuals().strong_text_color());
                 MetricDisplay::heart_rate(self.metrics.heart_rate)
                     .with_size(size)
                     .with_zone_color(hr_color)
