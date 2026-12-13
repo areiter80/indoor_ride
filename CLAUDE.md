@@ -21,7 +21,8 @@ user has ridden it.
 - Zwift Cog: one physical gear. Virtual shifting is done in this app, not the trainer.
 - Only one app may control the trainer. Remind the user to disconnect the Wahoo app,
   Zwift, or BikeControl's own trainer connection before riding.
-- Rides happen on Windows and macOS. Linux is for CI only.
+- Rides happen on macOS. Windows is deferred: don't ask the user to test on it, but keep
+  it building (CI runs on Windows). Linux is for CI only.
 
 ## Formats
 - Master saved format: workout shorthand `.txt` (grammar in the brief). The builder, the

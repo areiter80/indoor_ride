@@ -13,7 +13,8 @@ working on the code.
 
 Phase 0: a clean fork with a green build. The app finds and connects to the KICKR and a
 heart-rate strap and shows live power, cadence and heart rate. It does not control the
-trainer yet: ERG mode, workouts and virtual shifting come in later phases.
+trainer yet: ERG mode, workouts and virtual shifting come in later phases. Tested on
+macOS; it builds on Windows but hasn't been tested there with the trainer.
 
 ## Before you ride
 

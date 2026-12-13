@@ -13,7 +13,7 @@ it.
 | Trainer | Wahoo KICKR 2018 (v4) | Bluetooth FTMS on firmware v3.5.1+. Update firmware in the Wahoo app before Phase 1. |
 | Drivetrain | Zwift Cog (single cog), old bike that stays on the trainer | ERG is unaffected. Outside ERG the rider is in one fixed gear, so **the app provides virtual shifting itself** (the KICKR v4 can't do Zwift virtual shifting). |
 | Heart rate | Chest strap | Read directly over Bluetooth (Heart Rate Service), not through the KICKR. |
-| Computers | Windows PC and Mac | Native app built from source with `cargo` on each. Linux is used only by CI. |
+| Computers | Mac; Windows PC later | Native app built from source with `cargo`. Hardware testing and riding are on the Mac for now; the user deferred the Windows PC on 2026-12-13. CI still builds and tests on Windows so it keeps working. Linux is used only by CI. |
 | Video | Watched on a separate TV | Ride screen shows numbers only, readable from across the room. No video, no overlay. |
 | Controller | BikeControl on iPhone (paid, v7.4.0) acting as a Bluetooth keyboard. No Zwift Click/Play yet. | Everything mid-ride works from keyboard shortcuts. A future Click/Play plugs into BikeControl with no app changes. |
 | Fan | Wahoo KICKR Headwind | Runs on its own (heart-rate or speed mode); the app doesn't control it. If it's paired to the HR strap or the KICKR it may use one of that device's Bluetooth connections, so check this first if the app can't find a sensor. |
@@ -206,8 +206,13 @@ on Windows, macOS and Linux.
     three systems;
   - `Cargo.toml` no longer lists `rumqttc`, `tts`, `rodio`, `cpal`, `hidapi`, `mdns-sd`,
     `glam`, `gltf`, `noise`, `fluent`, `vosk`, `gpx`, `clap` or `wgpu`;
-  - the app starts on the Windows PC and the Mac and shows live power and cadence from
-    the KICKR and heart rate from the strap.
+  - the app starts on the Mac and shows live power and cadence from the KICKR and heart
+    rate from the strap (Windows deferred; see Hardware).
+- **Status (2026-12-13):** done on the Mac. The rider checked the scan, connecting the
+  KICKR and the strap, live data on Free Ride, FTP kept across a restart, reconnecting
+  after the KICKR is power-cycled, and the Wahoo app connecting after this app quits. All
+  checks pass locally. CI is written but GitHub Actions isn't enabled on the fork yet, so
+  it hasn't run.
 
 ### Phase 1 — Core ride loop on the KICKR
 - **Data folder.** Choose it on first start; create `settings.toml` and `rides/`. FTP
