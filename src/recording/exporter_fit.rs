@@ -209,6 +209,7 @@ const FIT_PROFILE_VERSION: u16 = 2100;
 /// FIT message types
 mod message_type {
     pub const FILE_ID: u16 = 0;
+    pub const DEVICE_INFO: u16 = 23;
     pub const FILE_CREATOR: u16 = 49;
     pub const ACTIVITY: u16 = 34;
     pub const SESSION: u16 = 18;
@@ -236,7 +237,7 @@ mod base_type {
     pub const _SINT16: u8 = 0x83; // Reserved for future use
     pub const UINT32: u8 = 0x86;
     pub const _SINT32: u8 = 0x85;
-    pub const _STRING: u8 = 0x07; // Reserved for future use
+    pub const STRING: u8 = 0x07;
     pub const ENUM: u8 = 0x00;
 }
 
@@ -494,6 +495,7 @@ fn write_file(
     writer.write_header()?;
     write_file_id(&mut writer, ride)?;
     write_file_creator(&mut writer)?;
+    write_device_info(&mut writer, ride)?;
     write_event(&mut writer, ride.started_at, 0, 0)?; // timer start
     write_records(&mut writer, ride.started_at, samples, clock_stops)?;
     let end_time = ride.ended_at.unwrap_or(ride.started_at);
@@ -630,11 +632,12 @@ pub fn extract_workout_segment_durations(workout: &Workout) -> Vec<u32> {
 fn write_file_id(writer: &mut FitWriter, ride: &Ride) -> Result<(), ExportError> {
     // Define File ID message (local message 0)
     let fields = [
-        (0, 1, base_type::ENUM),   // type (activity = 4)
-        (1, 2, base_type::UINT16), // manufacturer
-        (2, 2, base_type::UINT16), // product
-        (3, 4, base_type::UINT32), // serial_number
-        (4, 4, base_type::UINT32), // time_created
+        (0, 1, base_type::ENUM),                 // type (activity = 4)
+        (1, 2, base_type::UINT16),               // manufacturer
+        (2, 2, base_type::UINT16),               // product
+        (3, 4, base_type::UINT32),               // serial_number
+        (4, 4, base_type::UINT32),               // time_created
+        (8, NAME_SIZE as u8, base_type::STRING), // product_name
     ];
     writer.write_definition(0, message_type::FILE_ID, &fields)?;
 
@@ -647,6 +650,46 @@ fn write_file_id(writer: &mut FitWriter, ride: &Ride) -> Result<(), ExportError>
     writer.write_u16(0)?; // product
     writer.write_u32(1)?; // serial_number
     writer.write_u32(FitWriter::datetime_to_fit_timestamp(ride.started_at))?;
+    write_name(writer)?;
+
+    Ok(())
+}
+
+/// The name the app records rides under, so apps like intervals.icu show where a ride
+/// came from instead of guessing from the manufacturer id.
+pub const APP_NAME: &str = "Indoor Ride";
+
+/// Bytes of a FIT name field: the name, then zeros (at least one, ending the string).
+const NAME_SIZE: usize = 16;
+
+/// Write `APP_NAME` as a FIT string field of `NAME_SIZE` bytes.
+fn write_name(writer: &mut FitWriter) -> Result<(), ExportError> {
+    const _: () = assert!(APP_NAME.len() < NAME_SIZE);
+    let mut bytes = [0u8; NAME_SIZE];
+    bytes[..APP_NAME.len()].copy_from_slice(APP_NAME.as_bytes());
+    writer.write_bytes(&bytes)
+}
+
+/// Write the Device Info message for the device that recorded the ride (the creator):
+/// this app.
+fn write_device_info(writer: &mut FitWriter, ride: &Ride) -> Result<(), ExportError> {
+    let fields = [
+        (field_type::TIMESTAMP, 4, base_type::UINT32), // timestamp
+        (0, 1, base_type::UINT8),                      // device_index (creator = 0)
+        (2, 2, base_type::UINT16),                     // manufacturer
+        (4, 2, base_type::UINT16),                     // product
+        (5, 2, base_type::UINT16),                     // software_version (100 * version)
+        (27, NAME_SIZE as u8, base_type::STRING),      // product_name
+    ];
+    writer.write_definition(7, message_type::DEVICE_INFO, &fields)?;
+
+    writer.write_data_header(7)?;
+    writer.write_u32(FitWriter::datetime_to_fit_timestamp(ride.started_at))?;
+    writer.write_byte(0)?; // device_index = creator
+    writer.write_u16(255)?; // manufacturer = development, as in the File ID
+    writer.write_u16(0)?; // product
+    writer.write_u16(100)?; // software_version = 1.00, as in the File Creator
+    write_name(writer)?;
 
     Ok(())
 }
@@ -1063,6 +1106,12 @@ mod tests {
         let file_id = of_kind(&records, MesgNum::FileId)[0];
         assert_eq!(text(file_id, "type"), "activity");
         assert_eq!(text(file_id, "manufacturer"), "development");
+        assert_eq!(text(file_id, "product_name"), APP_NAME);
+
+        let device = of_kind(&records, MesgNum::DeviceInfo)[0];
+        assert_eq!(text(device, "device_index"), "creator");
+        assert_eq!(text(device, "manufacturer"), "development");
+        assert_eq!(text(device, "product_name"), APP_NAME);
 
         let laps = of_kind(&records, MesgNum::Lap);
         assert_eq!(laps.len(), 2);
