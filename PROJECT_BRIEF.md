@@ -342,6 +342,9 @@ on Windows, macOS and Linux.
   title, with a stable `external_id` built from the start time. Before retrying after an
   error, list that day's activities and don't upload again if the `external_id` is
   there.
+- Strava matters for FasCat, which reads completed rides from Strava (the rider has used
+  this). Rides don't go to Garmin Connect, which would add a second copy on intervals.icu
+  through its Garmin import (decided 2026-12-14).
 - Strava, written fresh (RustRide's client was deleted in Phase 0): the user creates
   their own Strava API application and connects once in the browser. The client secret
   and tokens live only in the keychain. Upload the `.fit`, then check until Strava has
@@ -416,7 +419,8 @@ Made 2026-12-13:
 1. **Shorthand is the master saved format**; `.mrc` is for import and export only.
 2. **Finished rides go to intervals.icu and Strava.** Drop TrainingPeaks and Garmin
    Connect upload. intervals.icu gets each ride directly, never through Strava, and only
-   once (`docs/fuelplan-requirements.md`, 2026-12-14).
+   once (`docs/fuelplan-requirements.md`, 2026-12-14). FasCat gets rides from Strava, so
+   rides skip Garmin Connect entirely.
 3. **Private fixtures** stay in the gitignored `tests/fixtures/private/`; the repo stays
    public.
 4. **Audio:** delete RustRide's audio and text-to-speech engine in Phase 0; add simple
