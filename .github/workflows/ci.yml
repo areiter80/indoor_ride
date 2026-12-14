@@ -3,6 +3,8 @@ name: CI
 on:
   push:
   pull_request:
+  # Run it by hand from the Actions tab.
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
