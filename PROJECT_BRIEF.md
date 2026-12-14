@@ -268,7 +268,8 @@ on Windows, macOS and Linux.
   `docs/kickr-ftms.md`. On 2026-12-13 the rider rode 10 minutes of ERG at 150 W:
   power held at 147–152 W, the `.fit` saved, and intervals.icu shows it correctly.
   On 2026-12-14 pause and end passed too. A paused ride's `.fit` now marks each pause
-  as a timer stop and keeps later records at their real times. Still to do: steps 5–8
+  as a timer stop and keeps later records at their real times, its laps follow the steps
+  as ridden (Skip step included), and it names "Indoor Ride" as the recording device. Still to do: steps 5–8
   of `docs/phase1-ride.md`. Phase 2 waits for them.
 
 ### Phase 2 — Formats and library
@@ -333,14 +334,25 @@ on Windows, macOS and Linux.
 - intervals.icu: API key (OS keychain) and athlete ID (settings).
 - Pull today's planned workout from intervals.icu into the ride screen, in a format we
   import (never `.zwo`).
-- Upload each finished `.fit` automatically to **intervals.icu and Strava**, with a retry
-  queue (app-data folder) if offline and a separate status for each.
+- Upload each finished `.fit` automatically to **intervals.icu and Strava** as soon as
+  it's saved, with a retry queue (app-data folder) if offline and a separate status for
+  each. The rider's fueling app (fuelplan) reads rides from intervals.icu and needs each
+  one there within 5 minutes: see `docs/fuelplan-requirements.md`.
+- intervals.icu upload: the `.fit` straight to intervals.icu, named after the ride's
+  title, with a stable `external_id` built from the start time. Before retrying after an
+  error, list that day's activities and don't upload again if the `external_id` is
+  there.
 - Strava, written fresh (RustRide's client was deleted in Phase 0): the user creates
   their own Strava API application and connects once in the browser. The client secret
   and tokens live only in the keychain. Upload the `.fit`, then check until Strava has
   processed it. A settings screen connects and disconnects.
 - If intervals.icu also imports activities from Strava, check that a ride doesn't show up
-  there twice; if it does, upload to only one of them and let the link carry it.
+  there twice. If it does, turn off that import in intervals.icu: rides must reach
+  intervals.icu directly, never through Strava, whose activities intervals.icu's API
+  returns as empty stubs.
+- **Done when** fuelplan's acceptance check passes (end of
+  `docs/fuelplan-requirements.md`): exactly one activity per ride, uploaded, typed as a
+  ride, with power, the right start time, moving time and device name.
 - Use the current API docs at intervals.icu and Strava rather than assuming endpoints.
   The cloud environment used for planning can't reach those sites; allow them in its
   network settings, or do this phase where they're reachable.
@@ -402,7 +414,8 @@ that), `.zwo`, and Linux as a riding platform.
 Made 2026-12-13:
 1. **Shorthand is the master saved format**; `.mrc` is for import and export only.
 2. **Finished rides go to intervals.icu and Strava.** Drop TrainingPeaks and Garmin
-   Connect upload.
+   Connect upload. intervals.icu gets each ride directly, never through Strava, and only
+   once (`docs/fuelplan-requirements.md`, 2026-12-14).
 3. **Private fixtures** stay in the gitignored `tests/fixtures/private/`; the repo stays
    public.
 4. **Audio:** delete RustRide's audio and text-to-speech engine in Phase 0; add simple

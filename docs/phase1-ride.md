@@ -59,4 +59,6 @@ cargo run --release
    and laps look right.
    _(done 2026-12-13 with the 10-minute ride, uploaded with the upload button. That file
    came from the build before the `.fit` summary and pause fixes, so glance at the next
-   upload too, ideally a ride with a pause in it.)_
+   upload too, ideally a ride with a pause in it. Check that intervals.icu types it as a
+   ride on a trainer, that its moving time leaves out the pause, and whether it shows
+   "Indoor Ride" as the device.)_

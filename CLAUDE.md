@@ -30,6 +30,9 @@ user has ridden it.
 - Import `.mrc`, `.erg` (convert watts to % FTP using the file's FTP; ask if it has
   none), `.fit` workouts and shorthand. Export `.mrc`.
 - Ride history: `.fit`.
+- The rider's fueling app reads rides from intervals.icu. Follow
+  `docs/fuelplan-requirements.md`: each ride reaches intervals.icu directly (never through
+  Strava), exactly once, with power every second and pauses as timer stops.
 - Never add `.zwo` support.
 - Import never guesses silently: a line it can't read is an error with a line number.
 
