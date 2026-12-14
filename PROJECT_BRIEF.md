@@ -211,8 +211,8 @@ on Windows, macOS and Linux.
 - **Status (2026-12-13):** done on the Mac. The rider checked the scan, connecting the
   KICKR and the strap, live data on Free Ride, FTP kept across a restart, reconnecting
   after the KICKR is power-cycled, and the Wahoo app connecting after this app quits. All
-  checks pass locally. CI is written but GitHub Actions isn't enabled on the fork yet, so
-  it hasn't run.
+  checks pass locally. GitHub Actions was turned on later; its first run (2026-12-14, on
+  the Phase 1 code) passed on Linux, Windows and macOS.
 
 ### Phase 1 — Core ride loop on the KICKR
 - **Data folder.** Choose it on first start; create `settings.toml` and `rides/`. FTP
