@@ -306,6 +306,22 @@ impl<P: gatt::GattPeripheral> FitnessMachineService<P> {
     }
 
     /**
+     * Runs a control point procedure only while in control (see
+     * `ControlPointClient::send_in_control`): unlike `send_command` it never requests
+     * control, and without control it doesn't connect either.
+     */
+    pub async fn send_command_in_control(
+        &self,
+        command: &ControlPointCommand,
+    ) -> Result<Vec<u8>, ControlPointError> {
+        if !self.has_control() {
+            return Err(ControlPointError::ControlNotPermitted(command.op_code()));
+        }
+        self.ensure_control_point_ready().await?;
+        self.control_point.send_in_control(command).await
+    }
+
+    /**
      * Subscribes to Indoor Bike Data and passes every complete record to `on_record` until
      * `token` is cancelled. Subscribes again on every new link, since subscriptions and the
      * session don't survive it. Reconnecting is the link supervisor's job

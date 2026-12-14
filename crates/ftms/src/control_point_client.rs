@@ -122,6 +122,21 @@ impl<T: ControlPointTransport> ControlPointClient<T> {
     }
 
     /**
+     * Runs the command only while Fiets has control, and never requests it: for a caller that
+     * must not take control back from another app. `ControlNotPermitted` without control, or
+     * if the trainer refuses the command.
+     */
+    pub async fn send_in_control(
+        &self,
+        command: &ControlPointCommand,
+    ) -> Result<Vec<u8>, ControlPointError> {
+        if !self.has_control() {
+            return Err(ControlPointError::ControlNotPermitted(command.op_code()));
+        }
+        self.execute(command).await
+    }
+
+    /**
      * Every Fitness Machine Status the trainer notifies, e.g. a pause by the user (§4.17).
      */
     pub fn statuses(&self) -> broadcast::Receiver<FitnessMachineStatus> {
@@ -260,6 +275,49 @@ mod tests {
             vec![vec![0x00], vec![0x05, 0xC8, 0x00]]
         );
         assert!(trainer.client.has_control());
+    }
+
+    #[tokio::test]
+    async fn send_in_control_refuses_without_control_and_writes_nothing() {
+        let trainer = SimulatedTrainer::start();
+
+        let result = trainer
+            .client
+            .send_in_control(&ControlPointCommand::SetTargetPower(200))
+            .await;
+
+        assert_eq!(
+            result,
+            Err(ControlPointError::ControlNotPermitted(
+                FMControlPointOpCode::TargetPower
+            ))
+        );
+        assert!(trainer.writes().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn send_in_control_does_not_take_control_back() {
+        let trainer = SimulatedTrainer::start();
+        trainer.client.request_control().await.unwrap();
+        trainer.revoke_control_silently().await;
+
+        let result = trainer
+            .client
+            .send_in_control(&ControlPointCommand::SetTargetPower(200))
+            .await;
+
+        assert_eq!(
+            result,
+            Err(ControlPointError::ControlNotPermitted(
+                FMControlPointOpCode::TargetPower
+            ))
+        );
+        // Request Control, then the refused target, and no second Request Control.
+        assert_eq!(
+            trainer.writes().await,
+            vec![vec![0x00], vec![0x05, 0xC8, 0x00]]
+        );
+        assert!(!trainer.client.has_control());
     }
 
     #[tokio::test]

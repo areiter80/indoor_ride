@@ -21,8 +21,12 @@ egui = "0.33"
 btleplug = { version = "0.11", features = ["serde"] }
 uuid = { version = "1.0", features = ["v4", "serde"] }
 
+# FTMS and Heart Rate over Bluetooth (copied from Fiets, see crates/ftms/SOURCE.md)
+ftms = { path = "crates/ftms" }
+
 # Async Runtime
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
+tokio-util = "0.7"
 futures = "0.3"
 
 # Database (crash-recovery autosave)
@@ -65,6 +69,8 @@ libc = "0.2"
 [dev-dependencies]
 tempfile = "3.0"
 fitparser = "0.12"
+ftms = { path = "crates/ftms", features = ["testing"] }
+tokio = { version = "1", features = ["test-util"] }
 
 [profile.release]
 opt-level = 3

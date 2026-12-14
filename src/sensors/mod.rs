@@ -2,6 +2,7 @@
 pub mod ftms;
 pub mod manager;
 pub mod reconnection;
+pub mod trainer;
 pub mod types;
 
 pub use manager::SensorManager;

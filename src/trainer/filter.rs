@@ -153,7 +153,13 @@ impl CommandFilter {
             }
         };
         if self.pending.len() >= QUEUE_CAPACITY {
-            return Submitted::DroppedQueueFull;
+            if write != ControlWrite::Reset {
+                return Submitted::DroppedQueueFull;
+            }
+            // Reset is never dropped: it releases the trainer. Only the target waiting
+            // before it is kept, so the trainer still gets the low target first.
+            self.pending
+                .retain(|w| matches!(w, ControlWrite::SetTargetPower(_)));
         }
         self.pending.push_back(write);
         Submitted::Queued(write)
@@ -432,6 +438,21 @@ mod tests {
         assert_eq!(
             filter.submit(TrainerCommand::Start),
             Submitted::DroppedQueueFull
+        );
+    }
+
+    #[test]
+    fn reset_gets_in_even_when_the_queue_is_full() {
+        let mut filter = filter();
+        filter.submit(target(50, Generated));
+        while filter.submit(TrainerCommand::Start) != Submitted::DroppedQueueFull {}
+        assert_eq!(
+            filter.submit(TrainerCommand::Reset),
+            Submitted::Queued(ControlWrite::Reset)
+        );
+        assert_eq!(
+            drain(&mut filter, Duration::from_secs(1)),
+            [ControlWrite::SetTargetPower(50), ControlWrite::Reset]
         );
     }
 

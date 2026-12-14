@@ -289,6 +289,25 @@ fn a_failed_target_is_shown_and_sent_again() {
 }
 
 #[test]
+fn a_failure_that_repeats_every_tick_is_shown_once() {
+    let mut ride = started_erg();
+    ride_for(&mut ride, 1, 5);
+    for s in 6..=9 {
+        ride.trainer_mut().fail_next("the trainer did not answer");
+        ride.pause().ok();
+        ride.tick(at(s));
+        ride.resume(at(s)).ok();
+    }
+    let errors = ride
+        .view(at(9))
+        .messages
+        .iter()
+        .filter(|m| m.is_error)
+        .count();
+    assert_eq!(errors, 1);
+}
+
+#[test]
 fn ending_while_the_link_is_lost_sends_nothing_but_keeps_the_ride() {
     let mut ride = started_erg();
     ride_for(&mut ride, 1, 4);

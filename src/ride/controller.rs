@@ -616,6 +616,10 @@ impl<T: Trainer> RideController<T> {
     }
 
     fn say(&mut self, text: &str, is_error: bool) {
+        // A failure that repeats every tick is shown once.
+        if self.messages.last().is_some_and(|last| last.text == text) {
+            return;
+        }
         if is_error {
             tracing::warn!("{text}");
         } else {
