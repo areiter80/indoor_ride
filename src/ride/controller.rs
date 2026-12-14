@@ -116,6 +116,9 @@ pub struct FinishedRide {
     pub samples: Vec<RideSample>,
     /// When the clock stood still (pauses, lost links), for the saved file's times.
     pub clock_stops: Vec<ClockStop>,
+    /// The riding second of each lap's last sample: a lap per workout step as it was
+    /// ridden (skips included), then one after the workout ended. Empty for one lap.
+    pub lap_ends: Vec<u32>,
     /// The workout's name, or None for a free ride.
     pub workout_name: Option<String>,
 }
@@ -165,6 +168,10 @@ pub struct RideController<T: Trainer> {
     /// Every time the clock stood still, and the seconds they add up to.
     clock_stops: Vec<ClockStop>,
     stopped_seconds: u32,
+    /// The workout step being ridden (the step count once it's complete), and where each
+    /// lap ended.
+    step: Option<usize>,
+    lap_ends: Vec<u32>,
     distance_meters: f64,
     energy_joules: f64,
     latest: Latest,
@@ -202,6 +209,8 @@ impl<T: Trainer> RideController<T> {
             elapsed_seconds: 0,
             clock_stops: Vec::new(),
             stopped_seconds: 0,
+            step: None,
+            lap_ends: Vec::new(),
             distance_meters: 0.0,
             energy_joules: 0.0,
             latest: Latest::default(),
@@ -247,6 +256,7 @@ impl<T: Trainer> RideController<T> {
         self.phase = RidePhase::Riding;
         self.started_now = now;
         self.last_second_at = now;
+        self.step = self.current_step();
         self.update_target();
         Ok(())
     }
@@ -337,6 +347,8 @@ impl<T: Trainer> RideController<T> {
         self.engine
             .skip_segment()
             .map_err(|e| RideError::Workout(e.to_string()))?;
+        // The next sample is the new step's.
+        self.note_step_change();
         self.update_target();
         Ok(())
     }
@@ -358,6 +370,7 @@ impl<T: Trainer> RideController<T> {
                 ride,
                 samples,
                 clock_stops: self.clock_stops.clone(),
+                lap_ends: self.lap_ends.clone(),
                 workout_name: self.workout_name.clone(),
             }),
             Err(e) => {
@@ -431,6 +444,8 @@ impl<T: Trainer> RideController<T> {
         }
         self.elapsed_seconds += 1;
         self.note_clock_stop();
+        // This second was ridden at the old step's target; the next is the new step's.
+        self.note_step_change();
 
         let current = self.view(now).current;
         if let Some(speed) = current.speed_kmh {
@@ -626,6 +641,32 @@ impl<T: Trainer> RideController<T> {
                 seconds,
             });
             self.stopped_seconds += seconds;
+        }
+    }
+
+    /// The workout step being ridden, or the step count once the workout is complete.
+    fn current_step(&self) -> Option<usize> {
+        let state = self.engine.state()?;
+        if self.engine.is_complete() {
+            return Some(state.workout.segments.len());
+        }
+        Some(
+            state
+                .segment_progress
+                .as_ref()
+                .map_or(0, |p| p.segment_index),
+        )
+    }
+
+    /// If the step changed, the lap so far ends with the last sample recorded.
+    fn note_step_change(&mut self) {
+        let step = self.current_step();
+        if step == self.step {
+            return;
+        }
+        self.step = step;
+        if self.elapsed_seconds > 0 && self.lap_ends.last() != Some(&self.elapsed_seconds) {
+            self.lap_ends.push(self.elapsed_seconds);
         }
     }
 

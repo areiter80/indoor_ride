@@ -173,6 +173,44 @@ fn pauses_and_gaps_are_kept_as_clock_stops_for_the_saved_file() {
 }
 
 #[test]
+fn laps_end_where_each_step_ended_as_ridden() {
+    let mut ride = started_erg();
+    ride_for(&mut ride, 1, 12);
+    let finished = ride.end(wall(12)).unwrap();
+    // 10 s at 100 W (samples 1 to 10), then on the way to 200 W.
+    assert_eq!(finished.lap_ends, [10]);
+    assert_eq!(finished.samples[9].target_power, Some(100));
+    assert!(finished.samples[10].target_power > Some(100));
+}
+
+#[test]
+fn a_skipped_step_ends_its_lap_at_the_skip() {
+    let mut ride = started_erg();
+    ride_for(&mut ride, 1, 5);
+    ride.skip_step().unwrap();
+    // The 20 s step, then 3 s after the workout ended.
+    ride_for(&mut ride, 6, 28);
+    let finished = ride.end(wall(28)).unwrap();
+
+    assert_eq!(finished.lap_ends, [5, 25]);
+    let targets = |from: usize, to: usize| -> Vec<Option<u16>> {
+        finished.samples[from - 1..to]
+            .iter()
+            .map(|s| s.target_power)
+            .collect()
+    };
+    assert!(targets(1, 5).iter().all(|t| *t == Some(100)));
+    // The engine eases into the new step's 200 W over a few seconds.
+    let second_step = targets(6, 25);
+    assert!(
+        second_step.iter().all(|t| *t > Some(100)),
+        "{second_step:?}"
+    );
+    assert_eq!(second_step.last(), Some(&Some(200)));
+    assert!(targets(26, 28).iter().all(|t| *t == Some(LOW)));
+}
+
+#[test]
 fn a_ride_without_stops_has_none() {
     let mut ride = started_erg();
     ride_for(&mut ride, 1, 12);

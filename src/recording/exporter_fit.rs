@@ -414,30 +414,49 @@ pub fn export_fit(ride: &Ride, samples: &[RideSample]) -> Result<Vec<u8>, Export
     write_file(ride, samples, &[], &[], 0)
 }
 
-/// Export a finished ride the way the app saves it: the workout's steps as laps (one lap
-/// for a free ride), `clock_stops` (pauses and lost links) as timer stops with the
-/// records after each one at their real times, and `utc_offset_seconds` (the rider's
-/// time zone at the start) in the activity's local timestamp, which tells apps like
-/// intervals.icu the local start time.
+/// Export a finished ride the way the app saves it: a lap ending at each of `lap_ends`
+/// (the riding second of a lap's last sample) and one after the last (one lap if there
+/// are none), `clock_stops` (pauses and lost links) as timer stops with the records after
+/// each one at their real times, and `utc_offset_seconds` (the rider's time zone at the
+/// start) in the activity's local timestamp, which tells apps like intervals.icu the local
+/// start time.
 pub fn export_ride_fit(
     ride: &Ride,
     samples: &[RideSample],
     clock_stops: &[ClockStop],
-    workout: Option<&Workout>,
+    lap_ends: &[u32],
     utc_offset_seconds: i32,
 ) -> Result<Vec<u8>, ExportError> {
-    let mut laps = match workout {
-        Some(workout) => LapData::from_segment_durations(
-            samples,
-            &extract_workout_segment_durations(workout),
-            ride.started_at,
-        ),
-        None => Vec::new(),
-    };
+    let mut laps = laps_ending_at(samples, lap_ends, ride.started_at);
     for lap in &mut laps {
         place_lap(lap, samples, clock_stops);
     }
     write_file(ride, samples, clock_stops, &laps, utc_offset_seconds)
+}
+
+/// Laps of `samples` ending at each of `lap_ends`, then one with the rest. None if that
+/// would be a single lap (the whole ride is then written as one).
+fn laps_ending_at(
+    samples: &[RideSample],
+    lap_ends: &[u32],
+    ride_start_time: DateTime<Utc>,
+) -> Vec<LapData> {
+    let mut laps = Vec::new();
+    let mut start = 0;
+    for &end in lap_ends {
+        let stop = start + samples[start..].partition_point(|s| s.elapsed_seconds <= end);
+        if let Some(lap) = LapData::from_samples(samples, start, stop, ride_start_time) {
+            laps.push(lap);
+        }
+        start = stop;
+    }
+    if let Some(lap) = LapData::from_samples(samples, start, samples.len(), ride_start_time) {
+        laps.push(lap);
+    }
+    if laps.len() < 2 {
+        laps.clear();
+    }
+    laps
 }
 
 /// Move a lap's times past the clock stops before it, and count the stops inside it.
@@ -578,7 +597,15 @@ pub fn export_fit_with_workout(
     samples: &[RideSample],
     workout: Option<&Workout>,
 ) -> Result<Vec<u8>, ExportError> {
-    export_ride_fit(ride, samples, &[], workout, 0)
+    let laps = match workout {
+        Some(workout) => LapData::from_segment_durations(
+            samples,
+            &extract_workout_segment_durations(workout),
+            ride.started_at,
+        ),
+        None => Vec::new(),
+    };
+    write_file(ride, samples, &[], &laps, 0)
 }
 
 /// Extract segment durations from a workout structure.
@@ -1029,8 +1056,7 @@ mod tests {
 
         let ride = create_test_ride();
         let samples = create_test_samples(10);
-        let workout = workout_with_two_steps();
-        let bytes = export_ride_fit(&ride, &samples, &[], Some(&workout), -5 * 3600).unwrap();
+        let bytes = export_ride_fit(&ride, &samples, &[], &[3], -5 * 3600).unwrap();
         let records = decode(&bytes);
         let text = |record, name| field(record, name).to_string();
 
@@ -1093,8 +1119,7 @@ mod tests {
             after_seconds: 6,
             seconds: 20,
         }];
-        let workout = workout_with_two_steps();
-        let bytes = export_ride_fit(&ride, &samples, &stops, Some(&workout), 0).unwrap();
+        let bytes = export_ride_fit(&ride, &samples, &stops, &[4], 0).unwrap();
         let records = decode(&bytes);
         let seconds = |record, name| match field(record, name) {
             Value::Timestamp(t) => (t.with_timezone(&Utc) - start).num_seconds(),
@@ -1121,14 +1146,14 @@ mod tests {
             [(0, "start"), (6, "stop_all"), (26, "start"), (30, "stop")]
         );
 
-        // The second step (riding seconds 4 to 9) holds the pause.
+        // The second lap (riding seconds 5 to 10) holds the pause.
         let laps = of_kind(&records, MesgNum::Lap);
-        assert_eq!(laps.len(), 3);
-        assert_eq!(seconds(laps[1], "start_time"), 4);
-        assert_eq!(seconds(laps[1], "timestamp"), 29);
+        assert_eq!(laps.len(), 2);
+        assert_eq!(seconds(laps[1], "start_time"), 5);
+        assert_eq!(seconds(laps[1], "timestamp"), 30);
         assert_eq!(number(laps[1], "total_timer_time"), 6.0);
         assert_eq!(number(laps[1], "total_elapsed_time"), 26.0);
-        assert_eq!(number(laps[0], "total_elapsed_time"), 3.0);
+        assert_eq!(number(laps[0], "total_elapsed_time"), 4.0);
 
         let session = of_kind(&records, MesgNum::Session)[0];
         assert_eq!(number(session, "total_timer_time"), 10.0);

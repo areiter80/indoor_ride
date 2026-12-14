@@ -30,7 +30,6 @@ use rustride::ui::screens::{
     SettingsScreen,
 };
 use rustride::ui::theme::Theme;
-use rustride::workouts::types::Workout;
 
 /// How long `on_exit` waits for sensors to disconnect.
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(3);
@@ -41,8 +40,6 @@ const RIDE_END_TIMEOUT: Duration = Duration::from_secs(3);
 /// A ride in progress, or just ended until the rider leaves its screen.
 struct ActiveRide {
     title: String,
-    /// What the ride ran, for the laps in its file.
-    workout: Option<Workout>,
     handle: RideHandle,
     screen: RideScreen,
     save: SaveStatus,
@@ -384,14 +381,12 @@ impl RustRideApp {
         let readings = manager.readings();
         drop(manager);
 
-        let workout = choice.workout();
         let controller =
-            RideController::new(trainer, ride_settings(&self.settings), workout.clone())
+            RideController::new(trainer, ride_settings(&self.settings), choice.workout())
                 .map_err(|e| e.to_string())?;
         let handle = driver::start(controller, readings).map_err(|e| e.to_string())?;
         Ok(ActiveRide {
             title: choice.title(),
-            workout,
             handle,
             screen: RideScreen::new(),
             save: SaveStatus::NotYet,
@@ -405,12 +400,7 @@ impl RustRideApp {
         };
         if ride.save == SaveStatus::NotYet {
             if let Some(finished) = ride.handle.take_finished() {
-                ride.save = save_ride(
-                    self.data_folder.as_ref(),
-                    &ride.title,
-                    ride.workout.as_ref(),
-                    finished,
-                );
+                ride.save = save_ride(self.data_folder.as_ref(), &ride.title, finished);
             }
         }
         let view = ride.handle.view();
@@ -579,12 +569,7 @@ impl eframe::App for RustRideApp {
                     tracing::info!("Ending the ride on exit");
                     match tokio::time::timeout(RIDE_END_TIMEOUT, ride.handle.end_and_wait()).await {
                         Ok(finished) => {
-                            let save = save_ride(
-                                folder.as_ref(),
-                                &ride.title,
-                                ride.workout.as_ref(),
-                                finished,
-                            );
+                            let save = save_ride(folder.as_ref(), &ride.title, finished);
                             tracing::info!("Ride on exit: {save:?}");
                         }
                         Err(_) => tracing::error!(
@@ -632,7 +617,6 @@ fn open_data_folder(root: &Path) -> Result<(DataFolder, Settings), String> {
 fn save_ride(
     folder: Option<&DataFolder>,
     title: &str,
-    workout: Option<&Workout>,
     finished: Option<FinishedRide>,
 ) -> SaveStatus {
     let Some(finished) = finished else {
@@ -646,8 +630,8 @@ fn save_ride(
         &finished.ride,
         &finished.samples,
         &finished.clock_stops,
+        &finished.lap_ends,
         title,
-        workout,
     ) {
         Ok(Some(path)) => {
             tracing::info!("Ride saved to {}", path.display());

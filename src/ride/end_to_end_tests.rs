@@ -122,8 +122,8 @@ async fn a_workout_file_is_ridden_in_erg_saved_as_fit_and_the_trainer_released()
         &finished.ride,
         &finished.samples,
         &finished.clock_stops,
+        &finished.lap_ends,
         &choice.title(),
-        workout.as_ref(),
     )
     .unwrap()
     .expect("a file");
@@ -134,7 +134,8 @@ async fn a_workout_file_is_ridden_in_erg_saved_as_fit_and_the_trainer_released()
     let count = |kind| records.iter().filter(|r| r.kind() == kind).count();
     let seconds = count(fitparser::profile::MesgNum::Record);
     assert!((128..=131).contains(&seconds), "{seconds} records");
-    assert!(count(fitparser::profile::MesgNum::Lap) >= 2);
+    // One lap per step, and one for the seconds after the workout ended.
+    assert_eq!(count(fitparser::profile::MesgNum::Lap), 3);
 
     // The trainer: control, start, the two steps' targets, then a low target and Reset.
     time::timeout(Duration::from_secs(30), async {
@@ -164,4 +165,88 @@ async fn a_workout_file_is_ridden_in_erg_saved_as_fit_and_the_trainer_released()
             Write::Other(RESET.to_vec())
         ]
     );
+}
+
+/// Step 6 of the Phase 1 ride: the KICKR loses power mid-ride and comes back.
+#[tokio::test(start_paused = true)]
+async fn after_a_lost_link_the_ride_takes_control_again_starts_low_and_ramps_up() {
+    let settings = Settings::default();
+    let low = settings.power_limits.low_target_watts;
+    let peripheral = FakePeripheral::new().with_control_point_responder();
+    let fms = FitnessMachineService::new(peripheral.clone(), fitness_machine_service())
+        .expect("the fixture has a control point");
+    fms.connect().await.expect("the fake connects");
+    let (trainer, _task) = spawn(
+        fms.clone(),
+        TrainerSetup {
+            limits: power_limits(&settings),
+            ranges: TrainerRanges::default(),
+            low_target_watts: low,
+        },
+    );
+    let choice = RideChoice::FixedPower(200);
+    let controller = RideController::new(
+        Box::new(trainer),
+        ride_settings(&settings),
+        choice.workout(),
+    )
+    .unwrap();
+    let (readings, readings_rx) = broadcast::channel(64);
+    let handle = driver::start(controller, readings_rx).unwrap();
+    for _ in 0..20 {
+        let _ = readings.send(reading(200));
+        time::sleep(Duration::from_secs(1)).await;
+    }
+    let before = control_writes(&peripheral).len();
+
+    // Unplugged: nothing more is written, the clock stops, and the rider is told.
+    peripheral.drop_link();
+    time::sleep(Duration::from_secs(10)).await;
+    let view = handle.view();
+    assert_eq!(view.phase, super::RidePhase::LinkLost);
+    let stopped_at = view.elapsed_seconds;
+    assert!((19..=21).contains(&stopped_at), "{stopped_at}");
+    assert!(view.messages.iter().any(|m| m.is_error));
+    time::sleep(Duration::from_secs(5)).await;
+    assert_eq!(handle.view().elapsed_seconds, stopped_at);
+    assert_eq!(control_writes(&peripheral).len(), before);
+
+    // Back (the link supervisor reconnects in the app).
+    fms.connect().await.expect("the fake reconnects");
+    for _ in 0..20 {
+        let _ = readings.send(reading(200));
+        time::sleep(Duration::from_secs(1)).await;
+    }
+    let view = handle.view();
+    assert_eq!(view.phase, super::RidePhase::Riding);
+    assert!(view.elapsed_seconds > stopped_at + 15);
+
+    let after: Vec<Write> = control_writes(&peripheral).split_off(before);
+    assert_eq!(
+        after[..3],
+        [
+            Write::Other(REQUEST_CONTROL.to_vec()),
+            Write::Other(START.to_vec()),
+            Write::Target(low),
+        ],
+        "{after:?}"
+    );
+    let targets: Vec<u16> = after
+        .iter()
+        .filter_map(|w| match w {
+            Write::Target(watts) => Some(*watts),
+            Write::Other(_) => None,
+        })
+        .collect();
+    assert!(
+        targets.windows(2).all(|pair| pair[0] < pair[1]),
+        "the ramp only goes up: {targets:?}"
+    );
+    assert!(targets.len() >= 5, "a ramp, not a jump: {targets:?}");
+    assert_eq!(targets.last(), Some(&200));
+
+    // The saved ride keeps the gap as a clock stop.
+    let finished = handle.end_and_wait().await.expect("a ride was recorded");
+    assert_eq!(finished.clock_stops.len(), 1, "{:?}", finished.clock_stops);
+    assert!(finished.clock_stops[0].seconds >= 14);
 }
