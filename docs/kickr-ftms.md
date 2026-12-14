@@ -5,7 +5,7 @@ control. Later phases depend on it: Phase 8 picks its shifting approach from the
 operations listed here. Fill in the blanks from the Phase 1 ride on the Mac.
 
 - Firmware: _(from the Wahoo app, after updating)_
-- Date checked: _
+- Report read: 2026-12-14, on the Mac
 
 ## What the trainer reports
 
@@ -13,8 +13,16 @@ Connect the KICKR in **Sensors**. Under **What the trainer reported**, press **C
 paste it here. The same lines are in the log.
 
 ```
-(paste here)
+Feature (0x2ACC): 0x00004003 0x0000e00c
+Measures: average speed, cadence, power measurement
+Accepts: resistance target, power target, indoor bike simulation parameters, wheel circumference, spin down control
+Power range (0x2AD8): 0 to 2000 W in steps of 1 W
+Resistance range (0x2AD6): 0.0 to 10.0 in steps of 0.1
 ```
+
+What it measures, from Indoor Bike Data: speed (always sent), cadence and power. It
+doesn't report total distance, expended energy, elapsed time or heart rate, so the app
+works out distance from speed and energy from power, and heart rate comes from the strap.
 
 ## Control operations
 
@@ -23,21 +31,30 @@ FTMS control and have no feature bit; the app sends them whenever it rides in ER
 
 | Operation (Control Point opcode) | Feature bit | Supported | Used for |
 |---|---|---|---|
-| Set Target Power (0x05) | power target | _ | ERG (Phase 1) |
-| Set Target Resistance Level (0x04) | resistance target | _ | Resistance mode (Phase 8) |
-| Set Indoor Bike Simulation Parameters (0x11) | indoor bike simulation parameters | _ | Grade mode, shifting alternative (Phase 8) |
-| Set Wheel Circumference (0x12) | wheel circumference | _ | Speed and distance (not planned) |
-| Spin Down Control (0x13) | spin down control | _ | Calibration (not planned) |
+| Set Target Power (0x05) | power target | yes | ERG (Phase 1) |
+| Set Target Resistance Level (0x04) | resistance target | yes | Resistance mode (Phase 8) |
+| Set Indoor Bike Simulation Parameters (0x11) | indoor bike simulation parameters | yes | Grade mode, shifting alternative (Phase 8) |
+| Set Wheel Circumference (0x12) | wheel circumference | yes | Speed and distance (not planned) |
+| Spin Down Control (0x13) | spin down control | yes | Calibration (not planned) |
 
 ## Ranges
 
 | Range | Minimum | Maximum | Step |
 |---|---|---|---|
-| Supported Power Range (0x2AD8), W | _ | _ | _ |
-| Supported Resistance Level Range (0x2AD6) | _ | _ | _ |
+| Supported Power Range (0x2AD8), W | 0 | 2000 | 1 |
+| Supported Resistance Level Range (0x2AD6) | 0.0 | 10.0 | 0.1 |
 
 The command filter clamps every target to the power range as well as to the limits in
-`settings.toml`.
+`settings.toml`. At 0–2000 W the range never binds: the settings' ceiling (800 W by
+default) is lower.
+
+The resistance range is 0 to 100 in the characteristic's raw units (0.1 each), so a Set
+Target Resistance Level value fits the one-byte (uint8, 0.1 steps) field FTMS 1.0
+defines for it.
+
+For Phase 8, both shifting approaches are open: the KICKR accepts power targets (the
+leading option, power computed from gear, cadence and grade) and simulation parameters
+(the alternative, a scaled grade).
 
 ## Behavior
 
