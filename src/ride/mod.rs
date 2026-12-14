@@ -3,9 +3,14 @@
 
 pub mod controller;
 pub mod driver;
+pub mod plan;
 
 pub use controller::{
     FinishedRide, Measurement, RideController, RideError, RideMessage, RidePhase, RideSettings,
     RideView, WorkoutProgress,
 };
 pub use driver::{RideHandle, RideRequest};
+
+#[cfg(test)]
+#[path = "end_to_end_tests.rs"]
+mod end_to_end_tests;

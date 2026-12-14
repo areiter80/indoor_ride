@@ -1,0 +1,119 @@
+//! What the rider chose to ride, and what a ride takes from the settings.
+
+use crate::storage::settings::Settings;
+use crate::trainer::PowerLimits;
+use crate::workouts::types::{PowerTarget, SegmentType, Workout, WorkoutSegment};
+
+use super::controller::RideSettings;
+
+/// How long a fixed-power ride's single step lasts. The rider ends it before then.
+pub const FIXED_POWER_SECONDS: u32 = 4 * 60 * 60;
+
+/// What to ride.
+#[derive(Debug, Clone)]
+pub enum RideChoice {
+    /// A workout from the data folder, in ERG.
+    Workout(Workout),
+    /// Hold this many watts in ERG until the rider ends the ride.
+    FixedPower(u16),
+    /// No ERG: the trainer isn't controlled, the ride is only recorded.
+    Free,
+}
+
+impl RideChoice {
+    /// The ride's title, also used in its file name.
+    pub fn title(&self) -> String {
+        match self {
+            RideChoice::Workout(workout) => workout.name.clone(),
+            RideChoice::FixedPower(watts) => format!("ERG {watts} W"),
+            RideChoice::Free => String::from("Free ride"),
+        }
+    }
+
+    /// The workout the engine runs, if any.
+    pub fn workout(&self) -> Option<Workout> {
+        match self {
+            RideChoice::Workout(workout) => Some(workout.clone()),
+            RideChoice::FixedPower(watts) => Some(Workout::new(
+                self.title(),
+                vec![WorkoutSegment {
+                    segment_type: SegmentType::SteadyState,
+                    duration_seconds: FIXED_POWER_SECONDS,
+                    power_target: PowerTarget::absolute(*watts),
+                    cadence_target: None,
+                    text_event: None,
+                }],
+            )),
+            RideChoice::Free => None,
+        }
+    }
+
+    /// Whether the ride controls the trainer.
+    pub fn is_erg(&self) -> bool {
+        !matches!(self, RideChoice::Free)
+    }
+}
+
+/// The ride controller's settings.
+pub fn ride_settings(settings: &Settings) -> RideSettings {
+    RideSettings {
+        ftp_watts: settings.rider.ftp_watts,
+        low_target_watts: settings.power_limits.low_target_watts,
+        reconnect_ramp_seconds: settings.power_limits.reconnect_ramp_seconds,
+    }
+}
+
+/// The command filter's limits.
+pub fn power_limits(settings: &Settings) -> PowerLimits {
+    PowerLimits {
+        ceiling_watts: settings.power_limits.ceiling_watts,
+        steady_max_watts: settings.steady_max_watts(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fixed_power_is_one_long_erg_step_at_those_watts() {
+        let choice = RideChoice::FixedPower(150);
+        let workout = choice.workout().unwrap();
+        assert_eq!(choice.title(), "ERG 150 W");
+        assert_eq!(workout.name, "ERG 150 W");
+        assert_eq!(workout.segments.len(), 1);
+        assert_eq!(workout.total_duration_seconds, FIXED_POWER_SECONDS);
+        assert_eq!(
+            workout.segments[0].power_target,
+            PowerTarget::Absolute { watts: 150 }
+        );
+        assert!(choice.is_erg());
+    }
+
+    #[test]
+    fn a_free_ride_has_no_workout_and_no_erg() {
+        assert!(RideChoice::Free.workout().is_none());
+        assert!(!RideChoice::Free.is_erg());
+        assert_eq!(RideChoice::Free.title(), "Free ride");
+    }
+
+    #[test]
+    fn limits_and_ride_settings_come_from_the_settings() {
+        let mut settings = Settings::default();
+        settings.rider.ftp_watts = 250;
+        settings.power_limits.ceiling_watts = 700;
+        settings.power_limits.steady_max_percent_ftp = 120;
+        settings.power_limits.low_target_watts = 60;
+
+        assert_eq!(
+            power_limits(&settings),
+            PowerLimits {
+                ceiling_watts: 700,
+                steady_max_watts: 300,
+            }
+        );
+        let ride = ride_settings(&settings);
+        assert_eq!(ride.ftp_watts, 250);
+        assert_eq!(ride.low_target_watts, 60);
+    }
+}

@@ -1,37 +1,61 @@
 //! Application shell: owns the long-lived services and routes between screens.
 //!
-//! Screens render state and return what the user asked for; this file turns those
-//! requests into calls on the sensor manager and the database. Ride control (ERG,
-//! recording, the workout engine) arrives in Phase 1 as a separate ride controller.
+//! Screens render state and return what the rider asked for; this file turns those
+//! requests into calls on the sensor manager, the data folder and the ride driver.
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crossbeam::channel::Receiver;
 use eframe::egui;
 use tokio::sync::Mutex as TokioMutex;
 
-use rustride::metrics::MetricsCalculator;
-use rustride::recording::types::RecordingStatus;
+use rustride::ride::driver::{self, RideHandle};
+use rustride::ride::plan::{power_limits, ride_settings, RideChoice};
+use rustride::ride::{FinishedRide, RideController, RideRequest};
+use rustride::sensors::trainer::TrainerTask;
 use rustride::sensors::types::{ConnectionState, SensorEvent};
 use rustride::sensors::SensorManager;
-use rustride::storage::config::{get_data_dir, UserProfile};
-use rustride::storage::Database;
+use rustride::storage::config::get_data_dir;
+use rustride::storage::data_folder::DataFolder;
+use rustride::storage::local::{first_settings, suggested_data_folder, LocalConfig, LOCAL_FILE};
+use rustride::storage::ride_files::save_ride_file;
+use rustride::storage::settings::Settings;
+use rustride::storage::workout_files::load_workouts;
+use rustride::trainer::{NoTrainer, Trainer};
 use rustride::ui::screens::{
-    HomeScreen, RideScreen, Screen, SensorSetupAction, SensorSetupScreen, SettingsAction,
+    DataFolderAction, DataFolderScreen, HomeScreen, RideAction, RideScreen, RideSetupAction,
+    RideSetupScreen, SaveStatus, Screen, SensorSetupAction, SensorSetupScreen, SettingsAction,
     SettingsScreen,
 };
 use rustride::ui::theme::Theme;
+use rustride::workouts::types::Workout;
 
 /// How long `on_exit` waits for sensors to disconnect.
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// How long `on_exit` waits for the ride to end.
+const RIDE_END_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// A ride in progress, or just ended until the rider leaves its screen.
+struct ActiveRide {
+    title: String,
+    /// What the ride ran, for the laps in its file.
+    workout: Option<Workout>,
+    handle: RideHandle,
+    screen: RideScreen,
+    save: SaveStatus,
+}
 
 /// Main application state.
 pub struct RustRideApp {
     current_screen: Screen,
     theme: Theme,
-    profile: UserProfile,
-    database: Option<Database>,
+    /// `settings.toml` as last read or saved.
+    settings: Settings,
+    /// None until the rider has chosen one.
+    data_folder: Option<DataFolder>,
     tokio_runtime: Arc<tokio::runtime::Runtime>,
     sensor_manager: Arc<TokioMutex<SensorManager>>,
     sensor_event_rx: Option<Receiver<SensorEvent>>,
@@ -39,30 +63,39 @@ pub struct RustRideApp {
     sensor_status: String,
     /// Device IDs of sensors that are currently connected
     connected_devices: Vec<String>,
-    metrics_calculator: MetricsCalculator,
+    /// The connected trainer's device ID
+    trainer_device: Option<String>,
+    data_folder_screen: DataFolderScreen,
     sensor_setup_screen: SensorSetupScreen,
-    ride_screen: RideScreen,
+    ride_setup_screen: RideSetupScreen,
     settings_screen: SettingsScreen,
-    /// When the ride clock last advanced
-    last_tick: Instant,
+    ride: Option<ActiveRide>,
+    /// The last ERG ride's trainer task, kept until it has released the trainer.
+    trainer_task: Option<TrainerTask>,
 }
 
 impl RustRideApp {
-    /// Create the app: open the database, load the profile and start Bluetooth.
+    /// Create the app: open the data folder (or ask for one) and start Bluetooth.
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        let database = open_database();
-        let profile = database
-            .as_ref()
-            .and_then(|db| match db.get_or_create_default_user() {
-                Ok(profile) => Some(profile),
+        let local = LocalConfig::load(&local_config_path());
+        let mut data_folder_screen = DataFolderScreen::new(
+            local
+                .data_folder
+                .clone()
+                .unwrap_or_else(suggested_data_folder),
+        );
+        let (data_folder, settings) = match &local.data_folder {
+            Some(root) => match open_data_folder(root) {
+                Ok((folder, settings)) => (Some(folder), settings),
                 Err(e) => {
-                    tracing::error!("Failed to load the rider profile: {e}");
-                    None
+                    data_folder_screen.error = Some(e);
+                    (None, Settings::default())
                 }
-            })
-            .unwrap_or_default();
+            },
+            None => (None, Settings::default()),
+        };
 
-        let theme = Theme::from(profile.theme);
+        let theme = Theme::from(settings.display.theme);
         cc.egui_ctx.set_visuals(theme.visuals());
 
         let tokio_runtime =
@@ -81,24 +114,27 @@ impl RustRideApp {
             }
         };
 
-        let mut ride_screen = RideScreen::new();
-        ride_screen.set_ftp(profile.ftp);
-
         Self {
-            current_screen: Screen::Home,
+            current_screen: if data_folder.is_some() {
+                Screen::Home
+            } else {
+                Screen::DataFolder
+            },
             theme,
-            metrics_calculator: MetricsCalculator::new(profile.ftp),
-            settings_screen: SettingsScreen::new(profile.clone()),
-            profile,
-            database,
+            settings_screen: SettingsScreen::new(settings.profile()),
+            settings,
+            data_folder,
             tokio_runtime,
             sensor_manager: Arc::new(TokioMutex::new(sensor_manager)),
             sensor_event_rx,
             sensor_status,
             connected_devices: Vec::new(),
+            trainer_device: None,
+            data_folder_screen,
             sensor_setup_screen: SensorSetupScreen::new(),
-            ride_screen,
-            last_tick: Instant::now(),
+            ride_setup_screen: RideSetupScreen::new(),
+            ride: None,
+            trainer_task: None,
         }
     }
 
@@ -152,7 +188,8 @@ impl RustRideApp {
         }
     }
 
-    /// Drain sensor events and apply them to the screens.
+    /// Drain sensor events and apply them to the screens. Readings don't come this way:
+    /// the ride driver takes them straight from the sensor manager.
     fn process_sensor_events(&mut self) {
         let Some(rx) = &self.sensor_event_rx else {
             return;
@@ -175,6 +212,9 @@ impl RustRideApp {
                         }
                         ConnectionState::Disconnected => {
                             self.connected_devices.retain(|d| d != &device_id);
+                            if self.trainer_device.as_ref() == Some(&device_id) {
+                                self.trainer_device = None;
+                            }
                         }
                         ConnectionState::Connecting | ConnectionState::Reconnecting => {}
                     }
@@ -190,17 +230,13 @@ impl RustRideApp {
                     self.sensor_setup_screen
                         .update_connection_state(&device_id, state);
                 }
-                SensorEvent::Data(reading) => {
-                    if self.current_screen == Screen::Ride && !self.ride_screen.is_paused {
-                        self.metrics_calculator.process(&reading);
-                        self.ride_screen.metrics = self.metrics_calculator.get_aggregated();
-                    }
-                }
+                SensorEvent::Data(_) => {}
                 SensorEvent::ScanStarted => self.sensor_setup_screen.set_scanning(true),
                 SensorEvent::ScanStopped => self.sensor_setup_screen.set_scanning(false),
                 SensorEvent::DevicesSeen(count) => self.sensor_setup_screen.set_devices_seen(count),
                 SensorEvent::TrainerInfo { device_id, info } => {
                     tracing::info!("Trainer {device_id} connected");
+                    self.trainer_device = Some(device_id);
                     self.sensor_setup_screen.set_trainer_report(info.report());
                 }
                 SensorEvent::Error(err) => {
@@ -211,49 +247,210 @@ impl RustRideApp {
         }
     }
 
-    /// Advance the ride clock once per second while riding.
-    fn update_ride_time(&mut self) {
-        let riding = self.current_screen == Screen::Ride
-            && !self.ride_screen.is_paused
-            && self.ride_screen.recording_status == RecordingStatus::Recording;
-        let now = Instant::now();
-        if !riding {
-            self.last_tick = now;
-            return;
-        }
-        while now.duration_since(self.last_tick) >= Duration::from_secs(1) {
-            self.ride_screen.elapsed_seconds += 1;
-            self.last_tick += Duration::from_secs(1);
-        }
-    }
-
     fn navigate(&mut self, screen: Screen) {
         tracing::debug!("Navigating from {:?} to {:?}", self.current_screen, screen);
-        if screen == Screen::Ride && self.current_screen != Screen::Ride {
-            self.metrics_calculator.reset();
-            self.ride_screen = RideScreen::new();
-            self.ride_screen.set_ftp(self.profile.ftp);
-            self.ride_screen.start_free_ride();
-            self.last_tick = Instant::now();
+        if screen == Screen::RideSetup {
+            self.refresh_ride_setup();
         }
         self.current_screen = screen;
     }
 
-    fn save_settings(&mut self, ctx: &egui::Context) {
-        let profile = self.settings_screen.profile();
-        if let Some(db) = &self.database {
-            if let Err(e) = db.update_user(&profile) {
-                tracing::error!("Failed to save the rider profile: {e}");
-                self.sensor_status = format!("Settings not saved: {e}");
+    /// Use `root` as the data folder from now on.
+    fn choose_data_folder(&mut self, root: PathBuf, ctx: &egui::Context) {
+        let (folder, settings) = match open_data_folder(&root) {
+            Ok(opened) => opened,
+            Err(e) => {
+                self.data_folder_screen.error = Some(e);
                 return;
             }
+        };
+        let local = LocalConfig {
+            data_folder: Some(root),
+        };
+        if let Err(e) = local.save(&local_config_path()) {
+            // The folder works for this session; the rider is asked again next time.
+            tracing::error!("Could not remember the data folder: {e}");
+            self.sensor_status = format!("Could not remember the data folder: {e}");
+        }
+        self.data_folder = Some(folder);
+        self.use_settings(settings, ctx);
+        self.data_folder_screen.error = None;
+        self.navigate(Screen::Home);
+    }
+
+    fn use_settings(&mut self, settings: Settings, ctx: &egui::Context) {
+        self.settings_screen = SettingsScreen::new(settings.profile());
+        self.theme = Theme::from(settings.display.theme);
+        ctx.set_visuals(self.theme.visuals());
+        self.settings = settings;
+    }
+
+    /// Read `settings.toml` again (it may have been edited by hand) and the workouts.
+    fn refresh_ride_setup(&mut self) {
+        let screen = &mut self.ride_setup_screen;
+        screen.error = None;
+        let Some(folder) = &self.data_folder else {
+            screen.workouts.clear();
+            screen.error = Some("Choose a data folder first.".to_string());
+            return;
+        };
+        match folder.load_settings() {
+            Ok(settings) => {
+                if settings != self.settings {
+                    tracing::info!("settings.toml changed; using the new settings");
+                    self.settings_screen = SettingsScreen::new(settings.profile());
+                    self.settings = settings;
+                }
+            }
+            Err(e) => {
+                tracing::error!("{e}");
+                screen.error = Some(format!(
+                    "{e}. Using the settings from when the app last read it."
+                ));
+            }
+        }
+        screen.max_watts = self.settings.steady_max_watts();
+        screen.fixed_watts = screen.fixed_watts.min(screen.max_watts);
+        screen.workouts_folder = folder.workouts_dir().display().to_string();
+        match load_workouts(folder) {
+            Ok(workouts) => screen.workouts = workouts,
+            Err(e) => {
+                screen.workouts.clear();
+                screen.error = Some(e.to_string());
+            }
+        }
+    }
+
+    fn handle_ride_setup_action(&mut self, action: RideSetupAction) {
+        match action {
+            RideSetupAction::None => {}
+            RideSetupAction::Start(choice) => match self.start_ride(choice) {
+                Ok(ride) => {
+                    tracing::info!("Ride started: {}", ride.title);
+                    self.ride = Some(ride);
+                    self.current_screen = Screen::Ride;
+                }
+                Err(message) => {
+                    tracing::warn!("Ride not started: {message}");
+                    self.ride_setup_screen.error = Some(message);
+                }
+            },
+            RideSetupAction::Refresh => self.refresh_ride_setup(),
+            RideSetupAction::OpenWorkoutsFolder => {
+                if let Some(folder) = &self.data_folder {
+                    if let Err(e) = open::that(folder.workouts_dir()) {
+                        self.ride_setup_screen.error =
+                            Some(format!("Could not open the workouts folder: {e}"));
+                    }
+                }
+            }
+            RideSetupAction::Navigate(screen) => self.navigate(screen),
+        }
+    }
+
+    /// Start the ride's trainer task (in ERG) and its driver.
+    fn start_ride(&mut self, choice: RideChoice) -> Result<ActiveRide, String> {
+        if self.ride.is_some() {
+            return Err("A ride is already open.".to_string());
+        }
+        let _runtime = self.tokio_runtime.enter();
+        let manager = self.sensor_manager.clone();
+        let manager = manager.try_lock().map_err(|_| {
+            "Bluetooth is busy (connecting or scanning). Try again in a moment.".to_string()
+        })?;
+
+        let trainer: Box<dyn Trainer> = if choice.is_erg() {
+            if self
+                .trainer_task
+                .as_ref()
+                .is_some_and(|task| !task.is_finished())
+            {
+                return Err(
+                    "Still releasing the trainer from the last ride. Try again in a few seconds."
+                        .to_string(),
+                );
+            }
+            let (trainer, task) = manager
+                .start_trainer_task(
+                    power_limits(&self.settings),
+                    self.settings.power_limits.low_target_watts,
+                )
+                .ok_or_else(|| "Connect the trainer first (Sensors).".to_string())?;
+            self.trainer_task = Some(task);
+            Box::new(trainer)
+        } else {
+            Box::new(NoTrainer)
+        };
+        let readings = manager.readings();
+        drop(manager);
+
+        let workout = choice.workout();
+        let controller =
+            RideController::new(trainer, ride_settings(&self.settings), workout.clone())
+                .map_err(|e| e.to_string())?;
+        let handle = driver::start(controller, readings).map_err(|e| e.to_string())?;
+        Ok(ActiveRide {
+            title: choice.title(),
+            workout,
+            handle,
+            screen: RideScreen::new(),
+            save: SaveStatus::NotYet,
+        })
+    }
+
+    fn show_ride(&mut self, ui: &mut egui::Ui) {
+        let Some(ride) = self.ride.as_mut() else {
+            self.current_screen = Screen::Home;
+            return;
+        };
+        if ride.save == SaveStatus::NotYet {
+            if let Some(finished) = ride.handle.take_finished() {
+                ride.save = save_ride(
+                    self.data_folder.as_ref(),
+                    &ride.title,
+                    ride.workout.as_ref(),
+                    finished,
+                );
+            }
+        }
+        let view = ride.handle.view();
+        match ride.screen.show(ui, &ride.title, &view, &ride.save) {
+            RideAction::None => {}
+            RideAction::Pause => ride.handle.request(RideRequest::Pause),
+            RideAction::Resume => ride.handle.request(RideRequest::Resume),
+            RideAction::SkipStep => ride.handle.request(RideRequest::SkipStep),
+            RideAction::DismissMessages => ride.handle.request(RideRequest::DismissMessages),
+            RideAction::End => ride.handle.end(),
+            RideAction::Done => {
+                // Leave only once the file is written (the save happens the frame the
+                // end arrives, which is before the screen offers Done).
+                if ride.save != SaveStatus::NotYet {
+                    self.ride = None;
+                    self.navigate(Screen::Home);
+                }
+            }
+        }
+    }
+
+    /// Save the Settings screen's profile to `settings.toml`. False if it wasn't saved.
+    fn save_settings(&mut self, ctx: &egui::Context) -> bool {
+        let Some(folder) = &self.data_folder else {
+            self.sensor_status = "Settings not saved: no data folder".to_string();
+            return false;
+        };
+        let profile = self.settings_screen.profile();
+        let mut settings = self.settings.clone();
+        settings.apply_profile(&profile);
+        if let Err(e) = folder.save_settings(&settings) {
+            tracing::error!("Settings not saved: {e}");
+            self.sensor_status = format!("Settings not saved: {e}");
+            return false;
         }
         self.settings_screen.mark_saved();
-        self.metrics_calculator.set_ftp(profile.ftp);
-        self.ride_screen.set_ftp(profile.ftp);
-        self.theme = Theme::from(profile.theme);
+        self.theme = Theme::from(settings.display.theme);
         ctx.set_visuals(self.theme.visuals());
-        self.profile = profile;
+        self.settings = settings;
+        true
     }
 
     /// A screen that isn't wired up yet.
@@ -269,14 +466,26 @@ impl RustRideApp {
 impl eframe::App for RustRideApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.process_sensor_events();
-        self.update_ride_time();
+        if self
+            .trainer_task
+            .as_ref()
+            .is_some_and(TrainerTask::is_finished)
+        {
+            self.trainer_task = None;
+        }
 
-        if matches!(self.current_screen, Screen::Ride | Screen::SensorSetup) {
-            ctx.request_repaint_after(Duration::from_millis(100));
+        if matches!(
+            self.current_screen,
+            Screen::Ride | Screen::RideSetup | Screen::SensorSetup
+        ) {
+            ctx.request_repaint_after(Duration::from_millis(250));
         }
 
         if ctx.input(|i| i.key_pressed(egui::Key::Escape))
-            && !matches!(self.current_screen, Screen::Home | Screen::Ride)
+            && !matches!(
+                self.current_screen,
+                Screen::Home | Screen::Ride | Screen::DataFolder
+            )
         {
             self.navigate(Screen::Home);
         }
@@ -285,8 +494,8 @@ impl eframe::App for RustRideApp {
             ui.horizontal(|ui| {
                 ui.heading("Indoor Ride");
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(format!("FTP {} W", self.profile.ftp));
-                    ui.label(&self.profile.name);
+                    ui.label(format!("FTP {} W", self.settings.rider.ftp_watts));
+                    ui.label(&self.settings.rider.name);
                 });
             });
         });
@@ -296,10 +505,19 @@ impl eframe::App for RustRideApp {
                 ui.label(format!("v{}", env!("CARGO_PKG_VERSION")));
                 ui.separator();
                 ui.label(&self.sensor_status);
+                if let Some(folder) = &self.data_folder {
+                    ui.separator();
+                    ui.label(format!("Data folder: {}", folder.root().display()));
+                }
             });
         });
 
         egui::CentralPanel::default().show(ctx, |ui| match self.current_screen {
+            Screen::DataFolder => {
+                if let DataFolderAction::Use(root) = self.data_folder_screen.show(ui) {
+                    self.choose_data_folder(root, ctx);
+                }
+            }
             Screen::Home => {
                 if let Some(next) = HomeScreen::show(ui) {
                     self.navigate(next);
@@ -309,58 +527,112 @@ impl eframe::App for RustRideApp {
                 let action = self.sensor_setup_screen.show(ui);
                 self.handle_sensor_setup_action(action);
             }
-            Screen::Ride => {
-                if let Some(next) = self.ride_screen.show(ui) {
-                    self.navigate(next);
-                }
+            Screen::RideSetup => {
+                self.ride_setup_screen.trainer_connected = self.trainer_device.is_some();
+                let action = self.ride_setup_screen.show(ui);
+                self.handle_ride_setup_action(action);
             }
+            Screen::Ride => self.show_ride(ui),
             Screen::Settings => match self.settings_screen.show(ui) {
                 SettingsAction::None => {}
                 SettingsAction::Save => {
-                    self.save_settings(ctx);
-                    self.navigate(Screen::Home);
+                    if self.save_settings(ctx) {
+                        self.navigate(Screen::Home);
+                    }
                 }
                 SettingsAction::Cancel => self.navigate(Screen::Home),
             },
             Screen::WorkoutLibrary => self.placeholder(ui, "Workout Library", "Phase 2"),
-            Screen::RideSummary => self.placeholder(ui, "Ride Summary", "Phase 1"),
+            Screen::RideSummary => self.placeholder(ui, "Ride Summary", "Phase 4"),
             Screen::RideHistory => self.placeholder(ui, "Ride History", "Phase 4"),
             Screen::RideDetail => self.placeholder(ui, "Ride Detail", "Phase 4"),
         });
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
-        // Disconnect sensors so the trainer is free for other apps. The app doesn't
-        // control the trainer yet; Phase 1 adds the low-target-then-Reset release here.
+        // End the ride (a low target, then Reset), save it, make sure the trainer task
+        // has released the trainer, then disconnect so the trainer is free for other apps.
+        let ride = self.ride.take();
+        let trainer_task = self.trainer_task.take();
+        let folder = self.data_folder.clone();
         let manager = self.sensor_manager.clone();
-        let result = self.tokio_runtime.block_on(async move {
-            tokio::time::timeout(SHUTDOWN_TIMEOUT, async move {
+        self.tokio_runtime.block_on(async move {
+            if let Some(ride) = ride {
+                if ride.save == SaveStatus::NotYet {
+                    tracing::info!("Ending the ride on exit");
+                    match tokio::time::timeout(RIDE_END_TIMEOUT, ride.handle.end_and_wait()).await {
+                        Ok(finished) => {
+                            let save = save_ride(
+                                folder.as_ref(),
+                                &ride.title,
+                                ride.workout.as_ref(),
+                                finished,
+                            );
+                            tracing::info!("Ride on exit: {save:?}");
+                        }
+                        Err(_) => tracing::error!(
+                            "The ride did not end within {RIDE_END_TIMEOUT:?}; not saved"
+                        ),
+                    }
+                }
+            }
+            if let Some(task) = trainer_task {
+                // Waits for the release, bounded by the task's own timeout.
+                task.stop().await;
+            }
+            if tokio::time::timeout(SHUTDOWN_TIMEOUT, async move {
                 manager.lock().await.shutdown().await;
             })
             .await
+            .is_err()
+            {
+                tracing::warn!("Sensors did not disconnect within {SHUTDOWN_TIMEOUT:?}");
+            }
         });
-        if result.is_err() {
-            tracing::warn!("Sensors did not disconnect within {SHUTDOWN_TIMEOUT:?}");
+    }
+}
+
+fn local_config_path() -> PathBuf {
+    get_data_dir().join(LOCAL_FILE)
+}
+
+/// Open (and if needed create) the data folder, starting a new `settings.toml` from the
+/// old rider profile.
+fn open_data_folder(root: &Path) -> Result<(DataFolder, Settings), String> {
+    match DataFolder::open(root, || first_settings(&get_data_dir())) {
+        Ok(opened) => {
+            tracing::info!("Data folder: {}", root.display());
+            Ok(opened)
+        }
+        Err(e) => {
+            tracing::error!("{e}");
+            Err(e.to_string())
         }
     }
 }
 
-/// Open the local database in the app-data folder, or run without one.
-fn open_database() -> Option<Database> {
-    let data_dir = get_data_dir();
-    if let Err(e) = std::fs::create_dir_all(&data_dir) {
-        tracing::error!("Failed to create {}: {e}", data_dir.display());
-        return None;
-    }
-    let path = data_dir.join("rustride.db");
-    match Database::open(&path) {
-        Ok(db) => {
-            tracing::info!("Opened database at {}", path.display());
-            Some(db)
+/// Write a finished ride to `rides/`.
+fn save_ride(
+    folder: Option<&DataFolder>,
+    title: &str,
+    workout: Option<&Workout>,
+    finished: Option<FinishedRide>,
+) -> SaveStatus {
+    let Some(finished) = finished else {
+        return SaveStatus::NothingRecorded;
+    };
+    let Some(folder) = folder else {
+        return SaveStatus::Failed("there is no data folder".to_string());
+    };
+    match save_ride_file(folder, &finished.ride, &finished.samples, title, workout) {
+        Ok(Some(path)) => {
+            tracing::info!("Ride saved to {}", path.display());
+            SaveStatus::Saved(path.display().to_string())
         }
+        Ok(None) => SaveStatus::NothingRecorded,
         Err(e) => {
-            tracing::error!("Failed to open the database: {e}");
-            None
+            tracing::error!("Ride not saved: {e}");
+            SaveStatus::Failed(e.to_string())
         }
     }
 }

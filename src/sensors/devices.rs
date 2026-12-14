@@ -41,9 +41,12 @@ impl EventSink {
     }
 
     pub fn send(&self, event: SensorEvent) {
-        if let SensorEvent::Data(reading) = &event {
-            // Fails only without subscribers.
-            let _ = self.readings.send(reading.clone());
+        if let SensorEvent::Data(reading) = event {
+            // Readings go only to rides. The app's event channel is drained when the
+            // window redraws, which macOS stops doing while it's hidden, so a ride's
+            // readings would pile up there. Fails only without subscribers.
+            let _ = self.readings.send(reading);
+            return;
         }
         if let Some(events) = &self.events {
             let _ = events.send(event);

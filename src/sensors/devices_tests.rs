@@ -144,6 +144,7 @@ async fn a_trainer_reports_its_features_and_data_and_reconnects() {
     let fms = FitnessMachineService::new(peripheral.clone(), fitness_machine_service())
         .expect("the fixture has a control point");
     let (sink, events) = sink();
+    let mut ride_readings = sink.readings();
 
     let trainer = ConnectedTrainer::setup(fms, "kickr".into(), no_link_drops(), sink)
         .await
@@ -158,16 +159,12 @@ async fn a_trainer_reports_its_features_and_data_and_reconnects() {
 
     peripheral.notify(FMC_INDOOR_BIKE_DATA_UUID, &BIKE_DATA);
     settle().await;
-    let readings: Vec<SensorReading> = events
-        .try_iter()
-        .filter_map(|e| match e {
-            SensorEvent::Data(reading) => Some(reading),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(readings.len(), 1);
-    assert_eq!(readings[0].power_watts, Some(200));
-    assert_eq!(readings[0].speed_kmh, Some(10.0));
+    let reading: SensorReading = ride_readings.try_recv().expect("a reading");
+    assert_eq!(reading.power_watts, Some(200));
+    assert_eq!(reading.speed_kmh, Some(10.0));
+    assert!(ride_readings.try_recv().is_err());
+    // Readings don't go to the app's event channel.
+    assert!(!events.try_iter().any(|e| matches!(e, SensorEvent::Data(_))));
 
     // Setting up writes nothing to the control point.
     assert!(!peripheral
@@ -222,9 +219,7 @@ async fn a_strap_sends_heart_rate_to_the_app_and_to_rides() {
     peripheral.notify(HRC_MEASUREMENT_UUID, &[0x00, 142]);
     settle().await;
 
-    assert!(events
-        .try_iter()
-        .any(|e| matches!(e, SensorEvent::Data(reading) if reading.heart_rate_bpm == Some(142))));
+    assert!(!events.try_iter().any(|e| matches!(e, SensorEvent::Data(_))));
     assert_eq!(
         ride_readings.try_recv().map(|r| r.heart_rate_bpm),
         Ok(Some(142))

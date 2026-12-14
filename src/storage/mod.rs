@@ -3,9 +3,11 @@ pub mod config;
 pub mod data_folder;
 pub mod database;
 pub mod local;
+pub mod ride_files;
 pub mod safe_write;
 pub mod schema;
 pub mod settings;
+pub mod workout_files;
 
 pub use config::{AppConfig, DashboardLayout, MetricType, Theme, UiSettings, Units, UserProfile};
 pub use database::{Database, DatabaseError};

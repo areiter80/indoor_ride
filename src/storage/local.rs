@@ -6,10 +6,16 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use super::database::Database;
 use super::safe_write::write_atomically;
+use super::settings::Settings;
 
 /// The file name in the app-data folder.
 pub const LOCAL_FILE: &str = "local.toml";
+
+/// The database in the app-data folder. Before the data folder existed it held the rider
+/// profile.
+pub const OLD_DATABASE_FILE: &str = "rustride.db";
 
 /// What this computer remembers.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -17,6 +23,48 @@ pub const LOCAL_FILE: &str = "local.toml";
 pub struct LocalConfig {
     /// The data folder the rider chose, if any.
     pub data_folder: Option<PathBuf>,
+}
+
+/// Where the data folder goes unless the rider picks another: `Indoor Ride` in their
+/// Documents folder (or home folder).
+pub fn suggested_data_folder() -> PathBuf {
+    let dirs = directories::UserDirs::new();
+    let base = dirs
+        .as_ref()
+        .and_then(|d| d.document_dir().map(Path::to_path_buf))
+        .or_else(|| dirs.as_ref().map(|d| d.home_dir().to_path_buf()))
+        .unwrap_or_else(|| PathBuf::from("."));
+    base.join("Indoor Ride")
+}
+
+/// Settings for a new `settings.toml`: the rider profile from the old database in
+/// `app_data` if there is one, so an FTP set before the data folder existed carries
+/// over; otherwise the defaults.
+pub fn first_settings(app_data: &Path) -> Settings {
+    let path = app_data.join(OLD_DATABASE_FILE);
+    if !path.exists() {
+        return Settings::default();
+    }
+    match Database::open(&path).and_then(|db| db.get_or_create_default_user()) {
+        Ok(profile) => {
+            let mut settings = Settings::default();
+            settings.apply_profile(&profile);
+            match settings.validate() {
+                Ok(()) => {
+                    tracing::info!("Starting settings.toml from the old rider profile");
+                    settings
+                }
+                Err(e) => {
+                    tracing::warn!("Not using the old rider profile: {e}");
+                    Settings::default()
+                }
+            }
+        }
+        Err(e) => {
+            tracing::warn!("Could not read the old rider profile: {e}");
+            Settings::default()
+        }
+    }
 }
 
 impl LocalConfig {
@@ -62,6 +110,28 @@ mod tests {
         };
         config.save(&path).unwrap();
         assert_eq!(LocalConfig::load(&path), config);
+    }
+
+    #[test]
+    fn first_settings_carry_over_the_old_profile() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(first_settings(dir.path()), Settings::default());
+
+        let db = Database::open(&dir.path().join(OLD_DATABASE_FILE)).unwrap();
+        let mut profile = db.get_or_create_default_user().unwrap();
+        profile.set_ftp(245).unwrap();
+        profile.name = String::from("Rider");
+        db.update_user(&profile).unwrap();
+        drop(db);
+
+        let settings = first_settings(dir.path());
+        assert_eq!(settings.rider.ftp_watts, 245);
+        assert_eq!(settings.rider.name, "Rider");
+        assert_eq!(
+            settings.power_limits,
+            Settings::default().power_limits,
+            "limits aren't in the old profile"
+        );
     }
 
     #[test]

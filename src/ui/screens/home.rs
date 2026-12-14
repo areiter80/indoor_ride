@@ -1,6 +1,6 @@
 //! Home screen implementation.
 //!
-//! T043: Implement home screen with "Start Free Ride" and "Sensors" buttons
+//! Start a ride, workouts, sensors, history and settings.
 
 use egui::{RichText, Ui, Vec2};
 
@@ -30,11 +30,11 @@ impl HomeScreen {
             if ui
                 .add_sized(
                     button_size,
-                    egui::Button::new(RichText::new("Start Free Ride").size(20.0)),
+                    egui::Button::new(RichText::new("Start a ride").size(20.0)),
                 )
                 .clicked()
             {
-                next_screen = Some(Screen::Ride);
+                next_screen = Some(Screen::RideSetup);
             }
 
             ui.add_space(16.0);
@@ -107,13 +107,7 @@ mod tests {
         let texts = painted_text(|ui| {
             HomeScreen::show(ui);
         });
-        for label in [
-            "Start Free Ride",
-            "Workouts",
-            "Sensors",
-            "History",
-            "Settings",
-        ] {
+        for label in ["Start a ride", "Workouts", "Sensors", "History", "Settings"] {
             assert_shows(&texts, label);
         }
     }
