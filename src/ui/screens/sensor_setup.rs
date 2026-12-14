@@ -6,7 +6,7 @@
 
 use egui::{Color32, RichText, Ui};
 
-use crate::sensors::types::{ConnectionState, DiscoveredSensor, SensorState};
+use crate::sensors::types::{ConnectionState, DiscoveredSensor, SensorState, SensorType};
 
 use super::Screen;
 
@@ -38,6 +38,8 @@ pub struct SensorSetupScreen {
     pub connected_sensors: Vec<SensorState>,
     /// Bluetooth devices of any kind seen by the current or last scan
     pub devices_seen: usize,
+    /// What the connected trainer reported about itself, one line each
+    pub trainer_report: Vec<String>,
 }
 
 impl SensorSetupScreen {
@@ -74,6 +76,12 @@ impl SensorSetupScreen {
             .find(|s| s.device_id == device_id)
         {
             if state == ConnectionState::Disconnected {
+                if matches!(
+                    sensor.sensor_type,
+                    SensorType::Trainer | SensorType::SmartTrainer
+                ) {
+                    self.trainer_report.clear();
+                }
                 self.connected_sensors.retain(|s| s.device_id != device_id);
             } else {
                 sensor.connection_state = state;
@@ -121,6 +129,11 @@ impl SensorSetupScreen {
     /// Record how many Bluetooth devices of any kind the scan has seen.
     pub fn set_devices_seen(&mut self, count: usize) {
         self.devices_seen = count;
+    }
+
+    /// Show what the trainer reported (empty to hide it).
+    pub fn set_trainer_report(&mut self, lines: Vec<String>) {
+        self.trainer_report = lines;
     }
 
     /// Render the screen.
@@ -188,6 +201,19 @@ impl SensorSetupScreen {
             });
         }
 
+        if !self.trainer_report.is_empty() {
+            ui.add_space(16.0);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("What the trainer reported").strong());
+                if ui.button("Copy").clicked() {
+                    ui.ctx().copy_text(self.trainer_report.join("\n"));
+                }
+            });
+            for line in &self.trainer_report {
+                ui.label(RichText::new(line).monospace());
+            }
+        }
+
         if self.is_scanning || self.devices_seen > 0 {
             ui.add_space(8.0);
             ui.label(
@@ -238,7 +264,7 @@ fn state_label(state: ConnectionState) -> (&'static str, Color32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sensors::types::{Protocol, SensorType};
+    use crate::sensors::types::Protocol;
     use std::time::Instant;
 
     fn found(device_id: &str) -> DiscoveredSensor {
@@ -277,6 +303,17 @@ mod tests {
 
         screen.update_connection_state("a", ConnectionState::Disconnected);
         assert!(screen.connected_sensors.is_empty());
+    }
+
+    #[test]
+    fn the_trainer_report_goes_when_the_trainer_disconnects() {
+        let mut screen = SensorSetupScreen::new();
+        screen.add_discovered_sensor(found("a"));
+        screen.update_connection_state("a", ConnectionState::Connected);
+        screen.set_trainer_report(vec!["Power range (0x2AD8): 0 to 2000 W".to_string()]);
+
+        screen.update_connection_state("a", ConnectionState::Disconnected);
+        assert!(screen.trainer_report.is_empty());
     }
 
     #[test]

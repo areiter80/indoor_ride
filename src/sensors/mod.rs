@@ -1,12 +1,11 @@
-//! Bluetooth sensors: FTMS trainers, cycling power meters and heart-rate straps.
-pub mod ftms;
+//! Bluetooth sensors: the FTMS trainer and heart-rate straps, over the FTMS crate
+//! (`crates/ftms`). btleplug is used only here and in that crate.
+pub mod devices;
 pub mod manager;
-pub mod reconnection;
 pub mod trainer;
 pub mod types;
 
 pub use manager::SensorManager;
-pub use reconnection::{ExponentialBackoff, ExponentialBackoffConfig};
 pub use types::{
     ConnectionState, DiscoveredSensor, Protocol, SensorConfig, SensorError, SensorEvent,
     SensorReading, SensorState, SensorType,

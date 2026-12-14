@@ -199,6 +199,10 @@ impl RustRideApp {
                 SensorEvent::ScanStarted => self.sensor_setup_screen.set_scanning(true),
                 SensorEvent::ScanStopped => self.sensor_setup_screen.set_scanning(false),
                 SensorEvent::DevicesSeen(count) => self.sensor_setup_screen.set_devices_seen(count),
+                SensorEvent::TrainerInfo { device_id, info } => {
+                    tracing::info!("Trainer {device_id} connected");
+                    self.sensor_setup_screen.set_trainer_report(info.report());
+                }
                 SensorEvent::Error(err) => {
                     tracing::error!("Sensor error: {err}");
                     self.sensor_status = format!("Sensor error: {err}");

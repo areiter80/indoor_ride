@@ -182,23 +182,23 @@ pub enum SensorEvent {
     ScanStopped,
     /// Number of Bluetooth devices of any kind seen so far in this scan
     DevicesSeen(usize),
+    /// What a trainer reported about itself when it connected
+    TrainerInfo {
+        device_id: String,
+        info: crate::sensors::devices::TrainerInfo,
+    },
     /// Error occurred
     Error(String),
 }
 
-/// Configuration for the sensor manager.
+/// Configuration for the sensor manager. Reconnecting is the link supervisor's job (it
+/// retries with back-off until the device is disconnected on purpose).
 #[derive(Debug, Clone)]
 pub struct SensorConfig {
     /// Timeout for discovery scan in seconds
     pub discovery_timeout_secs: u64,
     /// Timeout for connection attempt in seconds
     pub connection_timeout_secs: u64,
-    /// Whether to auto-reconnect on disconnect
-    pub auto_reconnect: bool,
-    /// Maximum reconnection attempts
-    pub max_reconnect_attempts: u32,
-    /// Delay between reconnection attempts in seconds
-    pub reconnect_delay_secs: u64,
 }
 
 impl Default for SensorConfig {
@@ -206,9 +206,6 @@ impl Default for SensorConfig {
         Self {
             discovery_timeout_secs: 30,
             connection_timeout_secs: 10,
-            auto_reconnect: true,
-            max_reconnect_attempts: 3,
-            reconnect_delay_secs: 2,
         }
     }
 }
