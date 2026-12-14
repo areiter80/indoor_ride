@@ -260,6 +260,11 @@ on Windows, macOS and Linux.
 - **Ride:** 10 minutes of fixed-watt ERG on the Mac, then one short structured
   workout. Then, at 300 W in ERG, kill the app (Task Manager or Force Quit) and note what
   the KICKR does on its own; write it in `docs/kickr-ftms.md`.
+- **Status (2026-12-14):** built, waiting for the Mac ride. All checks pass locally,
+  including an end-to-end test that rides a `.mrc` from the data folder in ERG on Fiets'
+  fake trainer and decodes the saved `.fit`. `docs/kickr-ftms.md` has blanks for what the
+  ride finds. The `.mrc` reader is still the old one (whole percentages); Phase 2
+  replaces it.
 
 ### Phase 2 — Formats and library
 - Extend the workout model: decimal % FTP, repeat blocks, open-ended (`lap`) steps,

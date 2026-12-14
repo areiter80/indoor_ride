@@ -81,6 +81,16 @@ MINUTES PERCENT
     }
 
     #[test]
+    fn the_example_workouts_parse() {
+        let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/workouts");
+        let text = fs::read_to_string(examples.join("ERG check.mrc")).unwrap();
+        let workout = parse_mrc(&text).expect("the example parses");
+        assert_eq!(workout.name, "ERG check");
+        assert_eq!(workout.total_duration_seconds, 15 * 60);
+        assert_eq!(workout.segments.len(), 6);
+    }
+
+    #[test]
     fn an_empty_folder_has_no_workouts() {
         let dir = tempfile::tempdir().unwrap();
         let (folder, _) = DataFolder::open(dir.path(), Settings::default).unwrap();

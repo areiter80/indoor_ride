@@ -11,10 +11,10 @@ working on the code.
 
 ## Status
 
-Phase 0: a clean fork with a green build. The app finds and connects to the KICKR and a
-heart-rate strap and shows live power, cadence and heart rate. It does not control the
-trainer yet: ERG mode, workouts and virtual shifting come in later phases. Tested on
-macOS; it builds on Windows but hasn't been tested there with the trainer.
+Phase 1, built and waiting for its first ride on the KICKR: the app controls the trainer
+in ERG, rides a fixed power or a `.mrc` workout, and saves each ride as a `.fit` file.
+Virtual shifting, the workout builder and sync come in later phases. Rides are tested on
+macOS; Windows builds but is deferred.
 
 ## Before you ride
 
@@ -40,15 +40,38 @@ On macOS, the first scan asks for Bluetooth permission for the app you launched 
 
 Linux is used only for CI. It needs `libdbus-1-dev` and `pkg-config` to build.
 
+## Riding
+
+1. **Sensors:** scan, connect the KICKR (and a heart-rate strap if you use one).
+2. **Start a ride:** pick a fixed power in ERG, a workout, or a free ride (no ERG).
+3. Space pauses and resumes. **End ride** ends it and saves it to `rides/`.
+
+Pausing sends a low target. Ending the ride or quitting the app sends a low target and
+then releases the trainer, so another app can take it. A failed control write is shown on
+the ride screen. If the Bluetooth link
+drops, the workout clock stops until the app reconnects, then ramps back up.
+
+`examples/workouts/ERG check.mrc` is a 15-minute workout to try: copy it into
+`workouts/`.
+
 ## Data
 
-For now the rider profile (FTP, heart rate, weight) is stored in `rustride.db` in the
-app-data folder:
+On first start the app asks for a data folder (suggested: `Documents/Indoor Ride`). It
+holds plain files, so it can live in a synced folder:
 
-- Windows: `%APPDATA%\rustride\RustRide\data\`
+- `settings.toml`: FTP, heart rate, weight, power limits, theme. The Settings screen edits
+  the rider part; edit the rest by hand. Every key has a comment.
+- `workouts/`: `.mrc` workouts (whole-number percentages for now; Phase 2 reads the
+  rest). A file that can't be read is listed with the reason.
+- `rides/`: one `.fit` file per ride, named by start time and workout.
+
+The app remembers where the data folder is in `local.toml` in the app-data folder:
+
 - macOS: `~/Library/Application Support/com.rustride.RustRide/`
+- Windows: `%APPDATA%\rustride\RustRide\data\`
 
-Phase 1 moves settings to `settings.toml` in a data folder you choose.
+Delete `local.toml` to be asked again. The first `settings.toml` takes the FTP from the
+old `rustride.db` in the same folder, if there is one.
 
 ## Checks
 

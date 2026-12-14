@@ -439,7 +439,16 @@ impl RustRideApp {
             return false;
         };
         let profile = self.settings_screen.profile();
-        let mut settings = self.settings.clone();
+        // Start from the file as it is now, so hand edits made since it was read (power
+        // limits aren't on the screen) are kept.
+        let mut settings = match folder.load_settings() {
+            Ok(settings) => settings,
+            Err(e) => {
+                tracing::error!("Settings not saved: {e}");
+                self.sensor_status = format!("Settings not saved: {e}");
+                return false;
+            }
+        };
         settings.apply_profile(&profile);
         if let Err(e) = folder.save_settings(&settings) {
             tracing::error!("Settings not saved: {e}");
