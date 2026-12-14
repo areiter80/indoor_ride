@@ -452,12 +452,12 @@ impl<T: Trainer> RideController<T> {
                     // Send it again on the next tick.
                     self.last_target = None;
                 }
-                if self.phase != RidePhase::Ended {
-                    self.say(
-                        &format!("The trainer didn't take {}: {error}", describe(write)),
-                        true,
-                    );
-                }
+                // Also after the end: a failed release means the trainer may still be in
+                // ERG.
+                self.say(
+                    &format!("The trainer didn't take {}: {error}", describe(write)),
+                    true,
+                );
             }
             TrainerEvent::LinkLost => {
                 if !matches!(self.phase, RidePhase::Riding | RidePhase::Paused) {
@@ -641,7 +641,7 @@ fn describe(write: ControlWrite) -> String {
         ControlWrite::RequestControl => "the request for control".to_string(),
         ControlWrite::StartOrResume => "the start command".to_string(),
         ControlWrite::SetTargetPower(watts) => format!("the {watts} W target"),
-        ControlWrite::Reset => "the reset".to_string(),
+        ControlWrite::Reset => "the Reset that releases it".to_string(),
     }
 }
 

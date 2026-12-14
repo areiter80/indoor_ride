@@ -58,3 +58,28 @@ pub trait Trainer: Send {
     /// Take the events that arrived since the last call, oldest first.
     fn poll_events(&mut self) -> Vec<TrainerEvent>;
 }
+
+impl<T: Trainer + ?Sized> Trainer for Box<T> {
+    fn send(&mut self, command: TrainerCommand) {
+        (**self).send(command);
+    }
+
+    fn poll_events(&mut self) -> Vec<TrainerEvent> {
+        (**self).poll_events()
+    }
+}
+
+/// The trainer of a free ride, which controls nothing: commands go nowhere and nothing
+/// comes back. A free ride sends none anyway.
+#[derive(Debug, Default)]
+pub struct NoTrainer;
+
+impl Trainer for NoTrainer {
+    fn send(&mut self, command: TrainerCommand) {
+        tracing::warn!("A free ride has no trainer to send {command:?} to");
+    }
+
+    fn poll_events(&mut self) -> Vec<TrainerEvent> {
+        Vec::new()
+    }
+}
