@@ -4,6 +4,7 @@
 //! T156: Implement storage-full warning
 //! T031-T038: Autosave and crash recovery
 
+use crate::metrics::smoothing::NormalizedPowerCalculator;
 use crate::recording::types::{
     LiveRideSummary, RecorderConfig, RecorderError, RecordingStatus, Ride, RideSample,
 };
@@ -58,6 +59,51 @@ pub struct LapMarker {
     pub avg_hr: Option<u8>,
 }
 
+/// A running mean.
+#[derive(Debug, Default)]
+struct Mean {
+    sum: u64,
+    count: u64,
+}
+
+impl Mean {
+    fn add(&mut self, value: u64) {
+        self.sum += value;
+        self.count += 1;
+    }
+
+    /// Rounded to the nearest whole number.
+    fn average(&self) -> Option<u64> {
+        (self.count > 0).then(|| (self.sum + self.count / 2) / self.count)
+    }
+}
+
+/// What the summary's averages are built from. Power counts zeros (coasting is part of
+/// the ride's average, as on Garmin devices); heart rate and cadence don't, since a zero
+/// there means no reading.
+#[derive(Debug, Default)]
+struct Totals {
+    power: Mean,
+    heart_rate: Mean,
+    cadence: Mean,
+    normalized_power: NormalizedPowerCalculator,
+}
+
+impl Totals {
+    fn add(&mut self, sample: &RideSample) {
+        if let Some(power) = sample.power_watts {
+            self.power.add(u64::from(power));
+            self.normalized_power.add(power);
+        }
+        if let Some(hr) = sample.heart_rate_bpm.filter(|&hr| hr > 0) {
+            self.heart_rate.add(u64::from(hr));
+        }
+        if let Some(cadence) = sample.cadence_rpm.filter(|&c| c > 0) {
+            self.cadence.add(u64::from(cadence));
+        }
+    }
+}
+
 /// Records ride data from sensors.
 pub struct RideRecorder {
     /// Configuration
@@ -72,6 +118,8 @@ pub struct RideRecorder {
     lap_markers: Vec<LapMarker>,
     /// Live summary statistics
     live_summary: LiveRideSummary,
+    /// Running sums behind the summary's averages
+    totals: Totals,
     /// Database for persistence (optional)
     database: Option<Arc<Mutex<Database>>>,
     /// Autosave timer handle
@@ -90,6 +138,7 @@ impl RideRecorder {
             samples: Vec::new(),
             lap_markers: Vec::new(),
             live_summary: LiveRideSummary::default(),
+            totals: Totals::default(),
             database: None,
             autosave_handle: None,
             autosave_running: Arc::new(TokioMutex::new(false)),
@@ -110,6 +159,7 @@ impl RideRecorder {
             samples: Vec::new(),
             lap_markers: Vec::new(),
             live_summary: LiveRideSummary::default(),
+            totals: Totals::default(),
             database: Some(database),
             autosave_handle: None,
             autosave_running: Arc::new(TokioMutex::new(false)),
@@ -136,6 +186,7 @@ impl RideRecorder {
         self.samples.clear();
         self.lap_markers.clear();
         self.live_summary = LiveRideSummary::default();
+        self.totals = Totals::default();
         self.status = RecordingStatus::Recording;
 
         tracing::info!("Started recording ride");
@@ -328,6 +379,7 @@ impl RideRecorder {
         let samples = std::mem::take(&mut self.samples);
         self.status = RecordingStatus::Idle;
         self.live_summary = LiveRideSummary::default();
+        self.totals = Totals::default();
 
         tracing::info!("Finished recording ride with {} samples", samples.len());
         Ok((ride, samples))
@@ -339,6 +391,7 @@ impl RideRecorder {
         self.samples.clear();
         self.lap_markers.clear();
         self.live_summary = LiveRideSummary::default();
+        self.totals = Totals::default();
         self.status = RecordingStatus::Idle;
         tracing::info!("Discarded recording");
     }
@@ -472,18 +525,30 @@ impl RideRecorder {
         tracing::info!("Autosave disabled");
     }
 
-    /// Update live summary from samples.
+    /// Update the live summary with the newest sample.
     fn update_live_summary(&mut self) {
-        // TODO: Full implementation in Phase 5 (T090)
-        if let Some(sample) = self.samples.last() {
-            self.live_summary.elapsed_seconds = sample.elapsed_seconds;
-            self.live_summary.distance_meters = sample.distance_meters;
-            self.live_summary.current_power = sample.power_watts;
-            self.live_summary.current_hr = sample.heart_rate_bpm;
-            self.live_summary.current_cadence = sample.cadence_rpm;
-            self.live_summary.current_speed = sample.speed_kmh;
-            self.live_summary.calories = sample.calories;
+        let Some(sample) = self.samples.last() else {
+            return;
+        };
+        self.totals.add(sample);
+        let summary = &mut self.live_summary;
+        summary.elapsed_seconds = sample.elapsed_seconds;
+        summary.distance_meters = sample.distance_meters;
+        summary.current_power = sample.power_watts;
+        summary.current_hr = sample.heart_rate_bpm;
+        summary.current_cadence = sample.cadence_rpm;
+        summary.current_speed = sample.speed_kmh;
+        summary.calories = sample.calories;
+        if let Some(power) = sample.power_watts {
+            summary.max_power = summary.max_power.max(Some(power));
         }
+        if let Some(hr) = sample.heart_rate_bpm.filter(|&hr| hr > 0) {
+            summary.max_hr = summary.max_hr.max(Some(hr));
+        }
+        summary.avg_power = self.totals.power.average().map(|v| v as u16);
+        summary.avg_hr = self.totals.heart_rate.average().map(|v| v as u8);
+        summary.avg_cadence = self.totals.cadence.average().map(|v| v as u8);
+        summary.normalized_power = self.totals.normalized_power.normalized_power();
     }
 
     /// Check the current storage status.
@@ -626,5 +691,65 @@ fn check_disk_space_unix(path: &str) -> StorageStatus {
         } else {
             StorageStatus::Ok
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    fn sample(second: u32, power: Option<u16>, hr: Option<u8>, cadence: Option<u8>) -> RideSample {
+        RideSample {
+            power_watts: power,
+            heart_rate_bpm: hr,
+            cadence_rpm: cadence,
+            ..RideSample::new(second)
+        }
+    }
+
+    #[test]
+    fn the_finished_ride_has_its_averages_and_maximums() {
+        let start = Utc.with_ymd_and_hms(2026, 12, 13, 20, 20, 0).unwrap();
+        let mut recorder = RideRecorder::with_defaults();
+        recorder.start(Uuid::nil(), 200, start).unwrap();
+        for s in [
+            sample(1, Some(100), None, Some(90)),
+            sample(2, Some(200), Some(140), Some(0)),
+            sample(3, Some(0), Some(0), Some(80)),
+            sample(4, None, Some(150), None),
+        ] {
+            recorder.record_sample(s).unwrap();
+        }
+
+        let end = start + chrono::Duration::seconds(5);
+        let (ride, samples) = recorder.finish(end).unwrap();
+
+        assert_eq!(samples.len(), 4);
+        assert_eq!(ride.ended_at, Some(end));
+        assert_eq!(ride.duration_seconds, 4);
+        // Zeros count for power, not for heart rate or cadence; missing readings don't.
+        assert_eq!(ride.avg_power, Some(100));
+        assert_eq!(ride.max_power, Some(200));
+        assert_eq!(ride.avg_hr, Some(145));
+        assert_eq!(ride.max_hr, Some(150));
+        assert_eq!(ride.avg_cadence, Some(85));
+    }
+
+    #[test]
+    fn normalized_power_comes_once_there_are_thirty_seconds() {
+        let start = Utc.with_ymd_and_hms(2026, 12, 13, 20, 20, 0).unwrap();
+        let mut recorder = RideRecorder::with_defaults();
+        recorder.start(Uuid::nil(), 200, start).unwrap();
+        for second in 1..=60 {
+            recorder
+                .record_sample(sample(second, Some(150), None, None))
+                .unwrap();
+        }
+
+        let (ride, _) = recorder.finish(start).unwrap();
+
+        assert_eq!(ride.normalized_power, Some(150));
+        assert_eq!(ride.intensity_factor, Some(0.75));
     }
 }

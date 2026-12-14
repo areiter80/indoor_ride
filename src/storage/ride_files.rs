@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use chrono::Local;
 use thiserror::Error;
 
-use crate::recording::exporter_fit::export_fit_with_workout;
+use crate::recording::exporter_fit::export_ride_fit;
 use crate::recording::types::{ExportError, Ride, RideSample};
 use crate::workouts::types::Workout;
 
@@ -21,8 +21,9 @@ pub enum RideFileError {
 }
 
 /// Write the ride to `rides/`, named after its local start time and `title`, with the
-/// workout's steps as laps. Returns the file written, or None if there was nothing to
-/// save (the ride ended before a second was recorded).
+/// workout's steps as laps and this computer's time zone as the file's local time.
+/// Returns the file written, or None if there was nothing to save (the ride ended before
+/// a second was recorded).
 pub fn save_ride_file(
     folder: &DataFolder,
     ride: &Ride,
@@ -30,12 +31,13 @@ pub fn save_ride_file(
     title: &str,
     workout: Option<&Workout>,
 ) -> Result<Option<PathBuf>, RideFileError> {
-    let bytes = match export_fit_with_workout(ride, samples, workout) {
+    let started_at = ride.started_at.with_timezone(&Local);
+    let utc_offset_seconds = started_at.offset().local_minus_utc();
+    let bytes = match export_ride_fit(ride, samples, workout, utc_offset_seconds) {
         Ok(bytes) => bytes,
         Err(ExportError::NoData) => return Ok(None),
         Err(e) => return Err(RideFileError::Export(e)),
     };
-    let started_at = ride.started_at.with_timezone(&Local);
     Ok(Some(folder.save_ride(started_at, title, &bytes)?))
 }
 

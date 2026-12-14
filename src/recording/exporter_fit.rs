@@ -405,43 +405,62 @@ fn calculate_crc(data: &[u8]) -> u16 {
     crc
 }
 
-/// Export a ride to FIT format.
+/// Export a ride to FIT format, as one lap.
 pub fn export_fit(ride: &Ride, samples: &[RideSample]) -> Result<Vec<u8>, ExportError> {
+    write_file(ride, samples, &[], 0)
+}
+
+/// Export a finished ride the way the app saves it: the workout's steps as laps (one lap
+/// for a free ride), and `utc_offset_seconds` (the rider's time zone at the start) in the
+/// activity's local timestamp, which tells apps like intervals.icu the local start time.
+pub fn export_ride_fit(
+    ride: &Ride,
+    samples: &[RideSample],
+    workout: Option<&Workout>,
+    utc_offset_seconds: i32,
+) -> Result<Vec<u8>, ExportError> {
+    let laps = match workout {
+        Some(workout) => LapData::from_segment_durations(
+            samples,
+            &extract_workout_segment_durations(workout),
+            ride.started_at,
+        ),
+        None => Vec::new(),
+    };
+    write_file(ride, samples, &laps, utc_offset_seconds)
+}
+
+/// Write the file: `laps`, or one lap for the whole ride if there are none.
+fn write_file(
+    ride: &Ride,
+    samples: &[RideSample],
+    laps: &[LapData],
+    utc_offset_seconds: i32,
+) -> Result<Vec<u8>, ExportError> {
     if samples.is_empty() {
         return Err(ExportError::NoData);
     }
 
     let mut writer = FitWriter::new();
-
-    // Write FIT header
     writer.write_header()?;
-
-    // Write File ID message
     write_file_id(&mut writer, ride)?;
-
-    // Write File Creator message
     write_file_creator(&mut writer)?;
-
-    // Write Event message (timer start)
     write_event(&mut writer, ride.started_at, 0, 0)?; // timer start
-
-    // Write Record messages for each sample
     write_records(&mut writer, ride.started_at, samples)?;
-
-    // Write Event message (timer stop)
     let end_time = ride.ended_at.unwrap_or(ride.started_at);
     write_event(&mut writer, end_time, 0, 1)?; // timer stop
 
-    // Write Lap message
-    write_lap(&mut writer, ride)?;
+    if laps.is_empty() {
+        write_lap(&mut writer, ride)?;
+        write_session_with_laps(&mut writer, ride, 1)?;
+    } else {
+        for (i, lap) in laps.iter().enumerate() {
+            write_lap_from_data(&mut writer, lap, i == 0)?;
+        }
+        write_session_with_laps(&mut writer, ride, laps.len() as u16)?;
+    }
+    write_activity(&mut writer, ride, utc_offset_seconds)?;
 
-    // Write Session message
-    write_session(&mut writer, ride)?;
-
-    // Write Activity message
-    write_activity(&mut writer, ride)?;
-
-    // Finalize and return
     writer.finalize()
 }
 
@@ -462,50 +481,7 @@ pub fn export_fit_with_laps(
     samples: &[RideSample],
     laps: &[LapData],
 ) -> Result<Vec<u8>, ExportError> {
-    if samples.is_empty() {
-        return Err(ExportError::NoData);
-    }
-
-    // If no laps provided, fall back to single lap export
-    if laps.is_empty() {
-        return export_fit(ride, samples);
-    }
-
-    let mut writer = FitWriter::new();
-
-    // Write FIT header
-    writer.write_header()?;
-
-    // Write File ID message
-    write_file_id(&mut writer, ride)?;
-
-    // Write File Creator message
-    write_file_creator(&mut writer)?;
-
-    // Write Event message (timer start)
-    write_event(&mut writer, ride.started_at, 0, 0)?; // timer start
-
-    // Write Record messages for each sample
-    write_records(&mut writer, ride.started_at, samples)?;
-
-    // Write Event message (timer stop)
-    let end_time = ride.ended_at.unwrap_or(ride.started_at);
-    write_event(&mut writer, end_time, 0, 1)?; // timer stop
-
-    // Write Lap messages for each lap
-    for (i, lap) in laps.iter().enumerate() {
-        // Only define the message for the first lap
-        write_lap_from_data(&mut writer, lap, i == 0)?;
-    }
-
-    // Write Session message with correct lap count
-    write_session_with_laps(&mut writer, ride, laps.len() as u16)?;
-
-    // Write Activity message
-    write_activity(&mut writer, ride)?;
-
-    // Finalize and return
-    writer.finalize()
+    write_file(ride, samples, laps, 0)
 }
 
 /// Export a ride to FIT format using workout segment durations as lap boundaries.
@@ -572,24 +548,7 @@ pub fn export_fit_with_workout(
     samples: &[RideSample],
     workout: Option<&Workout>,
 ) -> Result<Vec<u8>, ExportError> {
-    if samples.is_empty() {
-        return Err(ExportError::NoData);
-    }
-
-    // If no workout provided, fall back to single lap export
-    let Some(workout) = workout else {
-        return export_fit(ride, samples);
-    };
-
-    // Extract segment durations from workout
-    let segment_durations = extract_workout_segment_durations(workout);
-
-    // If workout has no segments, fall back to single lap export
-    if segment_durations.is_empty() {
-        return export_fit(ride, samples);
-    }
-
-    export_fit_with_segments(ride, samples, &segment_durations)
+    export_ride_fit(ride, samples, workout, 0)
 }
 
 /// Extract segment durations from a workout structure.
@@ -625,8 +584,10 @@ fn write_file_id(writer: &mut FitWriter, ride: &Ride) -> Result<(), ExportError>
     // Write File ID data
     writer.write_data_header(0)?;
     writer.write_byte(4)?; // type = activity
-    writer.write_u16(1)?; // manufacturer = Garmin (for compatibility)
-    writer.write_u16(1)?; // product
+                           // Manufacturer "development" (255), the FIT id for software that isn't a registered
+                           // device. (1 would claim a Garmin, and product 1 a Garmin heart-rate strap.)
+    writer.write_u16(255)?;
+    writer.write_u16(0)?; // product
     writer.write_u32(1)?; // serial_number
     writer.write_u32(FitWriter::datetime_to_fit_timestamp(ride.started_at))?;
 
@@ -727,13 +688,15 @@ fn write_lap_from_data(
             (8, 4, base_type::UINT32),                     // total_timer_time (1000 * s)
             (9, 4, base_type::UINT32),                     // total_distance (100 * m)
             (11, 2, base_type::UINT16),                    // total_calories
-            (13, 1, base_type::UINT8),                     // avg_heart_rate
-            (14, 1, base_type::UINT8),                     // max_heart_rate
-            (15, 1, base_type::UINT8),                     // avg_cadence
+            (15, 1, base_type::UINT8),                     // avg_heart_rate
+            (16, 1, base_type::UINT8),                     // max_heart_rate
+            (17, 1, base_type::UINT8),                     // avg_cadence
             (19, 2, base_type::UINT16),                    // avg_power
             (20, 2, base_type::UINT16),                    // max_power
-            (25, 1, base_type::ENUM),                      // event (lap = 9)
-            (26, 1, base_type::ENUM),                      // event_type (stop = 1)
+            (0, 1, base_type::ENUM),                       // event (lap = 9)
+            (1, 1, base_type::ENUM),                       // event_type (stop = 1)
+            (25, 1, base_type::ENUM),                      // sport (cycling = 2)
+            (39, 1, base_type::ENUM),                      // sub_sport (indoor_cycling = 6)
         ];
         writer.write_definition(4, message_type::LAP, &fields)?;
     }
@@ -755,6 +718,8 @@ fn write_lap_from_data(
     writer.write_u16(lap.max_power.unwrap_or(0xFFFF))?;
     writer.write_byte(9)?; // event = lap
     writer.write_byte(1)?; // event_type = stop
+    writer.write_byte(2)?; // sport = cycling
+    writer.write_byte(6)?; // sub_sport = indoor_cycling
 
     Ok(())
 }
@@ -799,9 +764,13 @@ fn write_session_with_laps(
         (18, 1, base_type::UINT8),                     // avg_cadence
         (20, 2, base_type::UINT16),                    // avg_power
         (21, 2, base_type::UINT16),                    // max_power
-        (25, 1, base_type::ENUM),                      // event (session = 8)
-        (26, 1, base_type::ENUM),                      // event_type (stop = 1)
-        (28, 2, base_type::UINT16),                    // num_laps
+        (0, 1, base_type::ENUM),                       // event (session = 8)
+        (1, 1, base_type::ENUM),                       // event_type (stop = 1)
+        (25, 2, base_type::UINT16),                    // first_lap_index
+        (26, 2, base_type::UINT16),                    // num_laps
+        (28, 1, base_type::ENUM),                      // trigger (activity_end = 0)
+        (34, 2, base_type::UINT16),                    // normalized_power
+        (45, 2, base_type::UINT16),                    // threshold_power (FTP)
     ];
     writer.write_definition(5, message_type::SESSION, &fields)?;
 
@@ -825,18 +794,21 @@ fn write_session_with_laps(
     writer.write_u16(ride.max_power.unwrap_or(0xFFFF))?;
     writer.write_byte(8)?; // event = session
     writer.write_byte(1)?; // event_type = stop
+    writer.write_u16(0)?; // first_lap_index
     writer.write_u16(num_laps)?;
+    writer.write_byte(0)?; // trigger = activity_end
+    writer.write_u16(ride.normalized_power.unwrap_or(0xFFFF))?;
+    writer.write_u16(ride.ftp_at_ride)?;
 
     Ok(())
 }
 
-/// Write Session message (legacy helper for single-lap export)
-fn write_session(writer: &mut FitWriter, ride: &Ride) -> Result<(), ExportError> {
-    write_session_with_laps(writer, ride, 1)
-}
-
 /// Write Activity message
-fn write_activity(writer: &mut FitWriter, ride: &Ride) -> Result<(), ExportError> {
+fn write_activity(
+    writer: &mut FitWriter,
+    ride: &Ride,
+    utc_offset_seconds: i32,
+) -> Result<(), ExportError> {
     let fields = [
         (field_type::TIMESTAMP, 4, base_type::UINT32), // timestamp
         (0, 4, base_type::UINT32),                     // total_timer_time
@@ -858,7 +830,10 @@ fn write_activity(writer: &mut FitWriter, ride: &Ride) -> Result<(), ExportError
     writer.write_byte(0)?; // type = manual
     writer.write_byte(26)?; // event = activity
     writer.write_byte(1)?; // event_type = stop
-    writer.write_u32(FitWriter::datetime_to_fit_timestamp(end_time))?;
+                           // The same moment on the rider's clock: FIT's local_timestamp.
+    let local =
+        FitWriter::datetime_to_fit_timestamp(end_time).wrapping_add_signed(utc_offset_seconds);
+    writer.write_u32(local)?;
 
     Ok(())
 }
@@ -994,6 +969,55 @@ mod tests {
                 "{name}"
             );
             assert_eq!(of_kind(&records, MesgNum::Activity).len(), 1, "{name}");
+        }
+    }
+
+    #[test]
+    fn the_summary_messages_use_the_profiles_field_numbers() {
+        use fitparser::profile::MesgNum;
+
+        let ride = create_test_ride();
+        let samples = create_test_samples(10);
+        let workout = workout_with_two_steps();
+        let bytes = export_ride_fit(&ride, &samples, Some(&workout), -5 * 3600).unwrap();
+        let records = decode(&bytes);
+        let text = |record, name| field(record, name).to_string();
+
+        let file_id = of_kind(&records, MesgNum::FileId)[0];
+        assert_eq!(text(file_id, "type"), "activity");
+        assert_eq!(text(file_id, "manufacturer"), "development");
+
+        let laps = of_kind(&records, MesgNum::Lap);
+        assert_eq!(laps.len(), 2);
+        for lap in laps {
+            assert_eq!(text(lap, "event"), "lap");
+            assert_eq!(text(lap, "event_type"), "stop");
+            assert_eq!(text(lap, "avg_heart_rate"), "145");
+            assert_eq!(text(lap, "max_heart_rate"), "145");
+            assert_eq!(text(lap, "avg_cadence"), "85");
+            assert_eq!(text(lap, "sport"), "cycling");
+            assert_eq!(text(lap, "sub_sport"), "indoor_cycling");
+        }
+
+        let session = of_kind(&records, MesgNum::Session)[0];
+        assert_eq!(text(session, "event"), "session");
+        assert_eq!(text(session, "event_type"), "stop");
+        assert_eq!(text(session, "first_lap_index"), "0");
+        assert_eq!(text(session, "num_laps"), "2");
+        assert_eq!(text(session, "trigger"), "activity_end");
+        assert_eq!(text(session, "avg_power"), "180");
+        assert_eq!(text(session, "max_power"), "350");
+        assert_eq!(text(session, "threshold_power"), "200");
+
+        let activity = of_kind(&records, MesgNum::Activity)[0];
+        match (
+            field(activity, "timestamp"),
+            field(activity, "local_timestamp"),
+        ) {
+            (fitparser::Value::Timestamp(utc), fitparser::Value::Timestamp(local)) => {
+                assert_eq!(*utc - *local, chrono::Duration::hours(5), "UTC-5");
+            }
+            other => panic!("timestamps expected, got {other:?}"),
         }
     }
 
