@@ -346,10 +346,11 @@ on Windows, macOS and Linux.
   their own Strava API application and connects once in the browser. The client secret
   and tokens live only in the keychain. Upload the `.fit`, then check until Strava has
   processed it. A settings screen connects and disconnects.
-- If intervals.icu also imports activities from Strava, check that a ride doesn't show up
-  there twice. If it does, turn off that import in intervals.icu: rides must reach
-  intervals.icu directly, never through Strava, whose activities intervals.icu's API
-  returns as empty stubs.
+- Rides must reach intervals.icu directly, never through Strava, whose activities
+  intervals.icu's API returns as empty stubs. Since 2026-12-14 intervals.icu imports
+  from Garmin Connect only (the rider turned its Strava import off), and the app never
+  uploads to Garmin Connect, so each ride arrives once. A Garmin device recording the
+  same ride would add a second copy.
 - **Done when** fuelplan's acceptance check passes (end of
   `docs/fuelplan-requirements.md`): exactly one activity per ride, uploaded, typed as a
   ride, with power, the right start time, moving time and device name.

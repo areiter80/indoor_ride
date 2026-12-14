@@ -43,7 +43,7 @@ _Added by this project (2026-12-14). The text above is fuelplan's, unchanged._
 | # | Requirement | Status |
 |---|---|---|
 | 1 | Upload straight to intervals.icu | Phase 7. Until then the rider uploads by hand with intervals.icu's upload button. Check the endpoint and auth against intervals.icu's current API docs before writing it. |
-| 2 | Exactly one copy | The app uploads to intervals.icu and Strava, never Garmin Connect. Phase 7 must check that intervals.icu's Strava import doesn't add a second copy; if it does, turn that import off rather than drop the direct upload. |
+| 2 | Exactly one copy | The app uploads to intervals.icu and Strava, never Garmin Connect. Since 2026-12-14 intervals.icu imports from Garmin Connect only (its Strava import is off), so an app ride reaches intervals.icu once, through the app's own upload. A second copy would come only from a Garmin device also recording the ride, or from uploading the app's `.fit` to Garmin Connect by hand: don't do either. |
 | 3 | Cycling sport type | Done: session and laps are `cycling` / `indoor_cycling`. |
 | 4 | Power every second | Done: one record a second with the KICKR's power. A second with no fresh reading (none for 3 s) has no power value, not 0. |
 | 5 | UTC timestamps | Done; the activity's local time uses the Mac's time zone. |
