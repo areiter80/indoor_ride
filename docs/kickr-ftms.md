@@ -60,7 +60,7 @@ leading option, power computed from gear, cadence and grade) and simulation para
 
 | Situation | What the KICKR did |
 |---|---|
-| Steady resistance for 10 minutes after the app's ride ended 6 s in (it sent 50 W, then Reset) (2026-12-13) | Felt steady; what it held isn't known |
+| ERG at 150 W for 10 minutes (2026-12-13) | Read 147–152 W at 55–92 rpm. Reported a steady 28 km/h whatever the cadence |
 | ERG step change (for example 100 W to 200 W): time to settle | _ |
 | Pause (the app sends the low target) | _ |
 | End of ride (low target, then Reset) | _ |

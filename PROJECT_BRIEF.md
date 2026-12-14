@@ -265,8 +265,10 @@ on Windows, macOS and Linux.
   fake trainer and decodes the saved `.fit`. The `.mrc` reader is still the old one
   (whole percentages); Phase 2 replaces it. On the Mac (2026-12-14): the data folder
   screen works, and the KICKR's firmware (3.5.2) and FTMS report are in
-  `docs/kickr-ftms.md`. The rider put off the ERG ride (steps 3–9 of
-  `docs/phase1-ride.md`) to a later session; Phase 2 waits for it.
+  `docs/kickr-ftms.md`. On 2026-12-13 the rider rode 10 minutes of ERG at 150 W:
+  power held at 147–152 W, the `.fit` saved, and intervals.icu shows it correctly.
+  Still to do: the pause check, how the KICKR feels at the end, and steps 5–8 of
+  `docs/phase1-ride.md`. Phase 2 waits for them.
 
 ### Phase 2 — Formats and library
 - Extend the workout model: decimal % FTP, repeat blocks, open-ended (`lap`) steps,
