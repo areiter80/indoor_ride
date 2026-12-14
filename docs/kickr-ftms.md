@@ -62,8 +62,8 @@ leading option, power computed from gear, cadence and grade) and simulation para
 |---|---|
 | ERG at 150 W for 10 minutes (2026-12-13) | Read 147–152 W at 55–92 rpm. Reported a steady 28 km/h whatever the cadence |
 | ERG step change (for example 100 W to 200 W): time to settle | _ |
-| Pause (the app sends the low target) | _ |
-| End of ride (low target, then Reset) | _ |
+| Pause (the app sends the low target) | Passed (2026-12-14): went easy, and came back up on Resume |
+| End of ride (low target, then Reset) | Passed (2026-12-14): went easy |
 | Cmd+Q during a ride (the app ends the ride, then releases control) | _ |
 | Force Quit at 300 W in ERG (the app sends nothing) | _ |
 | How long after a Force Quit the Wahoo app could connect | _ |

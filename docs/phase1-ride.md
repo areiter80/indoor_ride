@@ -1,8 +1,8 @@
 # Phase 1 ride on the Mac
 
 The check that ends Phase 1. Write what happens in the Behavior table in
-`docs/kickr-ftms.md`. Steps 1–3 and 9 are done (the ride was on 2026-12-13). Still to
-do: the Space check in step 3, how the KICKR feels at the end (step 4), and steps 5–8.
+`docs/kickr-ftms.md`. Steps 1–4 and 9 are done (2026-12-13 and 14). Still to do:
+steps 5–8.
 
 **Before riding:** quit the Wahoo app fully, close Zwift, and turn off BikeControl's
 trainer connection. Only one app can control the KICKR. Then pull and run:
@@ -24,11 +24,9 @@ cargo run --release
    - Space drops to the low target (50 W); Space again goes back to 150 W.
 
    _(done 2026-12-13: 10 min 17 s at 150 W. The saved file reads 147–152 W at 55–92 rpm
-   whenever the rider pedalled. It shows no paused time, so the Space check is still
-   to do. The app now logs every Pause, Resume and End in `last-run.log`.)_
+   whenever the rider pedalled. The Space check passed on 2026-12-14.)_
 4. **End the ride:** the screen shows where the file was saved, and the KICKR goes easy.
-   _(the ride saved. Still to check: how the KICKR feels at the end. The rider was off
-   the bike when they pressed End.)_
+   _(done 2026-12-14: the ride saved and the KICKR went easy.)_
 5. **Structured workout:** copy `examples/workouts/ERG check.mrc` into the data folder's
    `workouts/`, press Refresh, then Ride.
    - Targets change at 5, 7, 9, 11 and 13 minutes.
@@ -52,4 +50,5 @@ cargo run --release
 9. **intervals.icu:** upload one `.fit` by hand and check that power, cadence, heart rate
    and laps look right.
    _(done 2026-12-13 with the 10-minute ride, uploaded with the upload button. That file
-   came from the build before the `.fit` summary fix, so glance at the next upload too.)_
+   came from the build before the `.fit` summary and pause fixes, so glance at the next
+   upload too, ideally a ride with a pause in it.)_

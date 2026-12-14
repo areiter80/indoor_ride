@@ -267,8 +267,9 @@ on Windows, macOS and Linux.
   screen works, and the KICKR's firmware (3.5.2) and FTMS report are in
   `docs/kickr-ftms.md`. On 2026-12-13 the rider rode 10 minutes of ERG at 150 W:
   power held at 147–152 W, the `.fit` saved, and intervals.icu shows it correctly.
-  Still to do: the pause check, how the KICKR feels at the end, and steps 5–8 of
-  `docs/phase1-ride.md`. Phase 2 waits for them.
+  On 2026-12-14 pause and end passed too. A paused ride's `.fit` now marks each pause
+  as a timer stop and keeps later records at their real times. Still to do: steps 5–8
+  of `docs/phase1-ride.md`. Phase 2 waits for them.
 
 ### Phase 2 — Formats and library
 - Extend the workout model: decimal % FTP, repeat blocks, open-ended (`lap`) steps,
