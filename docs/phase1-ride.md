@@ -1,8 +1,8 @@
 # Phase 1 ride on the Mac
 
 The check that ends Phase 1. Write what happens in the Behavior table in
-`docs/kickr-ftms.md`. Steps 1–4 were done on 2026-12-14, apart from pause and how the
-KICKR feels at the end, which are still to check.
+`docs/kickr-ftms.md`. Steps 1 and 2 were done on 2026-12-14. Step 3 needs doing again:
+see the note under it.
 
 **Before riding:** quit the Wahoo app fully, close Zwift, and turn off BikeControl's
 trainer connection. Only one app can control the KICKR. Then pull and run:
@@ -23,11 +23,13 @@ cargo run --release
    - Power holds near 150 W as your cadence changes.
    - Space drops to the low target (50 W); Space again goes back to 150 W.
 
-   _(done: a 10-minute fixed-power ride; power held steady and no errors showed. Pause
-   not tried yet: the rider was away from the keyboard.)_
+   _(2026-12-13: the rider rode 10 minutes, but the saved file shows the app's ride
+   ended 6 seconds after it started, before pedalling began. Cause not found yet. The
+   app now logs every ride-screen action and keeps the log in `last-run.log`. Do this
+   step again, watching that the ride time keeps counting.)_
 4. **End the ride:** the screen shows where the file was saved, and the KICKR goes easy.
-   _(done: the ride saved to `rides/`. How the KICKR felt at the end not checked: the
-   rider was off the bike when ending.)_
+   _(the 6-second ride saved, and intervals.icu read it as an activity once uploaded
+   with the upload button. Still to check: how the KICKR feels at the end.)_
 5. **Structured workout:** copy `examples/workouts/ERG check.mrc` into the data folder's
    `workouts/`, press Refresh, then Ride.
    - Targets change at 5, 7, 9, 11 and 13 minutes.
