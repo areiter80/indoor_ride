@@ -60,6 +60,7 @@ leading option, power computed from gear, cadence and grade) and simulation para
 
 | Situation | What the KICKR did |
 |---|---|
+| Fixed power in ERG (150 W, 10 minutes, 2026-12-14) | Held steady as cadence changed; no errors |
 | ERG step change (for example 100 W to 200 W): time to settle | _ |
 | Pause (the app sends the low target) | _ |
 | End of ride (low target, then Reset) | _ |
