@@ -29,11 +29,19 @@ cargo run --release
    _(done 2026-12-14: the ride saved and the KICKR went easy.)_
 5. **Structured workout:** copy `examples/workouts/ERG check.mrc` into the data folder's
    `workouts/`, press Refresh, then Ride.
-   - Targets change at 5, 7, 9, 11 and 13 minutes.
+   - The first 5 minutes ramp up slowly; then the target changes at 5, 7, 9, 11 and 13
+     minutes, easing into each new target over a few seconds.
    - Try **Skip step** once.
+   - At 15 minutes the screen says the workout is complete and the KICKR holds 50 W
+     until you press End.
+   - The saved file has one lap per step as you rode it (the skipped step's lap ends at
+     the skip), and one for any riding after the workout ended.
 6. **Link drop:** unplug the KICKR for about 10 s mid-ride, then plug it back in. The
-   screen says the connection is lost and the clock stops. After it reconnects, power
-   ramps back up over about 10 s.
+   screen says the connection is lost and the clock stops. The app keeps retrying, with
+   longer gaps the longer the KICKR is gone, so reconnecting can take up to about 40 s
+   after the KICKR has started up again. Then it asks for control, starts at 50 W and
+   ramps back up to the target over about 10 s. If instead the screen says the trainer
+   took control away, press Resume, and note it.
 7. **Cmd+Q during an ERG ride:** the KICKR goes easy, a `.fit` appears in `rides/`, and
    the Wahoo app can connect afterwards.
 8. **Force quit at 300 W:** ride fixed power at 300 W, then run this from another
@@ -46,7 +54,7 @@ cargo run --release
 
    The fixed-power box only goes up to 150% of FTP. If it won't reach 300, use its
    highest value, or raise `steady_max_percent_ftp` in `settings.toml` just for this
-   test.
+   test. No `.fit` is saved for this ride: the app is killed before it can save.
 9. **intervals.icu:** upload one `.fit` by hand and check that power, cadence, heart rate
    and laps look right.
    _(done 2026-12-13 with the 10-minute ride, uploaded with the upload button. That file
