@@ -1,7 +1,7 @@
 # Phase 1 ride on the Mac
 
 The check that ends Phase 1. Write what happens in the Behavior table in
-`docs/kickr-ftms.md`. Steps 1 and 2 were done on 2026-12-14.
+`docs/kickr-ftms.md`. Steps 1–4 were done on 2026-12-14.
 
 **Before riding:** quit the Wahoo app fully, close Zwift, and turn off BikeControl's
 trainer connection. Only one app can control the KICKR. Then pull and run:
@@ -21,7 +21,10 @@ cargo run --release
 3. **Fixed power, 10 minutes:** Start a ride, set 150 W, press **Ride in ERG**.
    - Power holds near 150 W as your cadence changes.
    - Space drops to the low target (50 W); Space again goes back to 150 W.
+
+   _(done: a 10-minute fixed-power ride)_
 4. **End the ride:** the screen shows where the file was saved, and the KICKR goes easy.
+   _(done: the ride saved to `rides/`)_
 5. **Structured workout:** copy `examples/workouts/ERG check.mrc` into the data folder's
    `workouts/`, press Refresh, then Ride.
    - Targets change at 5, 7, 9, 11 and 13 minutes.
