@@ -9,6 +9,6 @@ pub use exporter_fit::{
 };
 pub use recorder::{LapMarker, RecoverableRide, RideRecorder, StorageStatus};
 pub use types::{
-    ExportConfig, ExportError, ExportFormat, LiveRideSummary, RecorderConfig, RecorderError,
-    RecordingStatus, Ride, RideSample,
+    seconds_since_start, ClockStop, ExportConfig, ExportError, ExportFormat, LiveRideSummary,
+    RecorderConfig, RecorderError, RecordingStatus, Ride, RideSample,
 };

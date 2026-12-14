@@ -6,7 +6,7 @@ use chrono::Local;
 use thiserror::Error;
 
 use crate::recording::exporter_fit::export_ride_fit;
-use crate::recording::types::{ExportError, Ride, RideSample};
+use crate::recording::types::{ClockStop, ExportError, Ride, RideSample};
 use crate::workouts::types::Workout;
 
 use super::data_folder::{DataFolder, DataFolderError};
@@ -21,19 +21,21 @@ pub enum RideFileError {
 }
 
 /// Write the ride to `rides/`, named after its local start time and `title`, with the
-/// workout's steps as laps and this computer's time zone as the file's local time.
+/// workout's steps as laps, `clock_stops` as pauses, and this computer's time zone as the
+/// file's local time.
 /// Returns the file written, or None if there was nothing to save (the ride ended before
 /// a second was recorded).
 pub fn save_ride_file(
     folder: &DataFolder,
     ride: &Ride,
     samples: &[RideSample],
+    clock_stops: &[ClockStop],
     title: &str,
     workout: Option<&Workout>,
 ) -> Result<Option<PathBuf>, RideFileError> {
     let started_at = ride.started_at.with_timezone(&Local);
     let utc_offset_seconds = started_at.offset().local_minus_utc();
-    let bytes = match export_ride_fit(ride, samples, workout, utc_offset_seconds) {
+    let bytes = match export_ride_fit(ride, samples, clock_stops, workout, utc_offset_seconds) {
         Ok(bytes) => bytes,
         Err(ExportError::NoData) => return Ok(None),
         Err(e) => return Err(RideFileError::Export(e)),
@@ -71,7 +73,7 @@ mod tests {
         let (folder, _) = DataFolder::open(dir.path(), Settings::default).unwrap();
         let (ride, samples) = ride_with(30);
 
-        let path = save_ride_file(&folder, &ride, &samples, "ERG 150 W", None)
+        let path = save_ride_file(&folder, &ride, &samples, &[], "ERG 150 W", None)
             .unwrap()
             .expect("a file");
 
@@ -93,7 +95,7 @@ mod tests {
         let (folder, _) = DataFolder::open(dir.path(), Settings::default).unwrap();
         let (ride, samples) = ride_with(0);
 
-        let saved = save_ride_file(&folder, &ride, &samples, "Free ride", None).unwrap();
+        let saved = save_ride_file(&folder, &ride, &samples, &[], "Free ride", None).unwrap();
 
         assert_eq!(saved, None);
         assert_eq!(std::fs::read_dir(folder.rides_dir()).unwrap().count(), 0);

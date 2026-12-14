@@ -7,7 +7,7 @@
 //! - Multiple laps based on workout segments/intervals
 //! - Workout structure integration for automatic lap boundaries
 
-use crate::recording::types::{ExportError, Ride, RideSample};
+use crate::recording::types::{seconds_since_start, ClockStop, ExportError, Ride, RideSample};
 use crate::workouts::Workout;
 use chrono::{DateTime, Duration, Utc};
 use std::io::{Cursor, Write};
@@ -19,8 +19,11 @@ pub struct LapData {
     pub start_time: DateTime<Utc>,
     /// End time of this lap
     pub end_time: DateTime<Utc>,
-    /// Duration in seconds
+    /// Seconds of riding (the lap's timer time)
     pub duration_seconds: u32,
+    /// Seconds inside the lap when the clock stood still (a pause): elapsed time is
+    /// `duration_seconds` plus this
+    pub paused_seconds: u32,
     /// Distance covered in this lap (meters)
     pub distance_meters: f64,
     /// Calories burned in this lap
@@ -121,6 +124,7 @@ impl LapData {
             start_time,
             end_time,
             duration_seconds,
+            paused_seconds: 0,
             distance_meters,
             calories,
             avg_hr,
@@ -407,19 +411,22 @@ fn calculate_crc(data: &[u8]) -> u16 {
 
 /// Export a ride to FIT format, as one lap.
 pub fn export_fit(ride: &Ride, samples: &[RideSample]) -> Result<Vec<u8>, ExportError> {
-    write_file(ride, samples, &[], 0)
+    write_file(ride, samples, &[], &[], 0)
 }
 
 /// Export a finished ride the way the app saves it: the workout's steps as laps (one lap
-/// for a free ride), and `utc_offset_seconds` (the rider's time zone at the start) in the
-/// activity's local timestamp, which tells apps like intervals.icu the local start time.
+/// for a free ride), `clock_stops` (pauses and lost links) as timer stops with the
+/// records after each one at their real times, and `utc_offset_seconds` (the rider's
+/// time zone at the start) in the activity's local timestamp, which tells apps like
+/// intervals.icu the local start time.
 pub fn export_ride_fit(
     ride: &Ride,
     samples: &[RideSample],
+    clock_stops: &[ClockStop],
     workout: Option<&Workout>,
     utc_offset_seconds: i32,
 ) -> Result<Vec<u8>, ExportError> {
-    let laps = match workout {
+    let mut laps = match workout {
         Some(workout) => LapData::from_segment_durations(
             samples,
             &extract_workout_segment_durations(workout),
@@ -427,13 +434,36 @@ pub fn export_ride_fit(
         ),
         None => Vec::new(),
     };
-    write_file(ride, samples, &laps, utc_offset_seconds)
+    for lap in &mut laps {
+        place_lap(lap, samples, clock_stops);
+    }
+    write_file(ride, samples, clock_stops, &laps, utc_offset_seconds)
+}
+
+/// Move a lap's times past the clock stops before it, and count the stops inside it.
+fn place_lap(lap: &mut LapData, samples: &[RideSample], clock_stops: &[ClockStop]) {
+    let stopped_before = |index: usize| {
+        let elapsed = samples[index].elapsed_seconds;
+        seconds_since_start(elapsed, clock_stops) - elapsed
+    };
+    let first = stopped_before(lap.start_sample_index);
+    let last = stopped_before(lap.end_sample_index - 1);
+    lap.start_time += Duration::seconds(first.into());
+    lap.end_time += Duration::seconds(last.into());
+    lap.paused_seconds = last - first;
+}
+
+/// Seconds between two moments as FIT writes them (whole seconds).
+fn fit_seconds_between(start: DateTime<Utc>, end: DateTime<Utc>) -> u32 {
+    FitWriter::datetime_to_fit_timestamp(end)
+        .saturating_sub(FitWriter::datetime_to_fit_timestamp(start))
 }
 
 /// Write the file: `laps`, or one lap for the whole ride if there are none.
 fn write_file(
     ride: &Ride,
     samples: &[RideSample],
+    clock_stops: &[ClockStop],
     laps: &[LapData],
     utc_offset_seconds: i32,
 ) -> Result<Vec<u8>, ExportError> {
@@ -446,7 +476,7 @@ fn write_file(
     write_file_id(&mut writer, ride)?;
     write_file_creator(&mut writer)?;
     write_event(&mut writer, ride.started_at, 0, 0)?; // timer start
-    write_records(&mut writer, ride.started_at, samples)?;
+    write_records(&mut writer, ride.started_at, samples, clock_stops)?;
     let end_time = ride.ended_at.unwrap_or(ride.started_at);
     write_event(&mut writer, end_time, 0, 1)?; // timer stop
 
@@ -481,7 +511,7 @@ pub fn export_fit_with_laps(
     samples: &[RideSample],
     laps: &[LapData],
 ) -> Result<Vec<u8>, ExportError> {
-    write_file(ride, samples, laps, 0)
+    write_file(ride, samples, &[], laps, 0)
 }
 
 /// Export a ride to FIT format using workout segment durations as lap boundaries.
@@ -548,7 +578,7 @@ pub fn export_fit_with_workout(
     samples: &[RideSample],
     workout: Option<&Workout>,
 ) -> Result<Vec<u8>, ExportError> {
-    export_ride_fit(ride, samples, workout, 0)
+    export_ride_fit(ride, samples, &[], workout, 0)
 }
 
 /// Extract segment durations from a workout structure.
@@ -629,11 +659,13 @@ fn write_event(
     Ok(())
 }
 
-/// Write Record messages
+/// Write Record messages, each at its time since the start (riding time plus the clock
+/// stops before it), with a timer stop and start around each clock stop.
 fn write_records(
     writer: &mut FitWriter,
     start_time: DateTime<Utc>,
     samples: &[RideSample],
+    clock_stops: &[ClockStop],
 ) -> Result<(), ExportError> {
     let fields = [
         (field_type::TIMESTAMP, 4, base_type::UINT32), // timestamp
@@ -645,13 +677,26 @@ fn write_records(
     ];
 
     writer.write_definition(3, message_type::RECORD, &fields)?;
+    let mut stops = clock_stops.iter().peekable();
 
     // Write each sample
     for sample in samples {
+        while let Some(stop) = stops.next_if(|s| s.after_seconds < sample.elapsed_seconds) {
+            let stopped_at = start_time
+                + Duration::seconds(seconds_since_start(stop.after_seconds, clock_stops).into());
+            write_event(writer, stopped_at, 0, 4)?; // timer stop_all
+            write_event(
+                writer,
+                stopped_at + Duration::seconds(stop.seconds.into()),
+                0,
+                0,
+            )?; // timer start
+        }
         writer.write_data_header(3)?;
 
         // Timestamp
-        let sample_time = start_time + Duration::seconds(sample.elapsed_seconds as i64);
+        let since_start = seconds_since_start(sample.elapsed_seconds, clock_stops);
+        let sample_time = start_time + Duration::seconds(since_start.into());
         writer.write_u32(FitWriter::datetime_to_fit_timestamp(sample_time))?;
 
         // Power (watts, 0xFFFF = invalid)
@@ -701,14 +746,15 @@ fn write_lap_from_data(
         writer.write_definition(4, message_type::LAP, &fields)?;
     }
 
-    let total_time_ms = lap.duration_seconds * 1000;
+    let timer_ms = lap.duration_seconds * 1000;
+    let elapsed_ms = (lap.duration_seconds + lap.paused_seconds) * 1000;
     let total_distance_scaled = (lap.distance_meters * 100.0) as u32;
 
     writer.write_data_header(4)?;
     writer.write_u32(FitWriter::datetime_to_fit_timestamp(lap.end_time))?;
     writer.write_u32(FitWriter::datetime_to_fit_timestamp(lap.start_time))?;
-    writer.write_u32(total_time_ms)?;
-    writer.write_u32(total_time_ms)?;
+    writer.write_u32(elapsed_ms)?;
+    writer.write_u32(timer_ms)?;
     writer.write_u32(total_distance_scaled)?;
     writer.write_u16(lap.calories as u16)?;
     writer.write_byte(lap.avg_hr.unwrap_or(0xFF))?;
@@ -731,6 +777,8 @@ fn write_lap(writer: &mut FitWriter, ride: &Ride) -> Result<(), ExportError> {
         start_time: ride.started_at,
         end_time,
         duration_seconds: ride.duration_seconds,
+        paused_seconds: fit_seconds_between(ride.started_at, end_time)
+            .saturating_sub(ride.duration_seconds),
         distance_meters: ride.distance_meters,
         calories: ride.calories,
         avg_hr: ride.avg_hr,
@@ -775,7 +823,10 @@ fn write_session_with_laps(
     writer.write_definition(5, message_type::SESSION, &fields)?;
 
     let end_time = ride.ended_at.unwrap_or(ride.started_at);
-    let total_time_ms = ride.duration_seconds * 1000;
+    let timer_ms = ride.duration_seconds * 1000;
+    // From start to end on the clock, pauses included (never less than the riding time).
+    let elapsed_ms =
+        fit_seconds_between(ride.started_at, end_time).max(ride.duration_seconds) * 1000;
     let total_distance_scaled = (ride.distance_meters * 100.0) as u32;
 
     writer.write_data_header(5)?;
@@ -783,8 +834,8 @@ fn write_session_with_laps(
     writer.write_u32(FitWriter::datetime_to_fit_timestamp(ride.started_at))?;
     writer.write_byte(2)?; // sport = cycling
     writer.write_byte(6)?; // sub_sport = indoor_cycling
-    writer.write_u32(total_time_ms)?;
-    writer.write_u32(total_time_ms)?;
+    writer.write_u32(elapsed_ms)?;
+    writer.write_u32(timer_ms)?;
     writer.write_u32(total_distance_scaled)?;
     writer.write_u16(ride.calories as u16)?;
     writer.write_byte(ride.avg_hr.unwrap_or(0xFF))?;
@@ -979,7 +1030,7 @@ mod tests {
         let ride = create_test_ride();
         let samples = create_test_samples(10);
         let workout = workout_with_two_steps();
-        let bytes = export_ride_fit(&ride, &samples, Some(&workout), -5 * 3600).unwrap();
+        let bytes = export_ride_fit(&ride, &samples, &[], Some(&workout), -5 * 3600).unwrap();
         let records = decode(&bytes);
         let text = |record, name| field(record, name).to_string();
 
@@ -1019,6 +1070,69 @@ mod tests {
             }
             other => panic!("timestamps expected, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn a_pause_is_a_timer_stop_and_later_records_keep_their_real_times() {
+        use fitparser::profile::MesgNum;
+        use fitparser::Value;
+
+        // 10 seconds of riding, with the clock stopped for 20 s after the 6th.
+        let start = Utc.with_ymd_and_hms(2026, 12, 14, 2, 0, 0).unwrap();
+        let mut ride = Ride::new(Uuid::nil(), 200, start);
+        ride.ended_at = Some(start + chrono::Duration::seconds(30));
+        ride.duration_seconds = 10;
+        let samples: Vec<RideSample> = (1..=10)
+            .map(|s| {
+                let mut sample = RideSample::new(s);
+                sample.power_watts = Some(150);
+                sample
+            })
+            .collect();
+        let stops = [ClockStop {
+            after_seconds: 6,
+            seconds: 20,
+        }];
+        let workout = workout_with_two_steps();
+        let bytes = export_ride_fit(&ride, &samples, &stops, Some(&workout), 0).unwrap();
+        let records = decode(&bytes);
+        let seconds = |record, name| match field(record, name) {
+            Value::Timestamp(t) => (t.with_timezone(&Utc) - start).num_seconds(),
+            other => panic!("{name}: a timestamp expected, got {other:?}"),
+        };
+        let number = |record, name| match field(record, name) {
+            Value::Float64(v) => *v,
+            other => panic!("{name}: a number expected, got {other:?}"),
+        };
+
+        let times: Vec<i64> = of_kind(&records, MesgNum::Record)
+            .into_iter()
+            .map(|r| seconds(r, "timestamp"))
+            .collect();
+        assert_eq!(times, [1, 2, 3, 4, 5, 6, 27, 28, 29, 30]);
+
+        let timer: Vec<(i64, String)> = of_kind(&records, MesgNum::Event)
+            .into_iter()
+            .map(|e| (seconds(e, "timestamp"), field(e, "event_type").to_string()))
+            .collect();
+        let timer: Vec<(i64, &str)> = timer.iter().map(|(t, k)| (*t, k.as_str())).collect();
+        assert_eq!(
+            timer,
+            [(0, "start"), (6, "stop_all"), (26, "start"), (30, "stop")]
+        );
+
+        // The second step (riding seconds 4 to 9) holds the pause.
+        let laps = of_kind(&records, MesgNum::Lap);
+        assert_eq!(laps.len(), 3);
+        assert_eq!(seconds(laps[1], "start_time"), 4);
+        assert_eq!(seconds(laps[1], "timestamp"), 29);
+        assert_eq!(number(laps[1], "total_timer_time"), 6.0);
+        assert_eq!(number(laps[1], "total_elapsed_time"), 26.0);
+        assert_eq!(number(laps[0], "total_elapsed_time"), 3.0);
+
+        let session = of_kind(&records, MesgNum::Session)[0];
+        assert_eq!(number(session, "total_timer_time"), 10.0);
+        assert_eq!(number(session, "total_elapsed_time"), 30.0);
     }
 
     #[test]

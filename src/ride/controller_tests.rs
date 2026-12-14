@@ -139,6 +139,47 @@ fn pause_sends_the_low_target_and_stops_the_clock() {
 }
 
 #[test]
+fn pauses_and_gaps_are_kept_as_clock_stops_for_the_saved_file() {
+    let mut ride = started_erg();
+    ride_for(&mut ride, 1, 3);
+    ride.pause().unwrap();
+    ride_for(&mut ride, 4, 30);
+    ride.resume(at(30)).unwrap();
+    ride_for(&mut ride, 31, 32);
+    ride.tick(at(600)); // the computer slept
+    ride.tick(at(601));
+    let finished = ride.end(wall(601)).unwrap();
+
+    assert_eq!(finished.samples.len(), 6);
+    assert_eq!(
+        finished.clock_stops,
+        [
+            ClockStop {
+                after_seconds: 3,
+                seconds: 27,
+            },
+            ClockStop {
+                after_seconds: 5,
+                seconds: 568,
+            },
+        ]
+    );
+    let times: Vec<u32> = finished
+        .samples
+        .iter()
+        .map(|s| crate::recording::seconds_since_start(s.elapsed_seconds, &finished.clock_stops))
+        .collect();
+    assert_eq!(times, [1, 2, 3, 31, 32, 601]);
+}
+
+#[test]
+fn a_ride_without_stops_has_none() {
+    let mut ride = started_erg();
+    ride_for(&mut ride, 1, 12);
+    assert!(ride.end(wall(12)).unwrap().clock_stops.is_empty());
+}
+
+#[test]
 fn end_sends_the_low_target_then_reset_and_returns_the_ride() {
     let mut ride = started_erg();
     ride_for(&mut ride, 1, 12);

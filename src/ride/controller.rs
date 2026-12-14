@@ -22,7 +22,7 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::recording::recorder::RideRecorder;
-use crate::recording::types::{Ride, RideSample};
+use crate::recording::types::{ClockStop, Ride, RideSample};
 use crate::trainer::{ControlWrite, TargetSource, Trainer, TrainerCommand, TrainerEvent};
 use crate::workouts::engine::WorkoutEngine;
 use crate::workouts::types::{Workout, WorkoutEvent, WorkoutStatus};
@@ -114,6 +114,8 @@ pub struct RideView {
 pub struct FinishedRide {
     pub ride: Ride,
     pub samples: Vec<RideSample>,
+    /// When the clock stood still (pauses, lost links), for the saved file's times.
+    pub clock_stops: Vec<ClockStop>,
     /// The workout's name, or None for a free ride.
     pub workout_name: Option<String>,
 }
@@ -156,8 +158,13 @@ pub struct RideController<T: Trainer> {
     paused_before_link_lost: bool,
     /// The trainer took control away; Resume must request it again.
     control_lost: bool,
+    /// When the ride started, on the clock passed to `tick`.
+    started_now: Duration,
     last_second_at: Duration,
     elapsed_seconds: u32,
+    /// Every time the clock stood still, and the seconds they add up to.
+    clock_stops: Vec<ClockStop>,
+    stopped_seconds: u32,
     distance_meters: f64,
     energy_joules: f64,
     latest: Latest,
@@ -190,8 +197,11 @@ impl<T: Trainer> RideController<T> {
             phase: RidePhase::Ready,
             paused_before_link_lost: false,
             control_lost: false,
+            started_now: Duration::ZERO,
             last_second_at: Duration::ZERO,
             elapsed_seconds: 0,
+            clock_stops: Vec::new(),
+            stopped_seconds: 0,
             distance_meters: 0.0,
             energy_joules: 0.0,
             latest: Latest::default(),
@@ -235,6 +245,7 @@ impl<T: Trainer> RideController<T> {
             self.trainer.send(TrainerCommand::Start);
         }
         self.phase = RidePhase::Riding;
+        self.started_now = now;
         self.last_second_at = now;
         self.update_target();
         Ok(())
@@ -346,6 +357,7 @@ impl<T: Trainer> RideController<T> {
             Ok((ride, samples)) => Some(FinishedRide {
                 ride,
                 samples,
+                clock_stops: self.clock_stops.clone(),
                 workout_name: self.workout_name.clone(),
             }),
             Err(e) => {
@@ -418,6 +430,7 @@ impl<T: Trainer> RideController<T> {
             ramp.elapsed += 1;
         }
         self.elapsed_seconds += 1;
+        self.note_clock_stop();
 
         let current = self.view(now).current;
         if let Some(speed) = current.speed_kmh {
@@ -595,6 +608,25 @@ impl<T: Trainer> RideController<T> {
             self.trainer.send(TrainerCommand::Reset);
         }
         self.last_target = None;
+    }
+
+    /// If the second just counted ends later than the seconds counted so far account
+    /// for, the clock stood still before it: note for how long.
+    fn note_clock_stop(&mut self) {
+        let since_start = self
+            .last_second_at
+            .saturating_sub(self.started_now)
+            .as_secs();
+        let since_start = u32::try_from(since_start).unwrap_or(u32::MAX);
+        let counted = self.elapsed_seconds + self.stopped_seconds;
+        if since_start > counted {
+            let seconds = since_start - counted;
+            self.clock_stops.push(ClockStop {
+                after_seconds: self.elapsed_seconds - 1,
+                seconds,
+            });
+            self.stopped_seconds += seconds;
+        }
     }
 
     fn stop_clock(&mut self) {

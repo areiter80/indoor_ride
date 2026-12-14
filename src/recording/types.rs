@@ -25,6 +25,27 @@ pub enum RecordingStatus {
     Finishing,
 }
 
+/// A time when the ride's clock stood still (a pause, a lost link, or the computer
+/// asleep), so no samples were recorded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClockStop {
+    /// Seconds of riding recorded before the clock stopped.
+    pub after_seconds: u32,
+    /// How long the clock stood still, in whole seconds.
+    pub seconds: u32,
+}
+
+/// Seconds from the start of the ride to the sample at `elapsed_seconds` of riding: the
+/// riding time plus every clock stop before it.
+pub fn seconds_since_start(elapsed_seconds: u32, stops: &[ClockStop]) -> u32 {
+    let stopped: u32 = stops
+        .iter()
+        .filter(|stop| stop.after_seconds < elapsed_seconds)
+        .map(|stop| stop.seconds)
+        .sum();
+    elapsed_seconds + stopped
+}
+
 /// A single data point during a ride (1-second resolution).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RideSample {

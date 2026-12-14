@@ -641,7 +641,14 @@ fn save_ride(
     let Some(folder) = folder else {
         return SaveStatus::Failed("there is no data folder".to_string());
     };
-    match save_ride_file(folder, &finished.ride, &finished.samples, title, workout) {
+    match save_ride_file(
+        folder,
+        &finished.ride,
+        &finished.samples,
+        &finished.clock_stops,
+        title,
+        workout,
+    ) {
         Ok(Some(path)) => {
             tracing::info!("Ride saved to {}", path.display());
             SaveStatus::Saved(path.display().to_string())

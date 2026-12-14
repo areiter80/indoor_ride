@@ -121,6 +121,7 @@ async fn a_workout_file_is_ridden_in_erg_saved_as_fit_and_the_trainer_released()
         &folder,
         &finished.ride,
         &finished.samples,
+        &finished.clock_stops,
         &choice.title(),
         workout.as_ref(),
     )
