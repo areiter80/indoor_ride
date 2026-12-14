@@ -414,7 +414,15 @@ impl RustRideApp {
             }
         }
         let view = ride.handle.view();
-        match ride.screen.show(ui, &ride.title, &view, &ride.save) {
+        let action = ride.screen.show(ui, &ride.title, &view, &ride.save);
+        if action != RideAction::None {
+            tracing::info!(
+                "Ride screen: {action:?} at {} s ({:?})",
+                view.elapsed_seconds,
+                view.phase
+            );
+        }
+        match action {
             RideAction::None => {}
             RideAction::Pause => ride.handle.request(RideRequest::Pause),
             RideAction::Resume => ride.handle.request(RideRequest::Resume),

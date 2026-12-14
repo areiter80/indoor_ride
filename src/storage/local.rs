@@ -13,6 +13,16 @@ use super::settings::Settings;
 /// The file name in the app-data folder.
 pub const LOCAL_FILE: &str = "local.toml";
 
+/// The log of the last run in the app-data folder, replaced at every start, so what
+/// happened on a ride can be looked into after the Terminal is closed.
+pub const LOG_FILE: &str = "last-run.log";
+
+/// Create (or empty) the log file in `app_data`.
+pub fn create_log_file(app_data: &Path) -> std::io::Result<fs::File> {
+    fs::create_dir_all(app_data)?;
+    fs::File::create(app_data.join(LOG_FILE))
+}
+
 /// The database in the app-data folder. Before the data folder existed it held the rider
 /// profile.
 pub const OLD_DATABASE_FILE: &str = "rustride.db";
@@ -132,6 +142,22 @@ mod tests {
             Settings::default().power_limits,
             "limits aren't in the old profile"
         );
+    }
+
+    #[test]
+    fn the_log_file_is_created_and_emptied_at_each_start() {
+        use std::io::Write;
+        let dir = tempfile::tempdir().unwrap();
+        let app_data = dir.path().join("app");
+
+        create_log_file(&app_data)
+            .unwrap()
+            .write_all(b"last run")
+            .unwrap();
+        assert_eq!(fs::read(app_data.join(LOG_FILE)).unwrap(), b"last run");
+
+        create_log_file(&app_data).unwrap();
+        assert!(fs::read(app_data.join(LOG_FILE)).unwrap().is_empty());
     }
 
     #[test]
