@@ -4,7 +4,7 @@ What this rider's Wahoo KICKR 2018 (v4) reports and how it behaves under this ap
 control. Later phases depend on it: Phase 8 picks its shifting approach from the control
 operations listed here. Fill in the blanks from the Phase 1 ride on the Mac.
 
-- Firmware: _(from the Wahoo app, after updating)_
+- Firmware: 3.5.2
 - Report read: 2026-12-14, on the Mac
 
 ## What the trainer reports

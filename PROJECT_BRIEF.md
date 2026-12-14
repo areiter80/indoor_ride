@@ -262,9 +262,11 @@ on Windows, macOS and Linux.
   the KICKR does on its own; write it in `docs/kickr-ftms.md`.
 - **Status (2026-12-14):** built, waiting for the Mac ride. All checks pass locally,
   including an end-to-end test that rides a `.mrc` from the data folder in ERG on Fiets'
-  fake trainer and decodes the saved `.fit`. `docs/kickr-ftms.md` has blanks for what the
-  ride finds. The `.mrc` reader is still the old one (whole percentages); Phase 2
-  replaces it.
+  fake trainer and decodes the saved `.fit`. The `.mrc` reader is still the old one
+  (whole percentages); Phase 2 replaces it. On the Mac (2026-12-14): the data folder
+  screen works, and the KICKR's firmware (3.5.2) and FTMS report are in
+  `docs/kickr-ftms.md`. The rider put off the ERG ride (checklist steps 3–9 and the
+  behavior table in `docs/kickr-ftms.md`) to a later session; Phase 2 waits for it.
 
 ### Phase 2 — Formats and library
 - Extend the workout model: decimal % FTP, repeat blocks, open-ended (`lap`) steps,
