@@ -277,7 +277,8 @@ async fn report_link(
     sink: EventSink,
     token: CancellationToken,
 ) {
-    link_up.borrow_and_update();
+    // The receiver counts the state it was made in as seen, so a change made before this
+    // task first runs is still reported.
     loop {
         tokio::select! {
             _ = token.cancelled() => break,

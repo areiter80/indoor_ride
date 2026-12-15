@@ -5,15 +5,21 @@
 use std::time::{Duration, Instant};
 
 use ftms::fitness_machine_service::FitnessMachineService;
+use ftms::gatt::GattPeripheral;
+use ftms::link_supervisor::supervise_link;
 use ftms::testing::{fitness_machine_service, Call, FakePeripheral};
 use ftms::uuids::FMC_CONTROL_POINT_UUID;
+use futures::channel::mpsc;
 use tokio::sync::broadcast;
 use tokio::time;
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::driver;
 use super::plan::{power_limits, ride_settings, RideChoice};
 use super::RideController;
+use crate::sensors::follow::testing::FakeSource;
+use crate::sensors::follow::FollowedPeripheral;
 use crate::sensors::trainer::{spawn, TrainerSetup};
 use crate::sensors::types::SensorReading;
 use crate::storage::data_folder::DataFolder;
@@ -167,15 +173,28 @@ async fn a_workout_file_is_ridden_in_erg_saved_as_fit_and_the_trainer_released()
     );
 }
 
-/// Step 6 of the Phase 1 ride: the KICKR loses power mid-ride and comes back.
+/// Step 6 of the Phase 1 ride: the KICKR loses power mid-ride and comes back. As on
+/// macOS, the OS reports the link lost and forgets the KICKR, and a scan finds it again as
+/// a new handle; the link supervisor reconnects, as in the app.
 #[tokio::test(start_paused = true)]
 async fn after_a_lost_link_the_ride_takes_control_again_starts_low_and_ramps_up() {
     let settings = Settings::default();
     let low = settings.power_limits.low_target_watts;
     let peripheral = FakePeripheral::new().with_control_point_responder();
-    let fms = FitnessMachineService::new(peripheral.clone(), fitness_machine_service())
-        .expect("the fixture has a control point");
+    let source = FakeSource::with(peripheral.clone());
+    let fms = FitnessMachineService::new(
+        FollowedPeripheral::new(source.clone(), peripheral.id()),
+        fitness_machine_service(),
+    )
+    .expect("the fixture has a control point");
     fms.connect().await.expect("the fake connects");
+    let (report_drop, drops) = mpsc::unbounded();
+    let supervising = CancellationToken::new();
+    tokio::spawn(supervise_link(
+        fms.clone(),
+        Box::pin(drops),
+        supervising.clone(),
+    ));
     let (trainer, _task) = spawn(
         fms.clone(),
         TrainerSetup {
@@ -200,7 +219,8 @@ async fn after_a_lost_link_the_ride_takes_control_again_starts_low_and_ramps_up(
     let before = control_writes(&peripheral).len();
 
     // Unplugged: nothing more is written, the clock stops, and the rider is told.
-    peripheral.drop_link();
+    let dead = source.lose();
+    report_drop.unbounded_send(()).unwrap();
     time::sleep(Duration::from_secs(10)).await;
     let view = handle.view();
     assert_eq!(view.phase, super::RidePhase::LinkLost);
@@ -209,11 +229,12 @@ async fn after_a_lost_link_the_ride_takes_control_again_starts_low_and_ramps_up(
     assert!(view.messages.iter().any(|m| m.is_error));
     time::sleep(Duration::from_secs(5)).await;
     assert_eq!(handle.view().elapsed_seconds, stopped_at);
-    assert_eq!(control_writes(&peripheral).len(), before);
+    assert_eq!(control_writes(&dead).len(), before);
 
-    // Back (the link supervisor reconnects in the app).
-    fms.connect().await.expect("the fake reconnects");
-    for _ in 0..20 {
+    // Back: a scan finds it again, and the link supervisor reconnects within one attempt.
+    let peripheral = FakePeripheral::new().with_control_point_responder();
+    source.find_again(peripheral.clone());
+    for _ in 0..25 {
         let _ = readings.send(reading(200));
         time::sleep(Duration::from_secs(1)).await;
     }
@@ -221,7 +242,8 @@ async fn after_a_lost_link_the_ride_takes_control_again_starts_low_and_ramps_up(
     assert_eq!(view.phase, super::RidePhase::Riding);
     assert!(view.elapsed_seconds > stopped_at + 15);
 
-    let after: Vec<Write> = control_writes(&peripheral).split_off(before);
+    assert_eq!(control_writes(&dead).len(), before);
+    let after: Vec<Write> = control_writes(&peripheral);
     assert_eq!(
         after[..3],
         [
@@ -249,4 +271,5 @@ async fn after_a_lost_link_the_ride_takes_control_again_starts_low_and_ramps_up(
     let finished = handle.end_and_wait().await.expect("a ride was recorded");
     assert_eq!(finished.clock_stops.len(), 1, "{:?}", finished.clock_stops);
     assert!(finished.clock_stops[0].seconds >= 14);
+    supervising.cancel();
 }

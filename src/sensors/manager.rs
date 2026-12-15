@@ -9,6 +9,7 @@
 //! [`SensorManager::start_trainer_task`], whose every write passes the command filter.
 
 use crate::sensors::devices::{ConnectedHeartRate, ConnectedTrainer, EventSink, TrainerInfo};
+use crate::sensors::follow::{rescan, FollowedIds, FollowedPeripheral};
 use crate::sensors::trainer::{self, BleTrainer, TrainerSetup, TrainerTask};
 use crate::sensors::types::{
     ConnectionState, DiscoveredSensor, Protocol, SensorConfig, SensorError, SensorEvent,
@@ -30,6 +31,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::{broadcast, Mutex};
 use tokio::task::JoinHandle;
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 /// OS reports of lost links that a slow supervisor can fall behind by.
@@ -42,8 +44,11 @@ pub struct SensorManager {
     sink: EventSink,
     /// Discovered sensors (device_id -> DiscoveredSensor)
     discovered: Arc<Mutex<HashMap<String, DiscoveredSensor>>>,
-    trainer: Option<(String, ConnectedTrainer<Peripheral>)>,
-    heart_rate: Option<(String, ConnectedHeartRate<Peripheral>)>,
+    trainer: Option<(String, ConnectedTrainer<FollowedPeripheral<Adapter>>)>,
+    heart_rate: Option<(String, ConnectedHeartRate<FollowedPeripheral<Adapter>>)>,
+    /// The connected devices, which `rescan` scans for while the OS has forgotten them.
+    followed: FollowedIds<PeripheralId>,
+    rescan: Option<(CancellationToken, JoinHandle<()>)>,
     /// The adapter's disconnect reports, for the link supervisors.
     link_drops: broadcast::Sender<PeripheralId>,
     adapter_events: Option<JoinHandle<()>>,
@@ -62,6 +67,8 @@ impl SensorManager {
             discovered: Arc::new(Mutex::new(HashMap::new())),
             trainer: None,
             heart_rate: None,
+            followed: FollowedIds::default(),
+            rescan: None,
             link_drops: broadcast::channel(LINK_DROP_BUFFER).0,
             adapter_events: None,
             is_scanning: Arc::new(Mutex::new(false)),
@@ -104,6 +111,16 @@ impl SensorManager {
                 }
             }
         }));
+
+        // A device the OS forgot after its link dropped comes back only through a scan.
+        let token = CancellationToken::new();
+        let task = tokio::spawn(rescan(
+            adapter.clone(),
+            self.followed.clone(),
+            self.is_scanning.clone(),
+            token.clone(),
+        ));
+        self.rescan = Some((token, task));
 
         tracing::info!("BLE adapter initialized");
         self.adapter = Some(adapter);
@@ -362,10 +379,13 @@ impl SensorManager {
         device_id: &str,
         peripheral: &Peripheral,
     ) -> Result<(), SensorError> {
+        let adapter = self.adapter.clone().ok_or(SensorError::AdapterNotFound)?;
         let services = ftms::gatt::discover_services(peripheral)
             .await
             .map_err(|e| SensorError::ConnectionFailed(e.to_string()))?;
         let drops = drops_of(self.link_drops.subscribe(), peripheral.id());
+        // The device by its id, so it's found again if the OS forgets it.
+        let followed = FollowedPeripheral::new(adapter, peripheral.id());
 
         if let Some(service) = services
             .iter()
@@ -376,7 +396,7 @@ impl SensorManager {
                     "a trainer is already connected; disconnect it first".to_string(),
                 ));
             }
-            let fms = FitnessMachineService::new(peripheral.clone(), service.clone()).ok_or(
+            let fms = FitnessMachineService::new(followed, service.clone()).ok_or(
                 SensorError::ConnectionFailed(
                     "the trainer has no FTMS Control Point, so it can't be controlled".to_string(),
                 ),
@@ -385,6 +405,7 @@ impl SensorManager {
                 ConnectedTrainer::setup(fms, device_id.to_string(), drops, self.sink.clone())
                     .await?;
             self.trainer = Some((device_id.to_string(), trainer));
+            self.follow(peripheral.id());
             return Ok(());
         }
 
@@ -394,7 +415,7 @@ impl SensorManager {
                     "a heart-rate strap is already connected; disconnect it first".to_string(),
                 ));
             }
-            let hrs = HeartRateService::new(peripheral.clone(), service.clone()).ok_or(
+            let hrs = HeartRateService::new(followed, service.clone()).ok_or(
                 SensorError::ConnectionFailed(
                     "the strap doesn't send heart-rate measurements".to_string(),
                 ),
@@ -403,6 +424,7 @@ impl SensorManager {
                 ConnectedHeartRate::setup(hrs, device_id.to_string(), drops, self.sink.clone())
                     .await?;
             self.heart_rate = Some((device_id.to_string(), strap));
+            self.follow(peripheral.id());
             return Ok(());
         }
 
@@ -413,6 +435,8 @@ impl SensorManager {
     /// first.
     pub async fn disconnect(&mut self, device_id: &str) -> Result<(), SensorError> {
         tracing::info!("Disconnecting from sensor: {device_id}");
+        // First, so the disconnect doesn't start a scan for it.
+        self.unfollow(device_id);
         if self.trainer.as_ref().is_some_and(|(id, _)| id == device_id) {
             if let Some((_, trainer)) = self.trainer.take() {
                 trainer.shutdown().await;
@@ -428,6 +452,20 @@ impl SensorManager {
         }
         self.connection_changed(device_id, ConnectionState::Disconnected);
         Ok(())
+    }
+
+    fn follow(&self, id: PeripheralId) {
+        self.followed_ids().push(id);
+    }
+
+    fn unfollow(&self, device_id: &str) {
+        self.followed_ids().retain(|id| id.to_string() != device_id);
+    }
+
+    fn followed_ids(&self) -> std::sync::MutexGuard<'_, Vec<PeripheralId>> {
+        self.followed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Whether a scan is running.
@@ -466,6 +504,12 @@ impl SensorManager {
     /// released the trainer first.
     pub async fn shutdown(&mut self) {
         tracing::info!("Shutting down SensorManager");
+        // First, so the disconnects don't start a scan; it stops a scan it started.
+        self.followed_ids().clear();
+        if let Some((token, task)) = self.rescan.take() {
+            token.cancel();
+            let _ = task.await;
+        }
         let _ = self.stop_discovery().await;
         if let Some((id, trainer)) = self.trainer.take() {
             trainer.shutdown().await;

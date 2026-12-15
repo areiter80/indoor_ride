@@ -10,7 +10,9 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilte
 mod app;
 
 fn main() {
-    // The log goes to the Terminal and to last-run.log in the app-data folder.
+    // The log goes to the Terminal and to last-run.log in the app-data folder; the run
+    // before's is kept as previous-run.log. The FTMS crate's and btleplug's `log` records
+    // reach it through tracing-subscriber's `tracing-log` feature.
     let log_file = create_log_file(&get_data_dir());
     let file_layer = log_file.as_ref().ok().and_then(|file| {
         let file = file.try_clone().ok()?;

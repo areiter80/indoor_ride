@@ -73,6 +73,9 @@ The app remembers where the data folder is in `local.toml` in the app-data folde
 Delete `local.toml` to be asked again. The first `settings.toml` takes the FTP from the
 old `rustride.db` in the same folder, if there is one.
 
+The same folder holds the log: `last-run.log` for the run now (or the last one), and
+`previous-run.log` for the one before, so a restart after a problem doesn't lose it.
+
 ## Checks
 
 CI runs these on Linux, Windows and macOS for every push and pull request:

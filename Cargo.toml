@@ -28,6 +28,7 @@ ftms = { path = "crates/ftms" }
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
 tokio-util = "0.7"
 futures = "0.3"
+async-trait = "0.1"
 
 # Database (crash-recovery autosave)
 rusqlite = { version = "0.31", features = ["bundled"] }

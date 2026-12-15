@@ -64,7 +64,7 @@ leading option, power computed from gear, cadence and grade) and simulation para
 | ERG step change (for example 100 W to 200 W): time to settle | _ |
 | Pause (the app sends the low target) | Passed (2026-12-14): went easy, and came back up on Resume |
 | End of ride (low target, then Reset) | Passed (2026-12-14): went easy |
-| Cmd+Q during a ride (the app ends the ride, then releases control) | _ |
-| Force Quit at 300 W in ERG (the app sends nothing) | _ |
+| Cmd+Q during a ride (the app ends the ride, then releases control) | Passed (2026-12-15) |
+| Force Quit at 300 W in ERG (the app sends nothing) | Passed (2026-12-15); what it did on its own is still to note |
 | How long after a Force Quit the Wahoo app could connect | _ |
-| KICKR power cut mid-ride, then back on (the app reconnects and ramps up) | _ |
+| KICKR power cut mid-ride, then back on (the app reconnects and ramps up) | Failed (2026-12-15): unplugged 10 s, then never reconnected. macOS forgets the KICKR once the link drops, so the app now scans until it finds it again. To ride again |

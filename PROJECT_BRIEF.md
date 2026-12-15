@@ -260,7 +260,7 @@ on Windows, macOS and Linux.
 - **Ride:** 10 minutes of fixed-watt ERG on the Mac, then one short structured
   workout. Then, at 300 W in ERG, kill the app (Task Manager or Force Quit) and note what
   the KICKR does on its own; write it in `docs/kickr-ftms.md`.
-- **Status (2026-12-14):** built, waiting for the Mac ride. All checks pass locally,
+- **Status (2026-12-15):** built, most of the Mac ride done. All checks pass locally,
   including an end-to-end test that rides a `.mrc` from the data folder in ERG on Fiets'
   fake trainer and decodes the saved `.fit`. The `.mrc` reader is still the old one
   (whole percentages); Phase 2 replaces it. On the Mac (2026-12-14): the data folder
@@ -269,8 +269,14 @@ on Windows, macOS and Linux.
   power held at 147–152 W, the `.fit` saved, and intervals.icu shows it correctly.
   On 2026-12-14 pause and end passed too. A paused ride's `.fit` now marks each pause
   as a timer stop and keeps later records at their real times, its laps follow the steps
-  as ridden (Skip step included), and it names "Indoor Ride" as the recording device. Still to do: steps 5–8
-  of `docs/phase1-ride.md`. Phase 2 waits for them.
+  as ridden (Skip step included), and it names "Indoor Ride" as the recording device.
+  On 2026-12-15 the structured workout, Cmd+Q and force quit passed. The power-cut
+  check failed: on macOS, btleplug forgets a device once the OS reports it
+  disconnected, and the app kept retrying on that dead connection. The app now
+  follows each connected device by its id, scans while one is missing, and connects
+  to it again when it's found (`src/sensors/follow.rs`). Each start keeps the run
+  before's log as `previous-run.log`. Still to do: step 6 of `docs/phase1-ride.md`
+  again. Phase 2 waits for it.
 
 ### Phase 2 — Formats and library
 - Extend the workout model: decimal % FTP, repeat blocks, open-ended (`lap`) steps,

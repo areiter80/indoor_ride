@@ -16,11 +16,18 @@ pub const LOCAL_FILE: &str = "local.toml";
 /// The log of the last run in the app-data folder, replaced at every start, so what
 /// happened on a ride can be looked into after the Terminal is closed.
 pub const LOG_FILE: &str = "last-run.log";
+/// The run before's log, so a restart after a problem doesn't lose it.
+pub const PREVIOUS_LOG_FILE: &str = "previous-run.log";
 
-/// Create (or empty) the log file in `app_data`.
+/// Start a new log file in `app_data`, keeping the last one as `PREVIOUS_LOG_FILE`.
 pub fn create_log_file(app_data: &Path) -> std::io::Result<fs::File> {
     fs::create_dir_all(app_data)?;
-    fs::File::create(app_data.join(LOG_FILE))
+    let log = app_data.join(LOG_FILE);
+    if log.exists() {
+        // If it can't be kept, the new log still starts.
+        let _ = fs::rename(&log, app_data.join(PREVIOUS_LOG_FILE));
+    }
+    fs::File::create(log)
 }
 
 /// The database in the app-data folder. Before the data folder existed it held the rider
@@ -145,19 +152,34 @@ mod tests {
     }
 
     #[test]
-    fn the_log_file_is_created_and_emptied_at_each_start() {
+    fn each_start_begins_a_new_log_and_keeps_the_one_before() {
         use std::io::Write;
         let dir = tempfile::tempdir().unwrap();
         let app_data = dir.path().join("app");
 
         create_log_file(&app_data)
             .unwrap()
-            .write_all(b"last run")
+            .write_all(b"first run")
             .unwrap();
-        assert_eq!(fs::read(app_data.join(LOG_FILE)).unwrap(), b"last run");
+        assert_eq!(fs::read(app_data.join(LOG_FILE)).unwrap(), b"first run");
+        assert!(!app_data.join(PREVIOUS_LOG_FILE).exists());
+
+        create_log_file(&app_data)
+            .unwrap()
+            .write_all(b"second run")
+            .unwrap();
+        assert_eq!(fs::read(app_data.join(LOG_FILE)).unwrap(), b"second run");
+        assert_eq!(
+            fs::read(app_data.join(PREVIOUS_LOG_FILE)).unwrap(),
+            b"first run"
+        );
 
         create_log_file(&app_data).unwrap();
         assert!(fs::read(app_data.join(LOG_FILE)).unwrap().is_empty());
+        assert_eq!(
+            fs::read(app_data.join(PREVIOUS_LOG_FILE)).unwrap(),
+            b"second run"
+        );
     }
 
     #[test]

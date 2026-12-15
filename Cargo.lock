@@ -3264,6 +3264,7 @@ dependencies = [
 name = "rustride"
 version = "0.3.0"
 dependencies = [
+ "async-trait",
  "btleplug",
  "chrono",
  "crossbeam",
