@@ -241,6 +241,11 @@ async fn after_a_lost_link_the_ride_takes_control_again_starts_low_and_ramps_up(
     let view = handle.view();
     assert_eq!(view.phase, super::RidePhase::Riding);
     assert!(view.elapsed_seconds > stopped_at + 15);
+    assert!(
+        !view.messages.iter().any(|m| m.is_error),
+        "no red message once it's back: {:?}",
+        view.messages
+    );
 
     assert_eq!(control_writes(&dead).len(), before);
     let after: Vec<Write> = control_writes(&peripheral);

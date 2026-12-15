@@ -345,6 +345,47 @@ fn losing_control_pauses_and_resume_takes_it_back() {
     );
 }
 
+/// The rider saw the lost-connection message stay red after the KICKR reconnected.
+#[test]
+fn a_problems_message_goes_once_the_problem_is_over() {
+    let mut ride = started_erg();
+    ride_for(&mut ride, 1, 3);
+    ride.trainer_mut().drop_link();
+    ride_for(&mut ride, 4, 6);
+    assert!(last_error(&ride).contains("Lost the connection"));
+
+    ride.trainer_mut().restore_link();
+    ride_for(&mut ride, 7, 8);
+    let messages = ride.view(at(8)).messages;
+    assert!(!messages.iter().any(|m| m.is_error), "{messages:?}");
+    assert!(
+        messages.iter().any(|m| m.text.contains("connected again")),
+        "{messages:?}"
+    );
+
+    ride.trainer_mut().take_control_away();
+    ride_for(&mut ride, 9, 10);
+    assert!(last_error(&ride).contains("took control away"));
+    ride.resume(at(10)).unwrap();
+    ride_for(&mut ride, 11, 12);
+    let messages = ride.view(at(12)).messages;
+    assert!(!messages.iter().any(|m| m.is_error), "{messages:?}");
+}
+
+#[test]
+fn a_failed_write_stays_shown_until_dismissed() {
+    let mut ride = started_erg();
+    ride_for(&mut ride, 1, 5);
+    ride.trainer_mut().fail_next("the trainer did not answer");
+    ride.pause().unwrap(); // the low target fails
+    ride.resume(at(6)).unwrap();
+    ride_for(&mut ride, 6, 10); // later targets get through
+    assert!(last_error(&ride).contains("did not answer"));
+
+    ride.dismiss_messages();
+    assert!(ride.view(at(10)).messages.is_empty());
+}
+
 #[test]
 fn a_failed_target_is_shown_and_sent_again() {
     let mut ride = started_erg();

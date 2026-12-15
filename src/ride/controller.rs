@@ -76,6 +76,24 @@ pub struct RideMessage {
     pub is_error: bool,
 }
 
+/// What a message is about, so a message about a problem goes once the problem is over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum About {
+    /// Stays until the rider dismisses it. A failed control write is one: the rider must
+    /// see it.
+    Note,
+    /// The link is down: goes when the trainer reconnects.
+    LinkLost,
+    /// Another app took control: goes once the ride has it back.
+    ControlLost,
+}
+
+#[derive(Debug, Clone)]
+struct Said {
+    message: RideMessage,
+    about: About,
+}
+
 /// Where the workout is, for the screen.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WorkoutProgress {
@@ -178,7 +196,7 @@ pub struct RideController<T: Trainer> {
     /// The last target sent, as requested (the filter may clamp it).
     last_target: Option<u16>,
     ramp: Option<Ramp>,
-    messages: Vec<RideMessage>,
+    messages: Vec<Said>,
 }
 
 impl<T: Trainer> RideController<T> {
@@ -285,6 +303,7 @@ impl<T: Trainer> RideController<T> {
         for event in self.engine.take_events() {
             if let WorkoutEvent::Completed { .. } = event {
                 self.say(
+                    About::Note,
                     "Workout complete. Keep riding at an easy target, or press End to save.",
                     false,
                 );
@@ -407,7 +426,10 @@ impl<T: Trainer> RideController<T> {
             ramping: self.ramp.is_some(),
             workout: self.workout_progress(),
             current,
-            messages: self.messages[start..].to_vec(),
+            messages: self.messages[start..]
+                .iter()
+                .map(|said| said.message.clone())
+                .collect(),
         }
     }
 
@@ -474,6 +496,10 @@ impl<T: Trainer> RideController<T> {
 
     fn handle_event(&mut self, event: TrainerEvent, now: Duration) {
         match event {
+            TrainerEvent::CommandDone(ControlWrite::RequestControl) => {
+                // The ride has control again.
+                self.forget(About::ControlLost);
+            }
             TrainerEvent::CommandDone(_) => {}
             TrainerEvent::CommandFailed { write, error } => {
                 if let ControlWrite::SetTargetPower(_) = write {
@@ -483,6 +509,7 @@ impl<T: Trainer> RideController<T> {
                 // Also after the end: a failed release means the trainer may still be in
                 // ERG.
                 self.say(
+                    About::Note,
                     &format!("The trainer didn't take {}: {error}", describe(write)),
                     true,
                 );
@@ -504,6 +531,7 @@ impl<T: Trainer> RideController<T> {
                 self.last_target = None;
                 self.ramp = None;
                 self.say(
+                    About::LinkLost,
                     "Lost the connection to the trainer. The clock is stopped until it \
                      reconnects.",
                     true,
@@ -513,7 +541,8 @@ impl<T: Trainer> RideController<T> {
                 if self.phase != RidePhase::LinkLost {
                     return;
                 }
-                self.say("The trainer is connected again.", false);
+                self.forget(About::LinkLost);
+                self.say(About::Note, "The trainer is connected again.", false);
                 if self.is_erg() {
                     self.trainer.send(TrainerCommand::RequestControl);
                     self.trainer.send(TrainerCommand::Start);
@@ -550,6 +579,7 @@ impl<T: Trainer> RideController<T> {
                     self.phase = RidePhase::Paused;
                 }
                 self.say(
+                    About::ControlLost,
                     "The trainer took control away; another app may have connected to it. \
                      The workout is paused: close the other app, then press Resume.",
                     true,
@@ -688,9 +718,13 @@ impl<T: Trainer> RideController<T> {
         }
     }
 
-    fn say(&mut self, text: &str, is_error: bool) {
+    fn say(&mut self, about: About, text: &str, is_error: bool) {
         // A failure that repeats every tick is shown once.
-        if self.messages.last().is_some_and(|last| last.text == text) {
+        if self
+            .messages
+            .last()
+            .is_some_and(|last| last.message.text == text)
+        {
             return;
         }
         if is_error {
@@ -698,13 +732,21 @@ impl<T: Trainer> RideController<T> {
         } else {
             tracing::info!("{text}");
         }
-        self.messages.push(RideMessage {
-            text: text.to_string(),
-            is_error,
+        self.messages.push(Said {
+            message: RideMessage {
+                text: text.to_string(),
+                is_error,
+            },
+            about,
         });
         if self.messages.len() > 50 {
             self.messages.remove(0);
         }
+    }
+
+    /// The problem `about` is over: its messages go.
+    fn forget(&mut self, about: About) {
+        self.messages.retain(|said| said.about != about);
     }
 }
 

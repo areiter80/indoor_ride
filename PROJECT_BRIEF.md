@@ -260,7 +260,7 @@ on Windows, macOS and Linux.
 - **Ride:** 10 minutes of fixed-watt ERG on the Mac, then one short structured
   workout. Then, at 300 W in ERG, kill the app (Task Manager or Force Quit) and note what
   the KICKR does on its own; write it in `docs/kickr-ftms.md`.
-- **Status (2026-12-15):** built, most of the Mac ride done. All checks pass locally,
+- **Status (2026-12-15):** the Mac ride passed. All checks pass locally,
   including an end-to-end test that rides a `.mrc` from the data folder in ERG on Fiets'
   fake trainer and decodes the saved `.fit`. The `.mrc` reader is still the old one
   (whole percentages); Phase 2 replaces it. On the Mac (2026-12-14): the data folder
@@ -275,8 +275,9 @@ on Windows, macOS and Linux.
   disconnected, and the app kept retrying on that dead connection. The app now
   follows each connected device by its id, scans while one is missing, and connects
   to it again when it's found (`src/sensors/follow.rs`). Each start keeps the run
-  before's log as `previous-run.log`. Still to do: step 6 of `docs/phase1-ride.md`
-  again. Phase 2 waits for it.
+  before's log as `previous-run.log`. Ridden again the same day, the reconnect passed;
+  the lost-connection message now goes once the trainer is back. Still to note in
+  `docs/kickr-ftms.md`: what the KICKR did on its own after the force quit.
 
 ### Phase 2 — Formats and library
 - Extend the workout model: decimal % FTP, repeat blocks, open-ended (`lap`) steps,

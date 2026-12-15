@@ -67,4 +67,4 @@ leading option, power computed from gear, cadence and grade) and simulation para
 | Cmd+Q during a ride (the app ends the ride, then releases control) | Passed (2026-12-15) |
 | Force Quit at 300 W in ERG (the app sends nothing) | Passed (2026-12-15); what it did on its own is still to note |
 | How long after a Force Quit the Wahoo app could connect | _ |
-| KICKR power cut mid-ride, then back on (the app reconnects and ramps up) | Failed (2026-12-15): unplugged 10 s, then never reconnected. macOS forgets the KICKR once the link drops, so the app now scans until it finds it again. To ride again |
+| KICKR power cut mid-ride, then back on (the app reconnects and ramps up) | Failed at first (2026-12-15): unplugged 10 s, then never reconnected, because macOS forgets the KICKR once the link drops. With the app scanning until it finds it again: passed the same day, reconnected and the clock started again |

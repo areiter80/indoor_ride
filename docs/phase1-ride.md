@@ -1,8 +1,8 @@
 # Phase 1 ride on the Mac
 
 The check that ends Phase 1. Write what happens in the Behavior table in
-`docs/kickr-ftms.md`. Steps 1–5 and 7–9 are done (2026-12-13 to 15). Still to do:
-step 6 again, with the reconnect fix.
+`docs/kickr-ftms.md`. All nine steps are done (2026-12-13 to 15). Still to note: what
+the KICKR did on its own after the force quit (step 8).
 
 **Before riding:** quit the Wahoo app fully, close Zwift, and turn off BikeControl's
 trainer connection. Only one app can control the KICKR. Then pull and run:
@@ -49,6 +49,10 @@ cargo run --release
    minutes. On macOS, btleplug forgets the KICKR once the link drops, so retrying on
    the old connection could never work. The app now scans for the KICKR while it's
    gone and connects to it again when it's found. Ride this step again.)_
+
+   _(done 2026-12-15 with the fix: it reconnected and the clock started again. The red
+   "Lost the connection" message stayed on screen after the reconnect; it now goes when
+   the trainer is back, leaving "The trainer is connected again.")_
 
    If it hasn't reconnected 2 minutes after the KICKR came back, press Cmd+Q and send
    `last-run.log` from `~/Library/Application Support/com.rustride.RustRide/` (it's
