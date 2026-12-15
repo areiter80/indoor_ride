@@ -396,6 +396,30 @@ on Windows, macOS and Linux.
   with line numbers. Saves shorthand; `.mrc` export on request.
 - **Rescaling:** "fit to N minutes" (scale recoveries and endurance blocks first, keep
   key intervals) and "intensity ±N%". Pure math, no AI.
+- **Status (2026-12-15):** built; waiting for the Mac check in `docs/phase5-builder.md`
+  (no trainer needed). All checks pass locally. What was built:
+  - **Builder screen** (`src/ui/screens/builder.rs`), opened from Workouts by **New
+    workout** or **Edit** (broken files too). The text is read on every change by
+    `workouts::draft::analyse`: the workout, its high steps with their lines, its stats,
+    and the problem with its line number, which the editor marks in red. High steps are
+    amber, cues and headers set apart, and the step under the chart's pointer shaded.
+  - **Chart** (`src/ui/chart.rs`): steps in zone colours, bands shaded across their
+    range, ramps, free rides hatched, laps with a dashed edge; hover names the step. Used
+    in the builder and the Workouts preview.
+  - **Saving** (`storage::workout_edit`): the text exactly as typed, comments included,
+    only when it reads, written atomically. The file name comes from the name, in the
+    edited file's folder; a new name makes a new file and never overwrites another
+    workout. If the file's bytes changed since it was opened, Save asks ("Save anyway").
+  - **Fit to N minutes** (`workouts::rescale`): flexible steps (peak at or below the top
+    of zone 2, and free rides) scale first, within ×0.5–×2; key steps scale only if that
+    isn't enough, within the same bounds, otherwise it says which lengths the workout
+    fits into. Lengths round to 5 s, with the rounding left over put on the longest
+    changed step outside a repeat. Open-ended steps aren't counted.
+  - **Intensity ±N%** (up to ±50% at a time) multiplies every target, % rounded to 0.1
+    and watts to whole watts; free rides stay. Both tools rewrite only the step lines
+    that change (`shorthand::rewrite_steps`), keeping comments, headers and line endings,
+    and one **Undo** puts the text back.
+  - Leaving or closing the window with unsaved changes asks first.
 
 ### Phase 6 — AI features (behind an on/off switch)
 - Global setting **AI features: On/Off**. When Off, every AI control is hidden and the

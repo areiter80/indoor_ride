@@ -96,6 +96,19 @@ fn fitting_rewrites_the_changed_steps_and_says_how() {
     assert_eq!(same, text);
     assert_eq!(what, "It's 30 minutes already.");
 
+    let with_lap = "- 10m 60%\n- lap 60%\n- 10m 100%\n";
+    let (fitted, what) = fit_text(with_lap, 25, 200, &zones()).unwrap();
+    assert_eq!(fitted, "- 15m 60%\n- lap 60%\n- 10m 100%\n");
+    assert!(
+        what.ends_with(" The open-ended step isn't counted."),
+        "{what}"
+    );
+    let (_, what) = fit_text(with_lap, 20, 200, &zones()).unwrap();
+    assert_eq!(
+        what,
+        "It's 20 minutes already. The open-ended step isn't counted."
+    );
+
     assert!(fit_text("- 5m 60x\n", 30, 200, &zones())
         .unwrap_err()
         .starts_with("line 1: "));

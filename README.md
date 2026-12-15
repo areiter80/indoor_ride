@@ -16,8 +16,9 @@ ridden on the KICKR), Phase 2 (a workout library of shorthand `.txt` files, with
 from `.mrc`, `.erg` and `.fit`), Phase 3 (library search: TSS, IF, NP, time in zones
 and tags, with filters and sorting) and Phase 4 (the big-numbers ride screen, ride keys
 for BikeControl, resistance mode, ERG spiral protection, interval beeps, Ride Summary and
-Ride History), each checked on the Mac. Next: Phase 5, the workout builder. Sync and
-virtual shifting come in later phases. Rides are tested on macOS; Windows builds but is deferred.
+Ride History), each checked on the Mac. Phase 5, the workout builder, is built and waits
+for its check on the Mac (`docs/phase5-builder.md`). Sync and virtual shifting come in
+later phases. Rides are tested on macOS; Windows builds but is deferred.
 
 ## Before you ride
 
@@ -124,6 +125,23 @@ for longer than `power_limits.long_step_seconds` can't be imported or ridden.
 (cadence, cues and repeat structure; bands become their midpoint). Workouts with an
 open-ended or free-ride step can't be exported.
 
+**New workout** opens the builder, and **Edit** opens the chosen workout in it (a
+workout that can't be used too, to fix it). Type shorthand on the left; the chart, time,
+TSS, IF, NP, tag and time in zones on the right follow as you type, and hovering a step
+on the chart marks its line. A line that can't be read is red, with its message under
+the editor; **Shorthand help** there lists the grammar. **Save** writes exactly what you
+typed, comments included, and only once it reads: to the workout's own file, or to a new
+file in the same folder if you change the name (the old one stays). If the file changed
+on disk since you opened it, Save asks before replacing it. **Export .mrc…** works here
+too. Leaving or quitting with unsaved changes asks first.
+
+**Fit to N min** changes the workout's length: recoveries, warm-up, cool-down and
+endurance steps (up to the top of zone 2, and free rides) change first, to between half
+and double their length, and the harder intervals change only if that isn't enough.
+Open-ended steps aren't counted. **Intensity ±N%** scales every target (watts too);
+free rides stay as they are. Both rewrite only the step lines that change, round lengths
+to 5 seconds, and can be undone with **Undo**.
+
 The list is a table of each workout's time, TSS, IF, NP and tag at your FTP. Click a
 header to sort by it (again to reverse). Filter by name, by a range of minutes, TSS or
 IF (leave a box empty for no limit), or by tag. The preview adds the time in each zone.
@@ -132,6 +150,8 @@ open-ended steps aren't in TSS, IF, NP or zones, and a time with `+` has an open
 step. Tags go by where the stress is: Endurance or Recovery unless at least a quarter of
 it is tempo or harder, otherwise the hardest-working band (Tempo, Sweet Spot, Threshold,
 VO2 or Anaerobic). The zones and the sweet spot are in `settings.toml` under `[zones]`.
+The preview also draws the workout: each step in its zone's colour, bands shaded across
+their range, free rides hatched grey, and open-ended steps with a dashed edge.
 
 ## Data
 

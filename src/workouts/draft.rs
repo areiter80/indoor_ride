@@ -142,7 +142,8 @@ fn name_or_unnamed(name: &str) -> &str {
 }
 
 /// `text` with its fixed-length steps fitted into `minutes` (see `rescale`), and a line
-/// saying what changed. Flexible steps are those at or below the top of zone 2.
+/// saying what changed. Flexible steps are those at or below the top of zone 2; open-ended
+/// steps aren't counted.
 pub fn fit_text(
     text: &str,
     minutes: u32,
@@ -154,8 +155,17 @@ pub fn fit_text(
         .checked_mul(60)
         .ok_or_else(|| "that's too long".to_string())?;
     let fitted = fit_to_seconds(&workout, seconds, ftp_watts, zones.tops[1])?;
+    // Open-ended steps have no length to fit.
+    let besides = if workout.has_laps() {
+        " The open-ended step isn't counted."
+    } else {
+        ""
+    };
     if fitted.workout == workout {
-        return Ok((text.to_string(), format!("It's {minutes} minutes already.")));
+        return Ok((
+            text.to_string(),
+            format!("It's {minutes} minutes already.{besides}"),
+        ));
     }
     let what = if (fitted.key_factor - 1.0).abs() <= f64::EPSILON {
         format!(
@@ -175,7 +185,10 @@ pub fn fit_text(
             fitted.flexible_factor, fitted.key_factor
         )
     };
-    Ok((rewrite_steps(text, &workout, &fitted.workout), what))
+    Ok((
+        rewrite_steps(text, &workout, &fitted.workout),
+        format!("{what}{besides}"),
+    ))
 }
 
 /// `text` with every target `percent` harder (or easier), and a line saying so.
