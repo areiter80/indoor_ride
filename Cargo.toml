@@ -63,6 +63,9 @@ open = "5.0"
 # System Theme Detection
 dark-light = "1.1"
 
+# File picker for importing workouts (native on macOS and Windows; Linux is CI only)
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
+
 # Platform-specific disk space checking
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.52", features = ["Win32_Storage_FileSystem"] }

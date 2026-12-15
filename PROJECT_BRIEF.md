@@ -294,6 +294,24 @@ on Windows, macOS and Linux.
   (never committed), plus small synthetic fixtures that are committed.
 - Bulk-import the full TrainerRoad library. Report any files that fail to parse.
 - Wire the Workout Library screen: list, import, start a ride.
+- **Status (2026-12-15):** built, waiting for the Mac check (`docs/phase2-library.md`).
+  The model has decimal % FTP and watts, steady, band, ramp and free-ride targets,
+  `lap` steps, cadence ranges, cues per step and one level of repeat blocks; the engine
+  rides it (a band at its midpoint, a lap step until Skip step). Readers: shorthand
+  (with a writer and round-trip tests), `.mrc`/`.erg` (adapted from Fiets' `erg.rs`;
+  `[COURSE TEXT]` is left out with a note, since files disagree on its time units) and
+  `.fit` workouts (`fitparser`; watts stay watts; zones, heart-rate and distance steps
+  are errors). `.mrc` writer done; nothing calls it yet. The library is
+  `workouts/**/*.txt`. Import keeps originals in `workouts/originals/`, moves files
+  dropped into `workouts/` there once imported, never overwrites (an identical file
+  counts as unchanged, a different one gets a number), asks for an FTP for watts files
+  without one, reads non-UTF-8 text as Windows-1252 with a note, checks that the
+  shorthand written reads back as the same workout, and reports every failure with its
+  reason. Steps above the steady max are flagged in the preview; long ones are errors
+  when importing and loading. Free-ride steps hold the low target until resistance mode
+  comes (Phase 4). Not done: running the bulk import on the rider's TrainerRoad
+  library, and the 10–20 private `.mrc` fixtures (`tests/fixtures/private/`; the test
+  that imports them skips while the folder is missing).
 
 ### Phase 3 — Library search
 - For each workout, calculate at the current FTP: duration, TSS, IF, NP (from the target

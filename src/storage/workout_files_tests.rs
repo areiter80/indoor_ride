@@ -374,6 +374,30 @@ fn watts_steps_from_a_fit_file_stay_watts() {
     );
 }
 
+#[test]
+fn the_example_workouts_import() {
+    let (_dir, folder, _) = data_folder();
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/workouts");
+
+    let report = import(&folder, &[examples], None);
+
+    assert!(report.failed.is_empty(), "{:#?}", report.failed);
+    assert_eq!(
+        saved(&report),
+        [
+            ("workouts/ERG check.mrc", "workouts/ERG check.txt"),
+            ("workouts/Library check.txt", "workouts/Library check.txt")
+        ]
+    );
+    let library = load_library(&folder, LIMITS).unwrap();
+    let check = library.workouts[1].workout.as_ref().unwrap();
+    assert_eq!(check.name, "Library check");
+    assert_eq!(check.step_count(), 10);
+    assert_eq!(check.seconds(), 13 * 60);
+    assert!(check.has_laps());
+    assert_eq!(check.description.len(), 2);
+}
+
 /// Imports every workout file in `tests/fixtures/private/` (gitignored: the rider's own
 /// TrainerRoad files) and fails listing any that don't import. Skips when it's missing.
 #[test]

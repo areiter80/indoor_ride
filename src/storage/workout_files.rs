@@ -102,6 +102,19 @@ pub struct ImportFile {
     in_place: bool,
 }
 
+#[cfg(test)]
+impl ImportFile {
+    /// A file waiting in a report, for screen tests.
+    pub(crate) fn example(shown_as: &str) -> ImportFile {
+        ImportFile {
+            source: PathBuf::from(shown_as),
+            shown_as: shown_as.to_string(),
+            into: PathBuf::new(),
+            in_place: false,
+        }
+    }
+}
+
 /// A workout file imported.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportedFile {

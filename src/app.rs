@@ -22,13 +22,14 @@ use rustride::storage::data_folder::DataFolder;
 use rustride::storage::local::{first_settings, suggested_data_folder, LocalConfig, LOCAL_FILE};
 use rustride::storage::ride_files::save_ride_file;
 use rustride::storage::settings::Settings;
-use rustride::storage::workout_files::load_library;
+use rustride::storage::workout_files::{load_library, ImportJob, ImportTask};
 use rustride::trainer::{NoTrainer, Trainer};
 use rustride::ui::screens::{
     DataFolderAction, DataFolderScreen, HomeScreen, RideAction, RideScreen, RideSetupAction,
     RideSetupScreen, SaveStatus, Screen, SensorSetupAction, SensorSetupScreen, SettingsAction,
-    SettingsScreen,
+    SettingsScreen, WorkoutLibraryScreen,
 };
+use rustride::ui::screens::{ImportStatus, LibraryAction};
 use rustride::ui::theme::Theme;
 
 /// How long `on_exit` waits for sensors to disconnect.
@@ -65,6 +66,9 @@ pub struct RustRideApp {
     data_folder_screen: DataFolderScreen,
     sensor_setup_screen: SensorSetupScreen,
     ride_setup_screen: RideSetupScreen,
+    workout_library_screen: WorkoutLibraryScreen,
+    /// A workout import running on its own thread.
+    import_task: Option<ImportTask>,
     settings_screen: SettingsScreen,
     ride: Option<ActiveRide>,
     /// The last ERG ride's trainer task, kept until it has released the trainer.
@@ -130,6 +134,8 @@ impl RustRideApp {
             data_folder_screen,
             sensor_setup_screen: SensorSetupScreen::new(),
             ride_setup_screen: RideSetupScreen::new(),
+            workout_library_screen: WorkoutLibraryScreen::new(),
+            import_task: None,
             ride: None,
             trainer_task: None,
         }
@@ -246,8 +252,10 @@ impl RustRideApp {
 
     fn navigate(&mut self, screen: Screen) {
         tracing::debug!("Navigating from {:?} to {:?}", self.current_screen, screen);
-        if screen == Screen::RideSetup {
-            self.refresh_ride_setup();
+        match screen {
+            Screen::RideSetup => self.refresh_ride_setup(),
+            Screen::WorkoutLibrary => self.refresh_library(),
+            _ => {}
         }
         self.current_screen = screen;
     }
@@ -282,14 +290,11 @@ impl RustRideApp {
         self.settings = settings;
     }
 
-    /// Read `settings.toml` again (it may have been edited by hand) and the workouts.
-    fn refresh_ride_setup(&mut self) {
-        let screen = &mut self.ride_setup_screen;
-        screen.error = None;
+    /// Read `settings.toml` again (it may have been edited by hand). Returns why it
+    /// couldn't be used, if it couldn't.
+    fn reload_settings(&mut self) -> Option<String> {
         let Some(folder) = &self.data_folder else {
-            screen.workouts.clear();
-            screen.error = Some("Choose a data folder first.".to_string());
-            return;
+            return Some("Choose a data folder first.".to_string());
         };
         match folder.load_settings() {
             Ok(settings) => {
@@ -298,21 +303,47 @@ impl RustRideApp {
                     self.settings_screen = SettingsScreen::new(settings.profile());
                     self.settings = settings;
                 }
+                None
             }
             Err(e) => {
                 tracing::error!("{e}");
-                screen.error = Some(format!(
+                Some(format!(
                     "{e}. Using the settings from when the app last read it."
-                ));
+                ))
             }
         }
+    }
+
+    fn refresh_ride_setup(&mut self) {
+        self.ride_setup_screen.error = self.reload_settings();
+        let screen = &mut self.ride_setup_screen;
         screen.max_watts = self.settings.steady_max_watts();
         screen.fixed_watts = screen.fixed_watts.min(screen.max_watts);
+    }
+
+    /// Read the settings and the library again.
+    fn refresh_library(&mut self) {
+        let error = self.reload_settings();
+        let screen = &mut self.workout_library_screen;
+        screen.error = error;
+        screen.steady_max_watts = self.settings.steady_max_watts();
+        if let ImportStatus::Idle = screen.import {
+            screen.ftp_for_watts = self.settings.rider.ftp_watts;
+        }
+        let Some(folder) = &self.data_folder else {
+            screen.workouts.clear();
+            screen.not_imported.clear();
+            return;
+        };
         screen.workouts_folder = folder.workouts_dir().display().to_string();
         match load_library(folder, step_limits(&self.settings)) {
-            Ok(library) => screen.workouts = library.workouts,
+            Ok(library) => {
+                screen.workouts = library.workouts;
+                screen.not_imported = library.not_imported;
+            }
             Err(e) => {
                 screen.workouts.clear();
+                screen.not_imported.clear();
                 screen.error = Some(e.to_string());
             }
         }
@@ -321,27 +352,121 @@ impl RustRideApp {
     fn handle_ride_setup_action(&mut self, action: RideSetupAction) {
         match action {
             RideSetupAction::None => {}
-            RideSetupAction::Start(choice) => match self.start_ride(choice) {
-                Ok(ride) => {
-                    tracing::info!("Ride started: {}", ride.title);
-                    self.ride = Some(ride);
-                    self.current_screen = Screen::Ride;
-                }
-                Err(message) => {
-                    tracing::warn!("Ride not started: {message}");
+            RideSetupAction::Start(choice) => {
+                if let Err(message) = self.begin_ride(choice) {
                     self.ride_setup_screen.error = Some(message);
-                }
-            },
-            RideSetupAction::Refresh => self.refresh_ride_setup(),
-            RideSetupAction::OpenWorkoutsFolder => {
-                if let Some(folder) = &self.data_folder {
-                    if let Err(e) = open::that(folder.workouts_dir()) {
-                        self.ride_setup_screen.error =
-                            Some(format!("Could not open the workouts folder: {e}"));
-                    }
                 }
             }
             RideSetupAction::Navigate(screen) => self.navigate(screen),
+        }
+    }
+
+    fn handle_library_action(&mut self, action: LibraryAction) {
+        let screen = &mut self.workout_library_screen;
+        match action {
+            LibraryAction::None => {}
+            LibraryAction::Ride(workout) => {
+                if let Err(message) = self.begin_ride(RideChoice::Workout(workout)) {
+                    self.workout_library_screen.error = Some(message);
+                }
+            }
+            LibraryAction::ChooseFiles => {
+                let files = rfd::FileDialog::new()
+                    .set_title("Import workouts")
+                    .add_filter("Workouts", &["mrc", "erg", "fit", "txt"])
+                    .pick_files();
+                if let Some(files) = files {
+                    self.start_import(ImportJob::Chosen(files), None);
+                }
+            }
+            LibraryAction::ChooseFolder => {
+                let folder = rfd::FileDialog::new()
+                    .set_title("Import a folder of workouts")
+                    .pick_folder();
+                if let Some(folder) = folder {
+                    self.start_import(ImportJob::Chosen(vec![folder]), None);
+                }
+            }
+            LibraryAction::Import(paths) => self.start_import(ImportJob::Chosen(paths), None),
+            LibraryAction::ImportNotImported => {
+                let files = screen.not_imported.iter().map(|f| f.path.clone()).collect();
+                self.start_import(ImportJob::Chosen(files), None);
+            }
+            LibraryAction::ImportWithFtp(ftp) => {
+                if let ImportStatus::Done(report) = &mut screen.import {
+                    let files = std::mem::take(&mut report.needs_ftp);
+                    self.start_import(ImportJob::Again(files), Some(ftp));
+                }
+            }
+            LibraryAction::CloseReport => screen.import = ImportStatus::Idle,
+            LibraryAction::Refresh => self.refresh_library(),
+            LibraryAction::OpenFolder => {
+                if let Some(folder) = &self.data_folder {
+                    if let Err(e) = open::that(folder.workouts_dir()) {
+                        screen.error = Some(format!("Could not open the workouts folder: {e}"));
+                    }
+                }
+            }
+            LibraryAction::Navigate(next) => self.navigate(next),
+        }
+    }
+
+    /// Import workouts on their own thread; `poll_import` picks up the report.
+    fn start_import(&mut self, job: ImportJob, ftp_for_watts: Option<u16>) {
+        let screen = &mut self.workout_library_screen;
+        if self.import_task.is_some() {
+            return;
+        }
+        let Some(folder) = self.data_folder.clone() else {
+            screen.error = Some("Choose a data folder first.".to_string());
+            return;
+        };
+        tracing::info!("Importing workouts: {job:?}");
+        match ImportTask::start(folder, job, ftp_for_watts, step_limits(&self.settings)) {
+            Ok(task) => {
+                self.import_task = Some(task);
+                screen.import = ImportStatus::Running(0, 0);
+            }
+            Err(e) => screen.error = Some(format!("Could not start the import: {e}")),
+        }
+    }
+
+    /// Show the import's progress, and its report once it's done.
+    fn poll_import(&mut self, ctx: &egui::Context) {
+        let Some(task) = self.import_task.as_mut() else {
+            return;
+        };
+        if let Some(report) = task.take_report() {
+            tracing::info!(
+                "Import done: {} imported, {} unchanged, {} failed, {} need an FTP",
+                report.imported.len(),
+                report.unchanged.len(),
+                report.failed.len(),
+                report.needs_ftp.len()
+            );
+            self.import_task = None;
+            self.refresh_library();
+            self.workout_library_screen.import = ImportStatus::Done(report);
+        } else {
+            let (done, total) = task.progress();
+            self.workout_library_screen.import = ImportStatus::Running(done, total);
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
+    }
+
+    /// Start a ride and show it, or say why it couldn't start.
+    fn begin_ride(&mut self, choice: RideChoice) -> Result<(), String> {
+        match self.start_ride(choice) {
+            Ok(ride) => {
+                tracing::info!("Ride started: {}", ride.title);
+                self.ride = Some(ride);
+                self.current_screen = Screen::Ride;
+                Ok(())
+            }
+            Err(message) => {
+                tracing::warn!("Ride not started: {message}");
+                Err(message)
+            }
         }
     }
 
@@ -473,6 +598,7 @@ impl RustRideApp {
 impl eframe::App for RustRideApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.process_sensor_events();
+        self.poll_import(ctx);
         if self
             .trainer_task
             .as_ref()
@@ -483,7 +609,7 @@ impl eframe::App for RustRideApp {
 
         if matches!(
             self.current_screen,
-            Screen::Ride | Screen::RideSetup | Screen::SensorSetup
+            Screen::Ride | Screen::RideSetup | Screen::SensorSetup | Screen::WorkoutLibrary
         ) {
             ctx.request_repaint_after(Duration::from_millis(250));
         }
@@ -549,7 +675,11 @@ impl eframe::App for RustRideApp {
                 }
                 SettingsAction::Cancel => self.navigate(Screen::Home),
             },
-            Screen::WorkoutLibrary => self.placeholder(ui, "Workout Library", "Phase 2"),
+            Screen::WorkoutLibrary => {
+                self.workout_library_screen.trainer_connected = self.trainer_device.is_some();
+                let action = self.workout_library_screen.show(ui);
+                self.handle_library_action(action);
+            }
             Screen::RideSummary => self.placeholder(ui, "Ride Summary", "Phase 4"),
             Screen::RideHistory => self.placeholder(ui, "Ride History", "Phase 4"),
             Screen::RideDetail => self.placeholder(ui, "Ride Detail", "Phase 4"),
