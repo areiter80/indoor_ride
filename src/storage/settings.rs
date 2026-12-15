@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use super::config::{Theme, Units, UserProfile};
+use crate::metrics::workout_stats::ZoneBounds;
 
 /// Everything in `settings.toml`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -15,6 +16,7 @@ use super::config::{Theme, Units, UserProfile};
 pub struct Settings {
     pub rider: RiderSettings,
     pub power_limits: PowerLimitSettings,
+    pub zones: ZoneSettings,
     pub display: DisplaySettings,
 }
 
@@ -48,6 +50,16 @@ pub struct PowerLimitSettings {
     pub long_step_seconds: u32,
 }
 
+/// Power zones in % of FTP, for the library's time in zone and tags.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ZoneSettings {
+    /// The top of zones 1 to 6; zone 7 is everything above the last.
+    pub zone_tops_percent_ftp: [u16; 6],
+    /// Sweet spot, from and to: between tempo and threshold.
+    pub sweet_spot_percent_ftp: [u16; 2],
+}
+
 /// How the app looks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -76,6 +88,27 @@ impl Default for PowerLimitSettings {
             low_target_watts: 50,
             reconnect_ramp_seconds: 10,
             long_step_seconds: 60,
+        }
+    }
+}
+
+impl Default for ZoneSettings {
+    fn default() -> Self {
+        // Coggan's seven zones, and the usual sweet spot.
+        Self {
+            zone_tops_percent_ftp: [55, 75, 90, 105, 120, 150],
+            sweet_spot_percent_ftp: [88, 94],
+        }
+    }
+}
+
+impl ZoneSettings {
+    /// The zone edges the library's numbers are worked out with.
+    pub fn bounds(&self) -> ZoneBounds {
+        let [low, high] = self.sweet_spot_percent_ftp;
+        ZoneBounds {
+            tops: self.zone_tops_percent_ftp.map(f64::from),
+            sweet_spot: (f64::from(low), f64::from(high)),
         }
     }
 }
@@ -159,6 +192,21 @@ impl Settings {
                 limits.long_step_seconds
             ));
         }
+        let tops = self.zones.zone_tops_percent_ftp;
+        if tops[0] < 10 || tops[5] > 300 || tops.windows(2).any(|pair| pair[0] >= pair[1]) {
+            return invalid(format!(
+                "zones.zone_tops_percent_ftp is {tops:?}; each zone's top must be above the one \
+                 before, from 10 to 300"
+            ));
+        }
+        let [low, high] = self.zones.sweet_spot_percent_ftp;
+        if !(low > tops[1] && low < high && high <= tops[3]) {
+            return invalid(format!(
+                "zones.sweet_spot_percent_ftp is [{low}, {high}]; it must go up, above zone 2's \
+                 top ({}%) and no higher than zone 4's ({}%)",
+                tops[1], tops[3]
+            ));
+        }
         Ok(())
     }
 
@@ -220,6 +268,23 @@ impl Settings {
         text.push_str(&format!(
             "long_step_seconds = {}\n",
             limits.long_step_seconds
+        ));
+        text.push_str("\n[zones]\n");
+        text.push_str(
+            "# The top of power zones 1 to 6 in % of FTP; zone 7 is everything above.\n\
+             # Coggan's zones: recovery, endurance, tempo, threshold, VO2 max, anaerobic,\n\
+             # neuromuscular.\n",
+        );
+        text.push_str(&format!(
+            "zone_tops_percent_ftp = {:?}\n",
+            self.zones.zone_tops_percent_ftp
+        ));
+        text.push_str(
+            "# Sweet spot, from and to in % of FTP: tags workouts between tempo and threshold.\n",
+        );
+        text.push_str(&format!(
+            "sweet_spot_percent_ftp = {:?}\n",
+            self.zones.sweet_spot_percent_ftp
         ));
         text.push_str("\n[display]\n");
         text.push_str("# \"dark\" or \"light\"\n");
@@ -288,6 +353,8 @@ mod tests {
         settings.rider.weight_kg = 71.5;
         settings.rider.max_hr = Some(186);
         settings.power_limits.ceiling_watts = 650;
+        settings.zones.zone_tops_percent_ftp = [50, 70, 85, 100, 115, 140];
+        settings.zones.sweet_spot_percent_ftp = [84, 97];
         settings.display.theme = Theme::Light;
         settings.display.units = Units::Imperial;
 
@@ -296,6 +363,13 @@ mod tests {
         assert_eq!(
             Settings::from_toml(&Settings::default().to_toml()).unwrap(),
             Settings::default()
+        );
+        assert_eq!(
+            settings.zones.bounds(),
+            ZoneBounds {
+                tops: [50.0, 70.0, 85.0, 100.0, 115.0, 140.0],
+                sweet_spot: (84.0, 97.0),
+            }
         );
     }
 
@@ -324,6 +398,12 @@ mod tests {
             "[power_limits]\nlow_target_watts = 500\n",
             "[power_limits]\nreconnect_ramp_seconds = 600\n",
             "[power_limits]\nlong_step_seconds = 3600\n",
+            "[zones]\nzone_tops_percent_ftp = [55, 75, 75, 105, 120, 150]\n",
+            "[zones]\nzone_tops_percent_ftp = [5, 75, 90, 105, 120, 150]\n",
+            "[zones]\nzone_tops_percent_ftp = [55, 75, 90, 105, 120, 350]\n",
+            "[zones]\nsweet_spot_percent_ftp = [94, 88]\n",
+            "[zones]\nsweet_spot_percent_ftp = [70, 90]\n",
+            "[zones]\nsweet_spot_percent_ftp = [88, 110]\n",
         ] {
             let err = Settings::from_toml(text).unwrap_err();
             assert!(matches!(err, SettingsError::Invalid(_)), "{text}: {err}");
@@ -333,6 +413,10 @@ mod tests {
     #[test]
     fn a_wrong_type_is_an_error() {
         assert!(Settings::from_toml("[rider]\nftp_watts = \"high\"\n").is_err());
+        assert!(
+            Settings::from_toml("[zones]\nzone_tops_percent_ftp = [55, 75, 90]\n").is_err(),
+            "six zone tops"
+        );
     }
 
     #[test]
