@@ -265,6 +265,25 @@ fn errors_name_their_line() {
         ("- 0s 50%\n", "line 1: \"0s\" lasts no time"),
         ("- 5s5m 50%\n", "line 1: \"5s5m\" isn't a duration"),
         (
+            "- 3x 2m 120%\n",
+            "line 1: \"3x\" isn't a duration; a block that repeats has a line of its own above \
+             its steps, like \"Main Set 3x\"",
+        ),
+        (
+            "- fast 120%\n",
+            "line 1: \"fast\" isn't a duration like 10m, 1m30s, 1h5m or lap; cue text goes on a \
+             \"# cue:\" line before the step",
+        ),
+        (
+            "- 5m 50-\n",
+            "line 1: \"50-\" isn't a target like 75%, 88-93%, ramp 50-75%, 250w or freeride",
+        ),
+        (
+            "- 5m 90% seated\n",
+            "line 1: \"seated\" isn't a cadence and nothing else goes after the target; cue text \
+             goes on a \"# cue:\" line before the step",
+        ),
+        (
             "- 99999999999h 50%\n",
             "line 1: \"99999999999h\" is too long",
         ),
@@ -275,6 +294,11 @@ fn errors_name_their_line() {
     for (text, expected) in cases {
         let message = error(text);
         assert!(message.starts_with(expected), "{text:?}: {message}");
+    }
+    // Only a word that reads like prose gets the hint about cues.
+    for text in ["- 5m 50-\n", "- 30 50%\n", "- 5m 90% 100rpm2\n"] {
+        let message = error(text);
+        assert!(!message.contains("cue"), "{text:?}: {message}");
     }
 }
 

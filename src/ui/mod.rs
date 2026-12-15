@@ -1,5 +1,6 @@
 //! UI module for egui-based user interface.
 
+pub mod chart;
 pub mod format;
 pub mod keys;
 pub mod screens;
@@ -36,8 +37,10 @@ pub(crate) mod render_check {
             collect(&clipped.shape, &mut texts);
         }
         for text in &texts {
+            // Line breaks in multi-line text aren't drawn.
+            let drawn = text.replace('\n', "");
             let drawable =
-                ctx.fonts_mut(|fonts| fonts.has_glyphs(&FontId::proportional(14.0), text));
+                ctx.fonts_mut(|fonts| fonts.has_glyphs(&FontId::proportional(14.0), &drawn));
             assert!(drawable, "the default fonts can't draw {text:?}");
         }
         texts

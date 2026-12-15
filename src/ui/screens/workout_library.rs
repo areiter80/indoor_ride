@@ -12,6 +12,7 @@ use crate::metrics::workout_stats::{Tag, WorkoutStats, ZoneBounds, ZONE_NAMES};
 use crate::storage::data_folder::WorkoutFile;
 use crate::storage::settings::ZoneSettings;
 use crate::storage::workout_files::{ImportReport, LoadedWorkout};
+use crate::ui::chart::workout_chart;
 use crate::workouts::limits::HighStep;
 use crate::workouts::search::{
     parse_bound, search, shown_intensity_factor, shown_tss, Bounds, Column, Query, Row,
@@ -44,6 +45,10 @@ pub enum LibraryAction {
     Refresh,
     /// Open `workouts/` in Finder or Explorer.
     OpenFolder,
+    /// Start a new workout in the builder.
+    NewWorkout,
+    /// Open this file (relative to `workouts/`) in the builder.
+    Edit(String),
     Navigate(Screen),
 }
 
@@ -57,8 +62,8 @@ pub enum ImportStatus {
     Done(ImportReport),
 }
 
-const ERROR_RED: Color32 = Color32::from_rgb(234, 67, 53);
-const WARNING_AMBER: Color32 = Color32::from_rgb(251, 188, 4);
+pub(super) const ERROR_RED: Color32 = Color32::from_rgb(234, 67, 53);
+pub(super) const WARNING_AMBER: Color32 = Color32::from_rgb(251, 188, 4);
 
 /// The table's columns after the name: what they sort by, their header and width.
 const NUMBER_COLUMNS: [(Column, &str, f32); 5] = [
@@ -131,6 +136,11 @@ impl WorkoutLibraryScreen {
     }
 
     /// Render the screen.
+    /// Show the preview of `relative` (under `workouts/`).
+    pub fn select(&mut self, relative: String) {
+        self.selected = Some(relative);
+    }
+
     pub fn show(&mut self, ui: &mut Ui) -> LibraryAction {
         let mut action = LibraryAction::None;
         let importing = matches!(self.import, ImportStatus::Running(..));
@@ -141,6 +151,9 @@ impl WorkoutLibraryScreen {
             }
             ui.heading("Workouts");
             ui.add_space(16.0);
+            if ui.button("New workout").clicked() {
+                action = LibraryAction::NewWorkout;
+            }
             ui.add_enabled_ui(!importing, |ui| {
                 if ui.button("Import files…").clicked() {
                     action = LibraryAction::ChooseFiles;
@@ -439,10 +452,11 @@ impl WorkoutLibraryScreen {
                 ui.label(RichText::new(&loaded.relative).strong());
                 ui.label(RichText::new(format!("Can't be used: {error}")).color(ERROR_RED));
                 ui.label(
-                    "Fix the file in a text editor and press Refresh, or import the original \
-                     again.",
+                    "Fix it in the builder, or in a text editor and press Refresh, or import \
+                     the original again.",
                 );
-                return None;
+                let edit = ui.horizontal(|ui| ui.button("Edit").clicked()).inner;
+                return edit.then(|| LibraryAction::Edit(loaded.relative.clone()));
             }
         };
 
@@ -458,6 +472,7 @@ impl WorkoutLibraryScreen {
         for line in &workout.description {
             ui.label(line);
         }
+        workout_chart(ui, workout, self.ftp_watts, &self.zones, 110.0);
         if let Some(stats) = &loaded.stats {
             ui.label(stats_text(stats, self.ftp_watts));
             for line in zone_lines(stats, &self.zones) {
@@ -480,6 +495,9 @@ impl WorkoutLibraryScreen {
             let ride = ui.add_enabled(self.trainer_connected, egui::Button::new("Ride in ERG"));
             if ride.clicked() {
                 action = Some(LibraryAction::Ride(workout.clone()));
+            }
+            if ui.button("Edit").clicked() {
+                action = Some(LibraryAction::Edit(loaded.relative.clone()));
             }
             if ui.button("Export .mrc…").clicked() {
                 action = Some(LibraryAction::ExportMrc(workout.clone()));
@@ -533,7 +551,7 @@ impl WorkoutLibraryScreen {
 }
 
 /// How long a workout is: "1h 05m", plus "+ laps" if a step waits for Skip.
-fn length_text(workout: &Workout) -> String {
+pub(super) fn length_text(workout: &Workout) -> String {
     let seconds = workout.seconds();
     let time = if seconds == 0 {
         String::new()
@@ -588,7 +606,7 @@ fn number_cells(stats: Option<&WorkoutStats>) -> [String; 5] {
 }
 
 /// "TSS 64, IF 0.80, NP 160 W at an FTP of 200 W. Tag: Sweet Spot."
-fn stats_text(stats: &WorkoutStats, ftp_watts: u16) -> String {
+pub(super) fn stats_text(stats: &WorkoutStats, ftp_watts: u16) -> String {
     match (stats.intensity_factor, stats.normalized_watts) {
         (Some(factor), Some(np)) => format!(
             "TSS {}, IF {factor:.2}, NP {np:.0} W at an FTP of {ftp_watts} W. Tag: {}.",
@@ -600,7 +618,7 @@ fn stats_text(stats: &WorkoutStats, ftp_watts: u16) -> String {
 }
 
 /// One line per zone the workout spends time in: "Z2 Endurance       55-75%     20m".
-fn zone_lines(stats: &WorkoutStats, zones: &ZoneBounds) -> Vec<String> {
+pub(super) fn zone_lines(stats: &WorkoutStats, zones: &ZoneBounds) -> Vec<String> {
     stats
         .zone_seconds
         .iter()
@@ -619,7 +637,7 @@ fn zone_lines(stats: &WorkoutStats, zones: &ZoneBounds) -> Vec<String> {
 }
 
 /// What the numbers leave out.
-fn stats_notes(stats: &WorkoutStats) -> Vec<String> {
+pub(super) fn stats_notes(stats: &WorkoutStats) -> Vec<String> {
     let mut notes = Vec::new();
     let free = stats.seconds - stats.target_seconds;
     if free > 0 && stats.target_seconds > 0 {
@@ -663,7 +681,7 @@ fn range_boxes(
     }
 }
 
-fn high_step_text(high: &HighStep, steady_max_watts: u16) -> String {
+pub(super) fn high_step_text(high: &HighStep, steady_max_watts: u16) -> String {
     let how_long = match high.seconds_above {
         Some(seconds) => format!("for {}", duration_text(seconds)),
         None => "until Skip".to_string(),
@@ -704,7 +722,7 @@ fn report_summary(report: &ImportReport) -> String {
     format!("{}.", parts.join(", "))
 }
 
-fn plural<'a>(n: usize, one: &'a str, many: &'a str) -> &'a str {
+pub(super) fn plural<'a>(n: usize, one: &'a str, many: &'a str) -> &'a str {
     if n == 1 {
         one
     } else {

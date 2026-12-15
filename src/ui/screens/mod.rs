@@ -1,4 +1,5 @@
 //! UI screens for the application.
+pub mod builder;
 pub mod data_folder;
 pub mod home;
 pub mod ride;
@@ -10,6 +11,7 @@ pub mod settings;
 pub mod workout_library;
 
 pub use crate::recording::types::ExportFormat;
+pub use builder::{BuilderAction, BuilderScreen};
 pub use data_folder::{DataFolderAction, DataFolderScreen};
 pub use home::HomeScreen;
 pub use ride::{RideAction, RideScreen, SaveStatus};
@@ -42,4 +44,6 @@ pub enum Screen {
     RideSetup,
     /// Choosing the data folder (first start)
     DataFolder,
+    /// Writing or editing a workout
+    Builder,
 }

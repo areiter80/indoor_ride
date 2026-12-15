@@ -236,9 +236,18 @@ fn unexpected(word: &str) -> String {
         format!("\"{word}\": heart-rate targets aren't supported yet; use % of FTP or watts")
     } else {
         format!(
-            "\"{word}\" isn't a cadence and nothing else goes after the target; cue text goes \
-             on a \"# cue:\" line before the step"
+            "\"{word}\" isn't a cadence and nothing else goes after the target{}",
+            cue_hint(word)
         )
+    }
+}
+
+/// For a word that reads like prose: where such text goes instead.
+fn cue_hint(word: &str) -> &'static str {
+    if word.chars().all(char::is_alphabetic) {
+        "; cue text goes on a \"# cue:\" line before the step"
+    } else {
+        ""
     }
 }
 
@@ -253,10 +262,18 @@ fn read_length(word: &str) -> Result<Length, String> {
             format!("\"{word}\": distance steps aren't supported yet; give a time like 10m")
         } else if lower.starts_with('z') {
             format!("\"{word}\": zone targets aren't supported yet; use % of FTP")
+        } else if lower
+            .strip_suffix('x')
+            .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+        {
+            format!(
+                "\"{word}\" isn't a duration; a block that repeats has a line of its own above \
+                 its steps, like \"Main Set {word}\""
+            )
         } else {
             format!(
-                "\"{word}\" isn't a duration like 10m, 1m30s, 1h5m or lap; cue text goes on a \
-                 \"# cue:\" line before the step"
+                "\"{word}\" isn't a duration like 10m, 1m30s, 1h5m or lap{}",
+                cue_hint(word)
             )
         }
     };
@@ -310,8 +327,8 @@ fn read_power(word: &str) -> Result<Read, String> {
             format!("\"{word}\": heart-rate targets aren't supported yet; use % of FTP or watts")
         } else {
             format!(
-                "\"{word}\" isn't a target like 75%, 88-93%, ramp 50-75%, 250w or freeride; cue \
-                 text goes on a \"# cue:\" line before the step"
+                "\"{word}\" isn't a target like 75%, 88-93%, ramp 50-75%, 250w or freeride{}",
+                cue_hint(word)
             )
         }
     };
@@ -416,6 +433,57 @@ pub fn write_shorthand(workout: &Workout) -> String {
         }
     }
     text
+}
+
+/// The line numbers (from 1) of `text`'s step lines, in order: the line of the workout's
+/// `n`th step (counted before repeats are expanded) is at index `n - 1`.
+pub fn step_lines(text: &str) -> Vec<usize> {
+    text.lines()
+        .enumerate()
+        .filter(|(_, line)| is_step_line(line))
+        .map(|(index, _)| index + 1)
+        .collect()
+}
+
+fn is_step_line(line: &str) -> bool {
+    line.trim_start_matches('\u{feff}').trim().starts_with('-')
+}
+
+/// `text` with the step lines whose step differs between `before` (`text` as read) and
+/// `after` (the same steps, changed) written for `after`. Everything else is kept as
+/// written: comments, cues, headers, blank lines and the steps that didn't change.
+pub fn rewrite_steps(text: &str, before: &Workout, after: &Workout) -> String {
+    let all = |workout: &Workout| -> Vec<Step> {
+        workout
+            .blocks
+            .iter()
+            .flat_map(|b| b.steps.iter().cloned())
+            .collect()
+    };
+    let (before, after) = (all(before), all(after));
+    let mut next = 0;
+    let mut rewritten = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        if !is_step_line(line) {
+            rewritten.push_str(line);
+            continue;
+        }
+        let index = next;
+        next += 1;
+        match (before.get(index), after.get(index)) {
+            (Some(old), Some(new)) if old != new => {
+                let body = line.trim_end_matches(['\n', '\r']);
+                let ending = &line[body.len()..];
+                let indent_len = body.len() - body.trim_start().len();
+                rewritten.push_str(&body[..indent_len]);
+                rewritten.push_str("- ");
+                rewritten.push_str(&step_text(new));
+                rewritten.push_str(ending);
+            }
+            _ => rewritten.push_str(line),
+        }
+    }
+    rewritten
 }
 
 /// A step line without its `- `.

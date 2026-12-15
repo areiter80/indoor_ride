@@ -24,15 +24,16 @@ use rustride::storage::local::{first_settings, suggested_data_folder, LocalConfi
 use rustride::storage::ride_files::save_ride_file;
 use rustride::storage::ride_history::{load_ride, load_ride_history};
 use rustride::storage::settings::Settings;
+use rustride::storage::workout_edit::{read_workout_text, save_workout_text, SaveError};
 use rustride::storage::workout_files::{
     export_file_name, export_workout, load_library, ImportJob, ImportTask,
 };
 use rustride::trainer::{NoTrainer, Trainer};
 use rustride::ui::screens::{
-    DataFolderAction, DataFolderScreen, HomeScreen, RideAction, RideHistoryAction,
-    RideHistoryScreen, RideScreen, RideSetupAction, RideSetupScreen, RideSummaryAction,
-    RideSummaryScreen, SaveStatus, Screen, SensorSetupAction, SensorSetupScreen, SettingsAction,
-    SettingsScreen, WorkoutLibraryScreen,
+    BuilderAction, BuilderScreen, DataFolderAction, DataFolderScreen, HomeScreen, RideAction,
+    RideHistoryAction, RideHistoryScreen, RideScreen, RideSetupAction, RideSetupScreen,
+    RideSummaryAction, RideSummaryScreen, SaveStatus, Screen, SensorSetupAction, SensorSetupScreen,
+    SettingsAction, SettingsScreen, WorkoutLibraryScreen,
 };
 use rustride::ui::screens::{ImportStatus, LibraryAction};
 use rustride::ui::theme::Theme;
@@ -78,6 +79,8 @@ pub struct RustRideApp {
     workout_library_screen: WorkoutLibraryScreen,
     ride_history_screen: RideHistoryScreen,
     ride_summary_screen: RideSummaryScreen,
+    /// The workout being written or edited, while the builder is open.
+    builder_screen: Option<BuilderScreen>,
     /// A workout import running on its own thread.
     import_task: Option<ImportTask>,
     settings_screen: SettingsScreen,
@@ -150,6 +153,7 @@ impl RustRideApp {
             workout_library_screen: WorkoutLibraryScreen::new(),
             ride_history_screen: RideHistoryScreen::default(),
             ride_summary_screen: RideSummaryScreen::default(),
+            builder_screen: None,
             import_task: None,
             ride: None,
             trainer_task: None,
@@ -438,7 +442,23 @@ impl RustRideApp {
                     self.workout_library_screen.error = Some(message);
                 }
             }
-            LibraryAction::ExportMrc(workout) => self.export_mrc(&workout),
+            LibraryAction::ExportMrc(workout) => {
+                screen.error = None;
+                screen.notice = None;
+                match self.export_mrc(&workout) {
+                    Some(Ok(notice)) => self.workout_library_screen.notice = Some(notice),
+                    Some(Err(error)) => self.workout_library_screen.error = Some(error),
+                    None => {}
+                }
+            }
+            LibraryAction::NewWorkout => {
+                self.builder_screen = Some(BuilderScreen::new_workout(
+                    step_limits(&self.settings),
+                    self.settings.zones.bounds(),
+                ));
+                self.navigate(Screen::Builder);
+            }
+            LibraryAction::Edit(relative) => self.open_in_builder(&relative),
             LibraryAction::ChooseFiles => {
                 let files = rfd::FileDialog::new()
                     .set_title("Import workouts")
@@ -480,37 +500,114 @@ impl RustRideApp {
         }
     }
 
-    /// Save `workout` as an `.mrc` where the rider chooses, saying what `.mrc` left out.
-    fn export_mrc(&mut self, workout: &Workout) {
-        let screen = &mut self.workout_library_screen;
-        screen.error = None;
-        screen.notice = None;
+    /// Save `workout` as an `.mrc` where the rider chooses. What happened, saying what
+    /// `.mrc` left out; None if the rider cancelled.
+    fn export_mrc(&self, workout: &Workout) -> Option<Result<String, String>> {
         let (text, notes) = match write_mrc(workout, self.settings.rider.ftp_watts) {
             Ok(written) => written,
             Err(e) => {
-                screen.error = Some(format!("{} can't be exported as .mrc: {e}", workout.name));
-                return;
+                return Some(Err(format!(
+                    "{} can't be exported as .mrc: {e}",
+                    workout.name
+                )))
             }
         };
-        let Some(path) = rfd::FileDialog::new()
+        let path = rfd::FileDialog::new()
             .set_title("Export as .mrc")
             .set_file_name(export_file_name(&workout.name, "mrc"))
             .add_filter("TrainerRoad workout", &["mrc"])
-            .save_file()
-        else {
-            return;
-        };
-        match export_workout(&path, &text) {
+            .save_file()?;
+        Some(match export_workout(&path, &text) {
             Ok(()) => {
                 tracing::info!("Exported {} to {}", workout.name, path.display());
-                screen.notice = Some(
-                    std::iter::once(format!("Exported to {}.", path.display()))
-                        .chain(notes)
-                        .collect::<Vec<_>>()
-                        .join(" "),
-                );
+                Ok(std::iter::once(format!("Exported to {}.", path.display()))
+                    .chain(notes)
+                    .collect::<Vec<_>>()
+                    .join(" "))
             }
-            Err(e) => screen.error = Some(format!("Could not write {}: {e}", path.display())),
+            Err(e) => Err(format!("Could not write {}: {e}", path.display())),
+        })
+    }
+
+    /// Open a library file in the builder.
+    fn open_in_builder(&mut self, relative: &str) {
+        let Some(folder) = &self.data_folder else {
+            return;
+        };
+        match read_workout_text(folder, relative) {
+            Ok(file) => {
+                self.builder_screen = Some(BuilderScreen::open(
+                    file,
+                    step_limits(&self.settings),
+                    self.settings.zones.bounds(),
+                ));
+                self.navigate(Screen::Builder);
+            }
+            Err(e) => {
+                self.workout_library_screen.error = Some(format!("Could not open {relative}: {e}"))
+            }
+        }
+    }
+
+    fn handle_builder_action(&mut self, action: BuilderAction, ctx: &egui::Context) {
+        let Some(builder) = self.builder_screen.as_mut() else {
+            return;
+        };
+        match action {
+            BuilderAction::Close => {
+                let saved = builder
+                    .editing
+                    .as_ref()
+                    .map(|(relative, _)| relative.clone());
+                self.builder_screen = None;
+                self.navigate(Screen::WorkoutLibrary);
+                if let Some(relative) = saved {
+                    self.workout_library_screen.select(relative);
+                }
+            }
+            BuilderAction::Quit => {
+                self.builder_screen = None;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            BuilderAction::Save { overwrite } => {
+                let Some(folder) = &self.data_folder else {
+                    builder.error = Some("Choose a data folder first.".to_string());
+                    return;
+                };
+                let saved = save_workout_text(
+                    folder,
+                    &builder.name,
+                    &builder.text,
+                    builder.editing(),
+                    overwrite,
+                );
+                match saved {
+                    Ok(saved) => builder.saved(saved),
+                    Err(e @ SaveError::Changed(_)) => {
+                        builder.changed_on_disk = Some(format!(
+                            "{e} Save anyway to replace it with this, or don't save and                              compare them first."
+                        ));
+                    }
+                    Err(e) => {
+                        tracing::error!("Workout not saved: {e}");
+                        builder.error = Some(format!("Not saved: {e}"));
+                    }
+                }
+            }
+            BuilderAction::ExportMrc(workout) => match self.export_mrc(&workout) {
+                Some(Ok(notice)) => {
+                    if let Some(builder) = self.builder_screen.as_mut() {
+                        builder.error = None;
+                        builder.notice = Some(notice);
+                    }
+                }
+                Some(Err(error)) => {
+                    if let Some(builder) = self.builder_screen.as_mut() {
+                        builder.error = Some(error);
+                    }
+                }
+                None => {}
+            },
         }
     }
 
@@ -745,13 +842,27 @@ impl eframe::App for RustRideApp {
             ctx.request_repaint_after(Duration::from_millis(250));
         }
 
+        // The builder has its own Back, which asks before dropping unsaved changes.
         if ctx.input(|i| i.key_pressed(egui::Key::Escape))
             && !matches!(
                 self.current_screen,
-                Screen::Home | Screen::Ride | Screen::DataFolder
+                Screen::Home | Screen::Ride | Screen::DataFolder | Screen::Builder
             )
         {
             self.navigate(Screen::Home);
+        }
+
+        // Quitting with an unsaved workout in the builder asks first.
+        if ctx.input(|i| i.viewport().close_requested()) {
+            if let Some(builder) = self
+                .builder_screen
+                .as_mut()
+                .filter(|builder| builder.has_changes())
+            {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                builder.confirm_quit = true;
+                self.current_screen = Screen::Builder;
+            }
         }
 
         egui::TopBottomPanel::top("top_panel").show(ctx, |ui| {
@@ -815,6 +926,18 @@ impl eframe::App for RustRideApp {
             Screen::RideHistory => {
                 if let Some(action) = self.ride_history_screen.show(ui) {
                     self.handle_ride_history_action(action);
+                }
+            }
+            Screen::Builder => {
+                let action = self
+                    .builder_screen
+                    .as_mut()
+                    .and_then(|builder| builder.show(ui));
+                if self.builder_screen.is_none() {
+                    self.navigate(Screen::WorkoutLibrary);
+                }
+                if let Some(action) = action {
+                    self.handle_builder_action(action, ctx);
                 }
             }
             Screen::RideSummary => match self.ride_summary_screen.show(ui) {
