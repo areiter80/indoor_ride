@@ -1,11 +1,14 @@
-//! Settings screen: rider profile (name, FTP, heart rate, weight), units and theme, and
-//! the ride's keys with a printable key map.
+//! Settings screen: rider profile (name, FTP, heart rate, weight), units and theme, the AI
+//! features switch and the Claude API key, and the ride's keys with a printable key map.
 //!
 //! The screen edits a copy of the profile and hands it back on Save; the app decides
 //! where to store it.
 
-use egui::{ComboBox, DragValue, RichText, ScrollArea, Ui};
+use egui::{Button, ComboBox, DragValue, RichText, ScrollArea, TextEdit, Ui};
 
+use crate::ai::api::AiError;
+use crate::ai::{check_key, Job};
+use crate::secrets::Secret;
 use crate::storage::config::{Theme, Units, UserProfile};
 use crate::storage::key_map::key_label;
 use crate::storage::settings::{KeySettings, RideKey};
@@ -21,6 +24,141 @@ pub enum SettingsAction {
     Cancel,
     /// Write the printable key map and open it
     PrintKeyMap,
+    /// Save this Claude API key in the keychain
+    SaveKey(Secret),
+    /// Remove the Claude API key from the keychain
+    RemoveKey,
+}
+
+/// A keychain request for the Claude API key, in progress.
+#[derive(Debug)]
+pub enum KeyJob {
+    Check(Job<bool>),
+    Save(Job<()>),
+    Remove(Job<()>),
+}
+
+/// The Claude API key section, shown while the AI features are on.
+#[derive(Debug)]
+pub struct KeyPanel {
+    model: String,
+    /// The key as pasted, until it's saved. Never shown: the field hides it.
+    pasted: String,
+    job: Option<KeyJob>,
+    /// What the last request found, and whether it's an error.
+    status: Option<(String, bool)>,
+}
+
+impl KeyPanel {
+    /// The section for `model`, checking whether a key is saved.
+    pub fn new(model: &str, check: Job<bool>) -> Self {
+        Self {
+            model: model.to_string(),
+            pasted: String::new(),
+            job: Some(KeyJob::Check(check)),
+            status: None,
+        }
+    }
+
+    /// The app started a keychain request.
+    pub fn start(&mut self, job: KeyJob) {
+        self.job = Some(job);
+        self.status = None;
+    }
+
+    /// Take the result of the request in progress, if it's in.
+    fn poll(&mut self) {
+        let status = match &mut self.job {
+            None => return,
+            Some(KeyJob::Check(job)) => match job.take() {
+                None => return,
+                Some(Ok(true)) => ok("A key is saved in the keychain."),
+                Some(Ok(false)) => ok(
+                    "No key saved yet. Make one in the Claude Console (console.anthropic.com, \
+                     under API keys), paste it here and save it.",
+                ),
+                Some(Err(e)) => failed("Couldn't check the keychain", e),
+            },
+            Some(KeyJob::Save(job)) => match job.take() {
+                None => return,
+                Some(Ok(())) => {
+                    self.pasted.clear();
+                    ok("Key saved in the keychain.")
+                }
+                Some(Err(e)) => failed("The key wasn't saved", e),
+            },
+            Some(KeyJob::Remove(job)) => match job.take() {
+                None => return,
+                Some(Ok(())) => ok("Key removed from the keychain."),
+                Some(Err(e)) => failed("The key wasn't removed", e),
+            },
+        };
+        self.job = None;
+        self.status = Some(status);
+    }
+
+    fn show(&mut self, ui: &mut Ui) -> SettingsAction {
+        self.poll();
+        let mut action = SettingsAction::None;
+        ui.heading("Claude API key");
+        ui.label(format!(
+            "The AI builder and ride debriefs use your own Claude API key, billed to your \
+             Claude Console account. The key is kept in the system keychain, never in the data \
+             folder. Model: {} (ai.model in settings.toml).",
+            self.model
+        ));
+        ui.add_space(8.0);
+        let busy = self.job.is_some();
+        ui.horizontal(|ui| {
+            ui.add(
+                TextEdit::singleline(&mut self.pasted)
+                    .password(true)
+                    .hint_text("Paste the key: sk-ant-…")
+                    .desired_width(320.0),
+            );
+            if ui.add_enabled(!busy, Button::new("Save key")).clicked() {
+                match check_key(&self.pasted) {
+                    Ok(key) => action = SettingsAction::SaveKey(key),
+                    Err(why) => self.status = Some((why, true)),
+                }
+            }
+            if ui.add_enabled(!busy, Button::new("Remove key")).clicked() {
+                action = SettingsAction::RemoveKey;
+            }
+        });
+        match (&self.job, &self.status) {
+            (Some(job), _) => {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(match job {
+                        KeyJob::Check(_) => "Checking the keychain…",
+                        KeyJob::Save(_) => "Saving the key…",
+                        KeyJob::Remove(_) => "Removing the key…",
+                    });
+                });
+            }
+            (None, Some((text, true))) => {
+                ui.label(RichText::new(text).color(ui.visuals().error_fg_color));
+            }
+            (None, Some((text, false))) => {
+                ui.label(text);
+            }
+            (None, None) => {}
+        }
+        action
+    }
+}
+
+fn ok(text: &str) -> (String, bool) {
+    (text.to_string(), false)
+}
+
+fn failed(what: &str, error: AiError) -> (String, bool) {
+    let why = match error {
+        AiError::Keychain(e) => e.to_string(),
+        other => other.to_string(),
+    };
+    (format!("{what}: {why}."), true)
 }
 
 /// Settings screen state.
@@ -35,18 +173,31 @@ pub struct SettingsScreen {
     keys: KeySettings,
     /// What happened to the last key map, set by the app
     pub key_map_status: Option<String>,
+    /// The AI features switch, as saved and as edited
+    ai_saved: bool,
+    ai_enabled: bool,
+    /// The Claude API key section, while the AI features are on; set by the app
+    pub ai_key: Option<KeyPanel>,
 }
 
 impl SettingsScreen {
-    /// Create the screen for the given profile.
-    pub fn new(profile: UserProfile, keys: KeySettings) -> Self {
+    /// Create the screen for the given profile, keys and AI switch.
+    pub fn new(profile: UserProfile, keys: KeySettings, ai_enabled: bool) -> Self {
         Self {
             original: profile.clone(),
             draft: profile,
             error: None,
             keys,
             key_map_status: None,
+            ai_saved: ai_enabled,
+            ai_enabled,
+            ai_key: None,
         }
+    }
+
+    /// Whether the edited AI switch is on.
+    pub fn ai_enabled(&self) -> bool {
+        self.ai_enabled
     }
 
     /// The edited profile, with zones recalculated from FTP and heart rate.
@@ -62,12 +213,14 @@ impl SettingsScreen {
     pub fn mark_saved(&mut self) {
         self.original = self.profile();
         self.draft = self.original.clone();
+        self.ai_saved = self.ai_enabled;
         self.error = None;
     }
 
     /// Throw away unsaved edits.
     pub fn reset(&mut self) {
         self.draft = self.original.clone();
+        self.ai_enabled = self.ai_saved;
         self.error = None;
     }
 
@@ -151,7 +304,24 @@ impl SettingsScreen {
                         ui.selectable_value(&mut self.draft.theme, Theme::Light, "Light");
                     });
                 ui.end_row();
+
+                ui.label("AI features");
+                ui.checkbox(
+                    &mut self.ai_enabled,
+                    "On: Claude writes workouts and debriefs rides",
+                );
+                ui.end_row();
             });
+        ui.label(
+            RichText::new(
+                "While AI features are off, nothing is sent to Anthropic and no AI controls show.",
+            )
+            .weak(),
+        );
+        if self.ai_enabled != self.ai_saved {
+            let which = if self.ai_enabled { "on" } else { "off" };
+            ui.label(RichText::new(format!("Save to turn the AI features {which}.")).weak());
+        }
 
         if let Some(error) = &self.error {
             ui.add_space(8.0);
@@ -171,6 +341,14 @@ impl SettingsScreen {
                 action = SettingsAction::Cancel;
             }
         });
+
+        if let Some(panel) = &mut self.ai_key {
+            ui.add_space(24.0);
+            let key_action = panel.show(ui);
+            if key_action != SettingsAction::None {
+                action = key_action;
+            }
+        }
 
         ui.add_space(24.0);
         ui.heading("Ride keys");
@@ -229,7 +407,7 @@ mod tests {
             shift_up: "F13".to_string(),
             ..KeySettings::default()
         };
-        let mut screen = SettingsScreen::new(UserProfile::default(), keys);
+        let mut screen = SettingsScreen::new(UserProfile::default(), keys, false);
         screen.key_map_status = Some("Opened key-map.html in the browser.".to_string());
         let text = crate::ui::render_check::painted_text(|ui| {
             screen.show(ui);
@@ -251,7 +429,7 @@ mod tests {
 
     #[test]
     fn profile_recalculates_power_zones_from_ftp() {
-        let mut screen = SettingsScreen::new(UserProfile::default(), KeySettings::default());
+        let mut screen = SettingsScreen::new(UserProfile::default(), KeySettings::default(), false);
         screen.draft.ftp = 300;
         let profile = screen.profile();
         assert_eq!(profile.ftp, 300);
@@ -264,7 +442,7 @@ mod tests {
 
     #[test]
     fn validate_rejects_max_hr_below_resting() {
-        let mut screen = SettingsScreen::new(UserProfile::default(), KeySettings::default());
+        let mut screen = SettingsScreen::new(UserProfile::default(), KeySettings::default(), false);
         screen.draft.max_hr = Some(60);
         screen.draft.resting_hr = Some(70);
         assert!(screen.validate().is_err());
@@ -272,7 +450,7 @@ mod tests {
 
     #[test]
     fn reset_discards_edits() {
-        let mut screen = SettingsScreen::new(UserProfile::default(), KeySettings::default());
+        let mut screen = SettingsScreen::new(UserProfile::default(), KeySettings::default(), false);
         let original_ftp = screen.draft.ftp;
         screen.draft.ftp = original_ftp + 10;
         screen.reset();
@@ -283,12 +461,83 @@ mod tests {
     fn form_and_buttons_are_on_screen() {
         use crate::ui::render_check::{assert_shows, painted_text};
 
-        let mut screen = SettingsScreen::new(UserProfile::default(), KeySettings::default());
+        let mut screen = SettingsScreen::new(UserProfile::default(), KeySettings::default(), false);
         let texts = painted_text(|ui| {
             screen.show(ui);
         });
         for label in ["FTP", "Weight", "Theme", "Save", "Cancel"] {
             assert_shows(&texts, label);
         }
+    }
+
+    #[test]
+    fn with_ai_off_there_is_no_key_section() {
+        use crate::ui::render_check::{assert_shows, painted_text};
+
+        let mut screen = SettingsScreen::new(UserProfile::default(), KeySettings::default(), false);
+        let texts = painted_text(|ui| {
+            screen.show(ui);
+        });
+        assert_shows(&texts, "AI features");
+        assert_shows(&texts, "nothing is sent to Anthropic");
+        assert!(!texts.iter().any(|t| t.contains("API key")), "{texts:?}");
+
+        screen.ai_enabled = true;
+        let texts = painted_text(|ui| {
+            screen.show(ui);
+        });
+        assert_shows(&texts, "Save to turn the AI features on.");
+        screen.reset();
+        assert!(!screen.ai_enabled());
+    }
+
+    #[test]
+    fn the_key_section_says_what_the_keychain_holds_and_never_shows_the_key() {
+        use crate::ui::render_check::{assert_shows, painted_text};
+
+        let mut screen = SettingsScreen::new(UserProfile::default(), KeySettings::default(), true);
+        screen.ai_key = Some(KeyPanel::new("claude-haiku-5-5", Job::done(Ok(false))));
+        let texts = painted_text(|ui| {
+            screen.show(ui);
+        });
+        assert_shows(&texts, "Claude API key");
+        assert_shows(&texts, "Model: claude-haiku-5-5");
+        assert_shows(&texts, "No key saved yet.");
+
+        let panel = screen.ai_key.as_mut().unwrap();
+        panel.pasted = "sk-ant-api03-secret-value".to_string();
+        panel.start(KeyJob::Save(Job::done(Err(AiError::Keychain(
+            crate::secrets::SecretError::Unavailable,
+        )))));
+        let texts = painted_text(|ui| {
+            screen.show(ui);
+        });
+        assert_shows(
+            &texts,
+            "The key wasn't saved: this computer has no keychain the app can use.",
+        );
+        assert!(
+            !texts.iter().any(|t| t.contains("secret-value")),
+            "the pasted key is hidden: {texts:?}"
+        );
+
+        let panel = screen.ai_key.as_mut().unwrap();
+        panel.start(KeyJob::Save(Job::done(Ok(()))));
+        let texts = painted_text(|ui| {
+            screen.show(ui);
+        });
+        assert_shows(&texts, "Key saved in the keychain.");
+        assert!(screen.ai_key.as_ref().unwrap().pasted.is_empty());
+    }
+
+    #[test]
+    fn a_pasted_key_that_isnt_a_claude_key_isnt_saved() {
+        let mut panel = KeyPanel::new("claude-haiku-5-5", Job::done(Ok(true)));
+        panel.poll();
+        assert_eq!(
+            panel.status,
+            Some(("A key is saved in the keychain.".to_string(), false))
+        );
+        assert_eq!(check_key("not a key").ok(), None);
     }
 }

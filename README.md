@@ -17,9 +17,11 @@ from `.mrc`, `.erg` and `.fit`), Phase 3 (library search: TSS, IF, NP, time in z
 and tags, with filters and sorting), Phase 4 (the big-numbers ride screen, ride keys for
 BikeControl, resistance mode, ERG spiral protection, interval beeps, Ride Summary and Ride
 History) and Phase 5 (the workout builder: a shorthand editor with a live chart, fit to N
-minutes and intensity ±N%), each checked on the Mac. Next: Phase 6, optional AI features
-behind an on/off switch. Sync and virtual shifting come in later phases. Rides are
-tested on macOS; Windows builds but is deferred.
+minutes and intensity ±N%), each checked on the Mac. Phase 6, optional AI features
+behind an on/off switch (Claude writes or changes a workout in the builder, and sums up
+a workout ride against its plan), is built and waiting for its check on the Mac
+(`docs/phase6-ai.md`). Sync and virtual shifting come in later phases. Rides are tested
+on macOS; Windows builds but is deferred.
 
 ## Before you ride
 
@@ -154,14 +156,37 @@ VO2 or Anaerobic). The zones and the sweet spot are in `settings.toml` under `[z
 The preview also draws the workout: each step in its zone's colour, bands shaded across
 their range, free rides hatched grey, and open-ended steps with a dashed edge.
 
+## AI features (optional)
+
+Off by default. While they're off, no AI control shows and the app makes no request to
+Anthropic. Turn them on in **Settings → AI features**, then paste your own Claude API key
+(from console.anthropic.com, under API keys) and **Save key**. The key is kept in the
+macOS Keychain (the Windows Credential Manager on Windows), never in the data folder,
+`settings.toml` or the log; **Remove key** deletes it. Requests are billed to your Claude
+Console account.
+
+- **Ask Claude** in the builder: describe a workout, or paste one from a coach, and
+  **Write it**. With a workout in the editor, Claude changes it as asked (**Change it**).
+  Claude's workout goes into the editor like typed text, with **Undo**, and is read,
+  charted and checked against the power limits before you can save it; if it doesn't
+  read, Claude gets one try to fix it. Claude never writes a file.
+- **Debrief from Claude** after a workout ride: two or three sentences on how the ride
+  went against the plan. It sends the workout's steps and, for each, the time ridden and
+  the average target, power, heart rate and cadence, with the ride's totals; not your
+  name or the date.
+
+The model is `claude-haiku-5-5`; set `model` under `[ai]` in `settings.toml` to use
+another, such as `claude-sonnet-5-5`.
+
 ## Data
 
 On first start the app asks for a data folder (suggested: `Documents/Indoor Ride`). It
 holds plain files, so it can live in a synced folder:
 
 - `settings.toml`: FTP, heart rate, weight, power limits, power zones, spiral
-  protection, resistance mode, ride keys, interval beeps, theme. The Settings screen
-  edits the rider part; edit the rest by hand. The app reads the file again when you
+  protection, resistance mode, ride keys, interval beeps, theme, and whether the AI
+  features are on (`[ai]`). The Settings screen edits the rider part and the AI switch;
+  edit the rest by hand. The app reads the file again when you
   open **Start a ride** or **Workouts**, and a ride uses the settings it started with.
   Every key has a comment.
 - `key-map.html`: the ride keys, written by **Settings → Print key map**.

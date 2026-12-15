@@ -1,5 +1,6 @@
 //! `settings.toml` in the data folder: the rider's settings, the power limits, the zones,
-//! ERG spiral protection, resistance mode, the ride's keys and sounds.
+//! ERG spiral protection, resistance mode, the ride's keys and sounds, and whether the AI
+//! features are on.
 //!
 //! Every default is defined once, in the `Default` impls here. The file is written with
 //! comments so it can be edited by hand. Unknown keys are an error, not ignored, so a typo
@@ -23,6 +24,7 @@ pub struct Settings {
     pub keys: KeySettings,
     pub sound: SoundSettings,
     pub display: DisplaySettings,
+    pub ai: AiSettings,
 }
 
 /// The rider.
@@ -258,6 +260,16 @@ pub struct DisplaySettings {
     pub units: Units,
 }
 
+/// The optional AI features. Off by default; while off, the app makes no request to
+/// Anthropic. The API key is in the OS keychain, never here.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AiSettings {
+    pub enabled: bool,
+    /// The Claude model the requests name.
+    pub model: String,
+}
+
 impl Default for RiderSettings {
     fn default() -> Self {
         Self {
@@ -358,6 +370,15 @@ impl Default for DisplaySettings {
         Self {
             theme: Theme::Dark,
             units: Units::Metric,
+        }
+    }
+}
+
+impl Default for AiSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            model: "claude-haiku-5-5".to_string(),
         }
     }
 }
@@ -515,6 +536,17 @@ impl Settings {
             }
             used.push((name, action));
         }
+        let model = &self.ai.model;
+        let model_ok = model.starts_with("claude-")
+            && model
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '.');
+        if !model_ok {
+            return invalid(format!(
+                "ai.model is \"{model}\"; it must be a Claude model name like \"{}\"",
+                AiSettings::default().model
+            ));
+        }
         Ok(())
     }
 
@@ -646,6 +678,16 @@ impl Settings {
         text.push_str(&format!("theme = \"{}\"\n", theme_key(self.display.theme)));
         text.push_str("# \"metric\" or \"imperial\"\n");
         text.push_str(&format!("units = \"{}\"\n", units_key(self.display.units)));
+        text.push_str("\n[ai]\n");
+        text.push_str(
+            "# AI features: writing a workout from a request, and a few sentences after a ride.\n\
+             # While false, nothing is sent to Anthropic. The API key is kept in the keychain.\n",
+        );
+        text.push_str(&format!("enabled = {}\n", self.ai.enabled));
+        text.push_str(
+            "# The Claude model to ask, for example claude-haiku-5-5 or claude-sonnet-5-5.\n",
+        );
+        text.push_str(&format!("model = {}\n", toml_string(&self.ai.model)));
         text
     }
 
@@ -728,6 +770,10 @@ mod tests {
         settings.sound.interval_beeps = false;
         settings.display.theme = Theme::Light;
         settings.display.units = Units::Imperial;
+        settings.ai = AiSettings {
+            enabled: true,
+            model: "claude-sonnet-5-5".to_string(),
+        };
 
         let text = settings.to_toml();
         assert_eq!(Settings::from_toml(&text).unwrap(), settings);
@@ -750,6 +796,28 @@ mod tests {
         assert_eq!(settings.rider.ftp_watts, 280);
         assert_eq!(settings.power_limits, PowerLimitSettings::default());
         assert_eq!(Settings::from_toml("").unwrap(), Settings::default());
+    }
+
+    #[test]
+    fn ai_is_off_by_default_and_the_model_must_be_a_claude_name() {
+        let settings = Settings::default();
+        assert!(!settings.ai.enabled);
+        assert_eq!(settings.ai.model, "claude-haiku-5-5");
+        let text = settings.to_toml();
+        let ai = &text[text.find("[ai]").unwrap()..];
+        assert!(ai.contains("\nenabled = false\n"), "{ai}");
+        assert!(ai.contains("\nmodel = \"claude-haiku-5-5\"\n"), "{ai}");
+
+        let on = Settings::from_toml("[ai]\nenabled = true\n").unwrap();
+        assert!(on.ai.enabled);
+        assert_eq!(on.ai.model, "claude-haiku-5-5");
+
+        for bad in ["gpt-5", "", "claude-haiku 5", "Claude-Haiku-5-5"] {
+            let text = format!("[ai]\nmodel = {}\n", toml_string(bad));
+            let err = Settings::from_toml(&text).unwrap_err();
+            assert!(err.to_string().contains("ai.model"), "{bad}: {err}");
+        }
+        assert!(Settings::from_toml("[ai]\napi_key = \"x\"\n").is_err());
     }
 
     #[test]

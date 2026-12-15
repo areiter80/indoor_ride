@@ -434,6 +434,36 @@ on Windows, macOS and Linux.
   lacking. There is no official Anthropic SDK for Rust: call the Messages API over HTTPS
   with `reqwest`, following the current API docs. Check the stop reason before using the
   text.
+- **Status (2026-12-15):** built; waiting for `docs/phase6-ai.md` on the Mac. What was
+  built:
+  - **Switch:** `[ai] enabled` (default false) and `model` in `settings.toml`, the
+    switch on the Settings screen. The app holds `Option<ai::Ai>`, created only while
+    the switch is on; with it off the builder and ride screens draw no AI controls.
+  - **Key** (`src/secrets.rs`): the keyring project's core crate with its native stores
+    (macOS Keychain, Windows Credential Manager), behind a `SecretStore` trait with an
+    in-memory fake for tests. No fallback store: Linux (CI) has none. `Secret` has a
+    redacted `Debug` and no `Display`; keychain errors are turned into text without the
+    value. Keychain calls run off the UI thread.
+  - **Client** (`src/ai/`): reqwest with rustls (aws-lc) and the OS's certificate
+    checks, API version `2026-10-21`, no sampling settings, effort and structured output
+    in `output_config`, thinking left adaptive. Blocks are read by type, the stop reason
+    is checked first (`max_tokens` and `model_context_window_exceeded` are "cut off",
+    `refusal` names its category), and errors are told apart by status and type:
+    401, 402, 403, 404, the spend limit on 429, and 400 are final; 429, 5xx, 529 and
+    lost connections are tried up to three times, waiting 2 s, 4 s or the API's
+    `retry-after` (up to 20 s). The key goes in the `x-api-key` header, marked
+    sensitive, and is never logged.
+  - **AI builder** (`ai::writer`): the shorthand grammar, an example, the power limits,
+    the rider's FTP and zones, and the editor's workout if there is one. The answer is
+    JSON (`name`, `shorthand`, `note`) under a schema; the shorthand is read with
+    `draft::analyse`, and a problem gets one repair turn that passes Claude's answer back
+    unchanged, thinking blocks included. The result replaces the editor's text with
+    Undo; a workout still wrong after the repair goes in with its problem marked.
+  - **Debrief** (`ai::debrief`): when a workout ride is saved, its samples are split at
+    each step's lap and written out, planned against ridden (time, average target,
+    power, heart rate, cadence; skipped, ended early, not reached), with the totals and
+    TSS/IF from the saved file. Plain text at low effort; shown under the totals with
+    **Ask again** if it fails. Fixed-power, free and History rides get none.
 
 ### Phase 7 — intervals.icu and Strava sync
 - intervals.icu: API key (OS keychain) and athlete ID (settings).

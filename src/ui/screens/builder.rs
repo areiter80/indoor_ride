@@ -1,6 +1,8 @@
 //! The workout builder: shorthand typed in an editor and read as it's typed, with a live
 //! chart and numbers, problems marked on their line, fitting to a length and changing the
-//! intensity. The app opens and saves files; this screen holds the draft.
+//! intensity. With the AI features on, Claude can write or change the draft: its answer goes
+//! in the editor like typed text, to check before saving. The app opens and saves files;
+//! this screen holds the draft.
 
 use egui::text::{LayoutJob, TextFormat};
 use egui::{
@@ -8,6 +10,9 @@ use egui::{
     TextStyle, Ui, Vec2, Visuals,
 };
 
+use crate::ai::api::AiError;
+use crate::ai::writer::{WorkoutAsk, WrittenWorkout};
+use crate::ai::Job;
 use crate::metrics::workout_stats::ZoneBounds;
 use crate::storage::workout_edit::{target_relative, Editing, Saved, WorkoutText};
 use crate::ui::chart::workout_chart;
@@ -71,13 +76,17 @@ pub enum BuilderAction {
         overwrite: bool,
     },
     ExportMrc(Workout),
+    /// Ask Claude to write or change the workout.
+    AskClaude(WorkoutAsk),
 }
 
-/// A rescale, undone while the text is still what it made.
+/// A rescale or Claude's workout, undone while the text is still what it made.
 #[derive(Debug, Clone)]
 struct Undo {
     before: String,
     after: String,
+    /// The name before Claude named the workout.
+    name_before: Option<String>,
 }
 
 /// The draft and what it says.
@@ -109,6 +118,12 @@ pub struct BuilderScreen {
     /// The editor line of the step under the pointer on the chart.
     hover_line: Option<usize>,
     show_help: bool,
+    /// Whether the AI features are on; the app sets it each frame.
+    pub ai_on: bool,
+    /// What to ask Claude.
+    ask: String,
+    /// Claude writing a workout; the app starts it.
+    pub ai_job: Option<Job<WrittenWorkout>>,
 }
 
 impl BuilderScreen {
@@ -133,6 +148,9 @@ impl BuilderScreen {
             confirm_leave: false,
             hover_line: None,
             show_help: false,
+            ai_on: false,
+            ask: String::new(),
+            ai_job: None,
         }
     }
 
@@ -236,6 +254,7 @@ impl BuilderScreen {
                     self.undo = Some(Undo {
                         before,
                         after: self.text.clone(),
+                        name_before: None,
                     });
                 }
                 self.error = None;
@@ -243,6 +262,50 @@ impl BuilderScreen {
             }
             Err(e) => self.error = Some(e),
         }
+    }
+
+    /// What to send Claude: the request, and the draft if there is one.
+    fn ask_for(&self) -> WorkoutAsk {
+        WorkoutAsk {
+            request: self.ask.trim().to_string(),
+            current: (!self.text.trim().is_empty())
+                .then(|| (self.name.trim().to_string(), self.text.clone())),
+            limits: self.limits,
+            zones: self.zones,
+        }
+    }
+
+    /// Claude's answer: its workout replaces the draft, with Undo, and is read like typed
+    /// text. A workout with a problem still goes in, with the problem on its line.
+    pub fn claude_wrote(&mut self, result: Result<WrittenWorkout, AiError>) {
+        let written = match result {
+            Ok(written) => written,
+            Err(e) => {
+                self.notice = None;
+                self.error = Some(format!("Claude couldn't write it: {e}"));
+                return;
+            }
+        };
+        let before = std::mem::replace(&mut self.text, written.shorthand);
+        let name_before = (self.name.trim().is_empty() && !written.name.is_empty())
+            .then(|| std::mem::replace(&mut self.name, written.name));
+        self.undo = Some(Undo {
+            before,
+            after: self.text.clone(),
+            name_before,
+        });
+        self.error = None;
+        let mut notice = if written.problem.is_some() {
+            "Claude wrote this, but it has a problem to fix before saving (marked in red)."
+        } else {
+            "Claude wrote this. Check it before saving."
+        }
+        .to_string();
+        if !written.note.is_empty() {
+            notice.push(' ');
+            notice.push_str(&written.note);
+        }
+        self.notice = Some(notice);
     }
 
     /// Whether the last fit or intensity change can be undone: nothing was typed since.
@@ -257,11 +320,21 @@ impl BuilderScreen {
         }
         if let Some(undo) = self.undo.take() {
             self.text = undo.before;
+            if let Some(name) = undo.name_before {
+                self.name = name;
+            }
             self.notice = Some("Undone.".to_string());
         }
     }
 
     pub fn show(&mut self, ui: &mut Ui) -> Option<BuilderAction> {
+        if !self.ai_on {
+            self.ai_job = None;
+        }
+        if let Some(result) = self.ai_job.as_mut().and_then(Job::take) {
+            self.ai_job = None;
+            self.claude_wrote(result);
+        }
         let analysis = self.analysis().clone();
         let mut action = None;
 
@@ -366,7 +439,14 @@ impl BuilderScreen {
             let hovered = ScrollArea::vertical()
                 .id_salt("builder side")
                 .auto_shrink([false, false])
-                .show(&mut columns[1], |ui| self.side(ui, &analysis))
+                .show(&mut columns[1], |ui| {
+                    if self.ai_on {
+                        if let Some(ask) = self.ask_claude(ui) {
+                            action = Some(ask);
+                        }
+                    }
+                    self.side(ui, &analysis)
+                })
                 .inner;
             self.hover_line =
                 hovered.and_then(|step| analysis.step_lines.get(step.wrapping_sub(1)).copied());
@@ -475,6 +555,51 @@ impl BuilderScreen {
                         });
                 });
         }
+    }
+
+    /// The request to Claude, and its progress.
+    fn ask_claude(&mut self, ui: &mut Ui) -> Option<BuilderAction> {
+        let mut action = None;
+        let writing = self.ai_job.is_some();
+        ui.label(RichText::new("Ask Claude").strong());
+        ui.add_enabled(
+            !writing,
+            TextEdit::multiline(&mut self.ask)
+                .hint_text("Describe a workout, or paste one from a coach")
+                .desired_rows(3)
+                .desired_width(f32::INFINITY),
+        );
+        ui.horizontal(|ui| {
+            if writing {
+                ui.spinner();
+                ui.label("Claude is writing…");
+                if ui.button("Stop waiting").clicked() {
+                    self.ai_job = None;
+                    self.notice = Some("Stopped waiting for Claude.".to_string());
+                }
+            } else {
+                let label = if self.text.trim().is_empty() {
+                    "Write it"
+                } else {
+                    "Change it"
+                };
+                let ask = ui.add_enabled(!self.ask.trim().is_empty(), Button::new(label));
+                if ask.clicked() {
+                    self.error = None;
+                    self.notice = None;
+                    action = Some(BuilderAction::AskClaude(self.ask_for()));
+                }
+            }
+        });
+        ui.label(
+            RichText::new(
+                "With a workout in the editor, Claude changes it as asked. Its workout goes in \
+                 the editor, where Undo puts yours back.",
+            )
+            .weak(),
+        );
+        ui.separator();
+        action
     }
 
     /// The chart, numbers and rescaling. Returns the step under the pointer on the chart.
@@ -829,5 +954,82 @@ mod tests {
         for alternative in ["- 30s 240-260w\n", "- 4m 95% 85-95rpm\n"] {
             read_shorthand(alternative, "Help").unwrap_or_else(|e| panic!("{alternative}: {e}"));
         }
+    }
+
+    #[test]
+    fn ask_claude_shows_only_with_ai_on() {
+        let mut screen = BuilderScreen::new_workout(LIMITS, zones());
+        assert!(!painted(&mut screen).iter().any(|t| t.contains("Claude")));
+        screen.ai_on = true;
+        let texts = painted(&mut screen);
+        assert_shows(&texts, "Ask Claude");
+        assert_shows(&texts, "Write it");
+    }
+
+    #[test]
+    fn claudes_workout_goes_in_the_editor_and_undo_puts_the_draft_back() {
+        let mut screen = BuilderScreen::new_workout(LIMITS, zones());
+        screen.ai_on = true;
+        screen.text = "Main\n- 10m 60%".to_string();
+        screen.ask = "add a warmup".to_string();
+        let ask = screen.ask_for();
+        assert_eq!(ask.request, "add a warmup");
+        assert_eq!(
+            ask.current,
+            Some((String::new(), "Main\n- 10m 60%".to_string()))
+        );
+
+        screen.ai_job = Some(Job::done(Ok(WrittenWorkout {
+            name: "Easy hour".to_string(),
+            shorthand: "Warmup\n- 5m 50%\n\nMain\n- 10m 60%".to_string(),
+            note: "Kept your main set.".to_string(),
+            problem: None,
+        })));
+        let texts = painted(&mut screen);
+        assert!(screen.ai_job.is_none());
+        assert_eq!(screen.text, "Warmup\n- 5m 50%\n\nMain\n- 10m 60%");
+        assert_eq!(screen.name, "Easy hour");
+        assert_shows(
+            &texts,
+            "Claude wrote this. Check it before saving. Kept your main set.",
+        );
+        assert!(screen.can_undo());
+        screen.undo();
+        assert_eq!(screen.text, "Main\n- 10m 60%");
+        assert_eq!(screen.name, "");
+
+        // A name the rider gave stays.
+        screen.name = "Mine".to_string();
+        screen.claude_wrote(Ok(WrittenWorkout {
+            name: "Theirs".to_string(),
+            shorthand: "Main\n- 10m 200%".to_string(),
+            note: String::new(),
+            problem: Some("Line 2: too high".to_string()),
+        }));
+        assert_eq!(screen.name, "Mine");
+        assert_eq!(
+            screen.notice.as_deref(),
+            Some("Claude wrote this, but it has a problem to fix before saving (marked in red).")
+        );
+
+        screen.claude_wrote(Err(AiError::Overloaded));
+        assert_eq!(
+            screen.error.as_deref(),
+            Some("Claude couldn't write it: Claude is busy just now. Try again in a few minutes.")
+        );
+    }
+
+    #[test]
+    fn turning_ai_off_drops_a_request_in_progress() {
+        let mut screen = BuilderScreen::new_workout(LIMITS, zones());
+        screen.ai_job = Some(Job::done(Ok(WrittenWorkout {
+            name: "x".to_string(),
+            shorthand: "Main\n- 1m 50%".to_string(),
+            note: String::new(),
+            problem: None,
+        })));
+        painted(&mut screen);
+        assert!(screen.ai_job.is_none());
+        assert_eq!(screen.text, "", "the answer isn't used with AI off");
     }
 }

@@ -6,6 +6,8 @@
 
 use egui::{Button, Color32, CornerRadius, Frame, Margin, RichText, Ui, WidgetText};
 
+use crate::ai::Job;
+
 use crate::metrics::workout_stats::{ZoneBounds, ZONE_NAMES};
 use crate::recording::fit_summary::RideSummary;
 use crate::ride::{NextStep, RidePhase, RideView, TrainerHold, WorkoutProgress};
@@ -31,6 +33,18 @@ pub enum RideAction {
     SwitchMode,
     /// Leave the screen after the ride ended.
     Done,
+    /// Ask Claude for the debrief again, after it failed.
+    AskDebriefAgain,
+}
+
+/// Claude's debrief of a workout ride, while the AI features are on.
+#[derive(Debug)]
+pub enum Debrief {
+    /// Waiting for Claude. The ride, written out, to ask again if it fails.
+    Asking(Job<String>, String),
+    Done(String),
+    /// Why it failed, and the ride written out.
+    Failed(String, String),
 }
 
 /// What became of the ride file.
@@ -71,6 +85,8 @@ pub struct RideScreen {
     keys: KeySettings,
     /// The saved ride's totals, shown once it has ended.
     pub summary: Option<RideSummary>,
+    /// Claude's debrief, under the totals. None while the AI features are off.
+    pub debrief: Option<Debrief>,
 }
 
 impl RideScreen {
@@ -82,6 +98,7 @@ impl RideScreen {
             zones,
             keys,
             summary: None,
+            debrief: None,
         }
     }
 
@@ -152,6 +169,7 @@ impl RideScreen {
             .filter(|_| view.phase == RidePhase::Ended)
         {
             summary_grid(ui, summary, medium * 0.6);
+            self.show_debrief(ui, small, actions);
             self.messages_and_controls(ui, view, save, small, actions);
             return;
         }
@@ -195,6 +213,45 @@ impl RideScreen {
         }
 
         self.messages_and_controls(ui, view, save, small, actions);
+    }
+
+    /// Claude's debrief, or that it's coming, or why it isn't.
+    fn show_debrief(&mut self, ui: &mut Ui, small: f32, actions: &mut Vec<RideAction>) {
+        let Some(debrief) = self.debrief.as_mut() else {
+            return;
+        };
+        if let Debrief::Asking(job, report) = debrief {
+            if let Some(result) = job.take() {
+                *debrief = match result {
+                    Ok(text) => Debrief::Done(text),
+                    Err(e) => Debrief::Failed(e.to_string(), std::mem::take(report)),
+                };
+            }
+        }
+        ui.add_space(8.0);
+        ui.label(RichText::new("Debrief from Claude").size(small).strong());
+        match debrief {
+            Debrief::Asking(..) => {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(RichText::new("Asking Claude…").size(small * 0.8));
+                });
+            }
+            Debrief::Done(text) => {
+                ui.label(RichText::new(text.as_str()).size(small * 0.8));
+            }
+            Debrief::Failed(why, _) => {
+                ui.label(
+                    RichText::new(why.as_str())
+                        .size(small * 0.8)
+                        .color(ERROR_TEXT),
+                );
+                if ui.add(button("Ask again", small * 0.8)).clicked() {
+                    actions.push(RideAction::AskDebriefAgain);
+                }
+            }
+        }
+        ui.add_space(8.0);
     }
 
     fn messages_and_controls(

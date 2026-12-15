@@ -68,11 +68,11 @@ user has ridden it.
   workout data, ride files, `garmin_workouts/`, or anything from the user's data folder.
   Personal test fixtures go in `tests/fixtures/private/` (gitignored); tests that need
   them skip when it's missing. Check `git status` before every commit.
-- API keys and tokens (Claude, intervals.icu, Strava) live in the OS keychain via
-  `keyring`. Never commit, log or print them, or write them to the data folder,
-  `settings.toml` or environment variables. Don't derive `Debug` on a struct holding a
-  key without redacting it. Enable `keyring`'s native Windows and macOS stores; without
-  them it can fall back to an in-memory store that forgets keys.
+- API keys and tokens (Claude, intervals.icu, Strava) live in the OS keychain through
+  `src/secrets.rs` (the keyring project's `keyring-core` with its native macOS and Windows
+  stores; there is no in-memory fallback that would forget keys). Never commit, log or
+  print them, or write them to the data folder, `settings.toml` or environment
+  variables. Don't derive `Debug` on a struct holding a key without redacting it.
 - Code from AGPL projects (Auuki) may be read for ideas, never copied. MIT code (Fiets,
   OsmolControl) may be copied: keep its license file and copyright line with it and note
   the source commit.

@@ -23,3 +23,14 @@ allow = [
     "Unlicense",
     "Zlib",
 ]
+
+[graph]
+# The platforms the app is built for: macOS (rides), Windows (deferred, kept building) and
+# Linux (CI). Crates that only other targets pull in, such as WebAssembly's bundled root
+# certificates in rustls-platform-verifier, aren't part of the app and aren't checked.
+targets = [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+]

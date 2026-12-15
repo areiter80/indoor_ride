@@ -330,3 +330,49 @@ fn an_ended_ride_shows_the_totals_read_back_from_its_file() {
         "no mode line after the end: {texts:?}"
     );
 }
+
+#[test]
+fn an_ended_ride_shows_claudes_debrief_or_why_it_failed() {
+    let mut screen = screen();
+    screen.summary = Some(RideSummary {
+        started_at: None,
+        timer_seconds: 600,
+        elapsed_seconds: 600,
+        distance_meters: 0.0,
+        avg_power: Some(150),
+        max_power: Some(220),
+        normalized_power: Some(160),
+        avg_heart_rate: None,
+        max_heart_rate: None,
+        avg_cadence: Some(90),
+        calories: None,
+        ftp_watts: Some(200),
+        laps: 3,
+    });
+    let saved = SaveStatus::Saved("/rides/ride.fit".into());
+    let ended = view(RidePhase::Ended);
+
+    // AI off: nothing about Claude.
+    let texts = painted(&mut screen, &ended, &saved);
+    assert!(!texts.iter().any(|t| t.contains("Claude")), "{texts:?}");
+
+    screen.debrief = Some(Debrief::Asking(
+        Job::done(Ok("You held every interval on target.".to_string())),
+        "the ride".to_string(),
+    ));
+    let texts = painted(&mut screen, &ended, &saved);
+    assert_shows(&texts, "Debrief from Claude");
+    assert_shows(&texts, "You held every interval on target.");
+
+    screen.debrief = Some(Debrief::Asking(
+        Job::done(Err(crate::ai::api::AiError::NoKey)),
+        "the ride".to_string(),
+    ));
+    let texts = painted(&mut screen, &ended, &saved);
+    assert_shows(&texts, "No Claude API key is saved. Add one in Settings.");
+    assert_shows(&texts, "Ask again");
+    assert!(
+        matches!(&screen.debrief, Some(Debrief::Failed(_, report)) if report == "the ride"),
+        "the ride is kept to ask again"
+    );
+}

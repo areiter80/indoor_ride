@@ -3,10 +3,12 @@
 //! Bluetooth FTMS sensors, structured workouts in ERG mode, live metrics and ride
 //! recording.
 
+pub mod ai;
 pub mod metrics;
 pub mod platform;
 pub mod recording;
 pub mod ride;
+pub mod secrets;
 pub mod sensors;
 pub mod storage;
 pub mod trainer;

@@ -11,6 +11,8 @@ use crossbeam::channel::Receiver;
 use eframe::egui;
 use tokio::sync::Mutex as TokioMutex;
 
+use rustride::ai::debrief::{ride_report, RideToDebrief};
+use rustride::ai::Ai;
 use rustride::platform::{Beeper, KeepAwake};
 use rustride::ride::driver::{self, RideHandle};
 use rustride::ride::plan::{power_limits, ride_settings, step_limits, RideChoice};
@@ -30,10 +32,10 @@ use rustride::storage::workout_files::{
 };
 use rustride::trainer::{NoTrainer, Trainer};
 use rustride::ui::screens::{
-    BuilderAction, BuilderScreen, DataFolderAction, DataFolderScreen, HomeScreen, RideAction,
-    RideHistoryAction, RideHistoryScreen, RideScreen, RideSetupAction, RideSetupScreen,
-    RideSummaryAction, RideSummaryScreen, SaveStatus, Screen, SensorSetupAction, SensorSetupScreen,
-    SettingsAction, SettingsScreen, WorkoutLibraryScreen,
+    BuilderAction, BuilderScreen, DataFolderAction, DataFolderScreen, Debrief, HomeScreen, KeyJob,
+    KeyPanel, RideAction, RideHistoryAction, RideHistoryScreen, RideScreen, RideSetupAction,
+    RideSetupScreen, RideSummaryAction, RideSummaryScreen, SaveStatus, Screen, SensorSetupAction,
+    SensorSetupScreen, SettingsAction, SettingsScreen, WorkoutLibraryScreen,
 };
 use rustride::ui::screens::{ImportStatus, LibraryAction};
 use rustride::ui::theme::Theme;
@@ -49,6 +51,8 @@ const RIDE_END_TIMEOUT: Duration = Duration::from_secs(3);
 /// A ride in progress, or just ended until the rider leaves its screen.
 struct ActiveRide {
     title: String,
+    /// The workout ridden, for the debrief; None for a fixed-power or free ride.
+    plan: Option<Workout>,
     handle: RideHandle,
     screen: RideScreen,
     save: SaveStatus,
@@ -89,6 +93,9 @@ pub struct RustRideApp {
     trainer_task: Option<TrainerTask>,
     /// Started with the first ride.
     beeper: Option<Beeper>,
+    /// The AI features, only while they're on in settings: with them off, no request to
+    /// Anthropic can be made.
+    ai: Option<Ai>,
 }
 
 impl RustRideApp {
@@ -138,7 +145,12 @@ impl RustRideApp {
                 Screen::DataFolder
             },
             theme,
-            settings_screen: SettingsScreen::new(settings.profile(), settings.keys.clone()),
+            settings_screen: SettingsScreen::new(
+                settings.profile(),
+                settings.keys.clone(),
+                settings.ai.enabled,
+            ),
+            ai: start_ai(&settings, &tokio_runtime),
             settings,
             data_folder,
             tokio_runtime,
@@ -276,6 +288,7 @@ impl RustRideApp {
             Screen::RideSetup => self.refresh_ride_setup(),
             Screen::WorkoutLibrary => self.refresh_library(),
             Screen::RideHistory => self.refresh_ride_history(),
+            Screen::Settings => self.open_key_panel(),
             _ => {}
         }
         self.current_screen = screen;
@@ -349,10 +362,44 @@ impl RustRideApp {
     }
 
     fn use_settings(&mut self, settings: Settings, ctx: &egui::Context) {
-        self.settings_screen = SettingsScreen::new(settings.profile(), settings.keys.clone());
+        self.settings_screen = SettingsScreen::new(
+            settings.profile(),
+            settings.keys.clone(),
+            settings.ai.enabled,
+        );
         self.theme = Theme::from(settings.display.theme);
         ctx.set_visuals(self.theme.visuals());
         self.settings = settings;
+        self.sync_ai();
+    }
+
+    /// Start or stop the AI features to match the settings.
+    fn sync_ai(&mut self) {
+        let wanted = &self.settings.ai;
+        match &self.ai {
+            Some(ai) if wanted.enabled && ai.model() == wanted.model => {}
+            _ => {
+                if self.ai.take().is_some() {
+                    tracing::info!("AI features off");
+                }
+                self.ai = start_ai(&self.settings, &self.tokio_runtime);
+            }
+        }
+        if self.ai.is_none() {
+            self.settings_screen.ai_key = None;
+            if self.settings.ai.enabled {
+                self.sensor_status = "The AI features couldn't start; the log says why".to_string();
+            }
+        }
+    }
+
+    /// Show the Claude API key section on the Settings screen, checking whether a key is
+    /// saved.
+    fn open_key_panel(&mut self) {
+        self.settings_screen.ai_key = self
+            .ai
+            .as_ref()
+            .map(|ai| KeyPanel::new(ai.model(), ai.key_saved()));
     }
 
     /// Read `settings.toml` again (it may have been edited by hand). Returns why it
@@ -365,9 +412,13 @@ impl RustRideApp {
             Ok(settings) => {
                 if settings != self.settings {
                     tracing::info!("settings.toml changed; using the new settings");
-                    self.settings_screen =
-                        SettingsScreen::new(settings.profile(), settings.keys.clone());
+                    self.settings_screen = SettingsScreen::new(
+                        settings.profile(),
+                        settings.keys.clone(),
+                        settings.ai.enabled,
+                    );
                     self.settings = settings;
+                    self.sync_ai();
                 }
                 None
             }
@@ -594,6 +645,11 @@ impl RustRideApp {
                     }
                 }
             }
+            BuilderAction::AskClaude(ask) => {
+                if let Some(ai) = &self.ai {
+                    builder.ai_job = Some(ai.write_workout(ask));
+                }
+            }
             BuilderAction::ExportMrc(workout) => match self.export_mrc(&workout) {
                 Some(Ok(notice)) => {
                     if let Some(builder) = self.builder_screen.as_mut() {
@@ -711,8 +767,13 @@ impl RustRideApp {
                 .map_err(|e| e.to_string())?;
         let sounds = self.beeper.get_or_insert_with(Beeper::start).sink();
         let handle = driver::start(controller, readings, sounds).map_err(|e| e.to_string())?;
+        let plan = match &choice {
+            RideChoice::Workout(workout) => Some(workout.clone()),
+            RideChoice::FixedPower(_) | RideChoice::Free => None,
+        };
         Ok(ActiveRide {
             title: choice.title(),
+            plan,
             handle,
             screen: RideScreen::new(
                 self.settings.rider.ftp_watts,
@@ -731,12 +792,25 @@ impl RustRideApp {
         };
         if ride.save == SaveStatus::NotYet {
             if let Some(finished) = ride.handle.take_finished() {
-                ride.save = save_ride(self.data_folder.as_ref(), &ride.title, finished);
+                ride.save = save_ride(self.data_folder.as_ref(), &ride.title, finished.as_ref());
                 // The ride is over: the computer may sleep again.
                 ride.awake = None;
                 if let SaveStatus::Saved(path) = &ride.save {
                     // The summary is read back from the file, as the history shows it.
                     ride.screen.summary = load_ride(Path::new(path)).summary.ok();
+                    if let (Some(ai), Some(plan), Some(finished)) =
+                        (&self.ai, &ride.plan, &finished)
+                    {
+                        let report = ride_report(&RideToDebrief {
+                            workout: plan,
+                            samples: &finished.samples,
+                            lap_ends: &finished.lap_ends,
+                            ftp_watts: finished.ride.ftp_at_ride,
+                            summary: ride.screen.summary.as_ref(),
+                        });
+                        ride.screen.debrief =
+                            Some(Debrief::Asking(ai.debrief(report.clone()), report));
+                    }
                 }
             }
         }
@@ -759,6 +833,16 @@ impl RustRideApp {
                 RideAction::SwitchMode => RideRequest::SwitchMode,
                 RideAction::End => {
                     ride.handle.end();
+                    continue;
+                }
+                RideAction::AskDebriefAgain => {
+                    if let (Some(ai), Some(Debrief::Failed(_, report))) =
+                        (&self.ai, &ride.screen.debrief)
+                    {
+                        let report = report.clone();
+                        ride.screen.debrief =
+                            Some(Debrief::Asking(ai.debrief(report.clone()), report));
+                    }
                     continue;
                 }
                 RideAction::Done => {
@@ -794,6 +878,7 @@ impl RustRideApp {
             }
         };
         settings.apply_profile(&profile);
+        settings.ai.enabled = self.settings_screen.ai_enabled();
         if let Err(e) = folder.save_settings(&settings) {
             tracing::error!("Settings not saved: {e}");
             self.sensor_status = format!("Settings not saved: {e}");
@@ -803,6 +888,7 @@ impl RustRideApp {
         self.theme = Theme::from(settings.display.theme);
         ctx.set_visuals(self.theme.visuals());
         self.settings = settings;
+        self.sync_ai();
         true
     }
 
@@ -911,12 +997,28 @@ impl eframe::App for RustRideApp {
             Screen::Settings => match self.settings_screen.show(ui) {
                 SettingsAction::None => {}
                 SettingsAction::Save => {
+                    let ai_was_on = self.ai.is_some();
                     if self.save_settings(ctx) {
-                        self.navigate(Screen::Home);
+                        if self.ai.is_some() && !ai_was_on {
+                            // Stay, for the API key.
+                            self.open_key_panel();
+                        } else {
+                            self.navigate(Screen::Home);
+                        }
                     }
                 }
                 SettingsAction::Cancel => self.navigate(Screen::Home),
                 SettingsAction::PrintKeyMap => self.print_key_map(),
+                SettingsAction::SaveKey(key) => {
+                    if let (Some(ai), Some(panel)) = (&self.ai, &mut self.settings_screen.ai_key) {
+                        panel.start(KeyJob::Save(ai.save_key(key)));
+                    }
+                }
+                SettingsAction::RemoveKey => {
+                    if let (Some(ai), Some(panel)) = (&self.ai, &mut self.settings_screen.ai_key) {
+                        panel.start(KeyJob::Remove(ai.remove_key()));
+                    }
+                }
             },
             Screen::WorkoutLibrary => {
                 self.workout_library_screen.trainer_connected = self.trainer_device.is_some();
@@ -929,10 +1031,11 @@ impl eframe::App for RustRideApp {
                 }
             }
             Screen::Builder => {
-                let action = self
-                    .builder_screen
-                    .as_mut()
-                    .and_then(|builder| builder.show(ui));
+                let ai_on = self.ai.is_some();
+                let action = self.builder_screen.as_mut().and_then(|builder| {
+                    builder.ai_on = ai_on;
+                    builder.show(ui)
+                });
                 if self.builder_screen.is_none() {
                     self.navigate(Screen::WorkoutLibrary);
                 }
@@ -961,7 +1064,7 @@ impl eframe::App for RustRideApp {
                     tracing::info!("Ending the ride on exit");
                     match tokio::time::timeout(RIDE_END_TIMEOUT, ride.handle.end_and_wait()).await {
                         Ok(finished) => {
-                            let save = save_ride(folder.as_ref(), &ride.title, finished);
+                            let save = save_ride(folder.as_ref(), &ride.title, finished.as_ref());
                             tracing::info!("Ride on exit: {save:?}");
                         }
                         Err(_) => tracing::error!(
@@ -992,6 +1095,23 @@ fn local_config_path() -> PathBuf {
 
 /// Open (and if needed create) the data folder, starting a new `settings.toml` from the
 /// old rider profile.
+/// The AI features, if they're on in `settings`.
+fn start_ai(settings: &Settings, runtime: &tokio::runtime::Runtime) -> Option<Ai> {
+    if !settings.ai.enabled {
+        return None;
+    }
+    match Ai::start(&settings.ai, runtime.handle().clone()) {
+        Ok(ai) => {
+            tracing::info!("AI features on, model {}", settings.ai.model);
+            Some(ai)
+        }
+        Err(e) => {
+            tracing::error!("The AI features couldn't start: {e}");
+            None
+        }
+    }
+}
+
 fn open_data_folder(root: &Path) -> Result<(DataFolder, Settings), String> {
     match DataFolder::open(root, || first_settings(&get_data_dir())) {
         Ok(opened) => {
@@ -1009,7 +1129,7 @@ fn open_data_folder(root: &Path) -> Result<(DataFolder, Settings), String> {
 fn save_ride(
     folder: Option<&DataFolder>,
     title: &str,
-    finished: Option<FinishedRide>,
+    finished: Option<&FinishedRide>,
 ) -> SaveStatus {
     let Some(finished) = finished else {
         return SaveStatus::NothingRecorded;

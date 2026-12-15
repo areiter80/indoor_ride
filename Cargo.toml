@@ -69,9 +69,21 @@ rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
 # Keep the computer and display awake during a ride
 keepawake = "0.6"
 
+# API keys in the OS keychain: the keyring project's core, with its native macOS and
+# Windows stores below. There is no in-memory fallback; Linux (CI only) has no store.
+keyring-core = "1.1"
+
+# HTTPS to the Claude API (src/ai only): rustls, with the OS's own certificate checks
+# through rustls-platform-verifier.
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+
 # Platform-specific disk space checking
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.52", features = ["Win32_Storage_FileSystem"] }
+windows-native-keyring-store = "1.1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { version = "1.0", features = ["keychain"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

@@ -14,12 +14,12 @@ pub use crate::recording::types::ExportFormat;
 pub use builder::{BuilderAction, BuilderScreen};
 pub use data_folder::{DataFolderAction, DataFolderScreen};
 pub use home::HomeScreen;
-pub use ride::{RideAction, RideScreen, SaveStatus};
+pub use ride::{Debrief, RideAction, RideScreen, SaveStatus};
 pub use ride_history::{RideHistoryAction, RideHistoryScreen};
 pub use ride_setup::{RideSetupAction, RideSetupScreen};
 pub use ride_summary::{RideSummaryAction, RideSummaryScreen};
 pub use sensor_setup::{SensorSetupAction, SensorSetupScreen};
-pub use settings::{SettingsAction, SettingsScreen};
+pub use settings::{KeyJob, KeyPanel, SettingsAction, SettingsScreen};
 pub use workout_library::{ImportStatus, LibraryAction, WorkoutLibraryScreen};
 
 /// Screen navigation state.
