@@ -554,7 +554,8 @@ impl RustRideApp {
         let controller =
             RideController::new(trainer, ride_settings(&self.settings), choice.workout())
                 .map_err(|e| e.to_string())?;
-        let handle = driver::start(controller, readings).map_err(|e| e.to_string())?;
+        let handle =
+            driver::start(controller, readings, Box::new(|_| {})).map_err(|e| e.to_string())?;
         Ok(ActiveRide {
             title: choice.title(),
             handle,

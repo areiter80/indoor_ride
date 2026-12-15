@@ -7,9 +7,9 @@ pub mod plan;
 
 pub use controller::{
     FinishedRide, Measurement, RideController, RideError, RideMessage, RidePhase, RideSettings,
-    RideView, WorkoutProgress,
+    RideSound, RideView, SpiralRules, TrainerHold, WorkoutProgress,
 };
-pub use driver::{RideHandle, RideRequest};
+pub use driver::{RideHandle, RideRequest, SoundSink};
 
 #[cfg(test)]
 #[path = "end_to_end_tests.rs"]

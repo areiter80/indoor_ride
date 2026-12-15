@@ -3,7 +3,8 @@
 use std::sync::{Arc, Mutex};
 
 use super::*;
-use crate::ride::controller::{RidePhase, RideSettings};
+use crate::ride::controller::{RidePhase, RideSettings, SpiralRules, TrainerHold};
+use crate::ride::RideSound;
 use crate::trainer::{FakeTrainer, TargetSource, TrainerCommand, TrainerEvent};
 use crate::workouts::types::{Power, Step, Target, Workout};
 
@@ -35,14 +36,34 @@ fn workout() -> Workout {
 }
 
 fn ride(trainer: &SharedTrainer) -> (RideHandle, broadcast::Sender<SensorReading>) {
+    ride_with_sounds(trainer, Box::new(|_| {}))
+}
+
+fn ride_with_sounds(
+    trainer: &SharedTrainer,
+    sounds: SoundSink,
+) -> (RideHandle, broadcast::Sender<SensorReading>) {
     let settings = RideSettings {
         ftp_watts: 200,
         low_target_watts: LOW,
+        steady_max_watts: 300,
         reconnect_ramp_seconds: 4,
+        return_ramp_seconds: 4,
+        spiral: SpiralRules {
+            enabled: true,
+            below_rpm: 60,
+            below_seconds: 3,
+            recover_rpm: 70,
+            recover_seconds: 2,
+            resistance_percent: 10,
+        },
+        resistance_start_percent: 20,
+        resistance_step_percent: 5,
+        interval_beeps: true,
     };
     let controller = RideController::new(trainer.clone(), settings, Some(workout())).unwrap();
     let (readings, receiver) = broadcast::channel(16);
-    (start(controller, receiver).unwrap(), readings)
+    (start(controller, receiver, sounds).unwrap(), readings)
 }
 
 fn power(watts: u16) -> SensorReading {
@@ -77,7 +98,7 @@ async fn the_clock_runs_without_anyone_drawing_the_screen() {
     let view = handle.view();
     assert_eq!(view.phase, RidePhase::Riding);
     assert_eq!(view.elapsed_seconds, 10);
-    assert_eq!(view.target_watts, Some(150));
+    assert_eq!(view.hold, Some(TrainerHold::Power(150)));
     assert_eq!(
         trainer.sent()[..2],
         [TrainerCommand::RequestControl, TrainerCommand::Start]
@@ -106,7 +127,7 @@ async fn pause_resume_and_skip_reach_the_controller() {
     time::sleep(Duration::from_secs(5)).await;
     let paused = handle.view();
     assert_eq!(paused.phase, RidePhase::Paused);
-    assert_eq!(paused.target_watts, Some(LOW));
+    assert_eq!(paused.hold, Some(TrainerHold::Power(LOW)));
     assert_eq!(paused.elapsed_seconds, 3, "the clock stops while paused");
 
     handle.request(RideRequest::Resume);
@@ -115,6 +136,49 @@ async fn pause_resume_and_skip_reach_the_controller() {
     let view = handle.view();
     assert_eq!(view.phase, RidePhase::Riding);
     assert_eq!(view.workout.map(|w| w.step), Some(2));
+}
+
+#[tokio::test(start_paused = true)]
+async fn intensity_shifting_and_mode_switches_reach_the_controller() {
+    let trainer = SharedTrainer::default();
+    let (handle, _readings) = ride(&trainer);
+    time::sleep(Duration::from_millis(1_100)).await;
+
+    handle.request(RideRequest::ChangeIntensity(10));
+    time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(handle.view().intensity_percent, 110);
+    assert_eq!(handle.view().hold, Some(TrainerHold::Power(165)));
+
+    handle.request(RideRequest::SwitchMode);
+    handle.request(RideRequest::ShiftUp);
+    handle.request(RideRequest::ShiftUp);
+    handle.request(RideRequest::ShiftDown);
+    time::sleep(Duration::from_millis(300)).await;
+    let view = handle.view();
+    assert!(view.resistance_mode);
+    assert_eq!(view.hold, Some(TrainerHold::Resistance(25)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_rides_sounds_reach_the_sink() {
+    let trainer = SharedTrainer::default();
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let sink = heard.clone();
+    let (_handle, _readings) = ride_with_sounds(
+        &trainer,
+        Box::new(move |sound| sink.lock().unwrap().push(sound)),
+    );
+
+    time::sleep(Duration::from_millis(60_100)).await;
+    assert_eq!(
+        *heard.lock().unwrap(),
+        [
+            RideSound::Countdown,
+            RideSound::Countdown,
+            RideSound::Countdown,
+            RideSound::Change
+        ]
+    );
 }
 
 #[tokio::test(start_paused = true)]

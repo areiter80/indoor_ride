@@ -3,7 +3,7 @@
 
 use egui::{Color32, RichText, Ui};
 
-use crate::ride::{RidePhase, RideView, WorkoutProgress};
+use crate::ride::{RidePhase, RideView, TrainerHold, WorkoutProgress};
 use crate::ui::widgets::{MetricDisplay, MetricSize};
 
 /// What the rider asked for this frame.
@@ -77,10 +77,10 @@ impl RideScreen {
             MetricDisplay::power(view.current.power_watts)
                 .with_size(MetricSize::Large)
                 .show(ui);
-            let target = view
-                .target_watts
-                .filter(|_| view.erg)
-                .map_or_else(|| "--".to_string(), |w| w.to_string());
+            let target = match view.hold {
+                Some(TrainerHold::Power(watts)) => watts.to_string(),
+                _ => "--".to_string(),
+            };
             MetricDisplay::new(target, "W", "Target")
                 .with_size(MetricSize::Large)
                 .show(ui);
@@ -181,12 +181,13 @@ fn phase_banner(phase: RidePhase) -> Option<(&'static str, Color32)> {
 }
 
 fn erg_line(view: &RideView) -> String {
-    if !view.erg {
+    if !view.controls_trainer {
         return "Free ride: the trainer isn't controlled.".to_string();
     }
-    match (view.ramping, view.target_watts) {
-        (true, Some(watts)) => format!("ERG: ramping back up, now {watts} W"),
-        (false, Some(watts)) => format!("ERG: holding {watts} W"),
+    match (view.ramping, view.hold) {
+        (true, Some(TrainerHold::Power(watts))) => format!("ERG: ramping back up, now {watts} W"),
+        (false, Some(TrainerHold::Power(watts))) => format!("ERG: holding {watts} W"),
+        (_, Some(TrainerHold::Resistance(percent))) => format!("Resistance: {percent}%"),
         (_, None) => "ERG: no target in force".to_string(),
     }
 }
@@ -241,8 +242,12 @@ mod tests {
             phase,
             elapsed_seconds: 754,
             distance_meters: 5000.0,
-            erg: true,
-            target_watts: Some(200),
+            controls_trainer: true,
+            hold: Some(TrainerHold::Power(200)),
+            resistance_mode: false,
+            resistance_percent: 20,
+            spiral: false,
+            intensity_percent: 100,
             ramping: false,
             workout: Some(WorkoutProgress {
                 name: "Sweet spot".into(),
@@ -317,7 +322,7 @@ mod tests {
     fn a_free_ride_says_the_trainer_is_not_controlled() {
         let mut screen = RideScreen::new();
         let mut free = view(RidePhase::Riding);
-        free.erg = false;
+        free.controls_trainer = false;
         free.workout = None;
         let texts = painted_text(|ui| {
             screen.show(ui, "Free ride", &free, &SaveStatus::NotYet);

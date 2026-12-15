@@ -5,7 +5,7 @@ use crate::trainer::PowerLimits;
 use crate::workouts::limits::StepLimits;
 use crate::workouts::types::{Power, Step, Target, Workout};
 
-use super::controller::RideSettings;
+use super::controller::{RideSettings, SpiralRules};
 
 /// How long a fixed-power ride's single step lasts. The rider ends it before then.
 pub const FIXED_POWER_SECONDS: u32 = 4 * 60 * 60;
@@ -54,10 +54,24 @@ impl RideChoice {
 
 /// The ride controller's settings.
 pub fn ride_settings(settings: &Settings) -> RideSettings {
+    let spiral = &settings.spiral;
     RideSettings {
         ftp_watts: settings.rider.ftp_watts,
         low_target_watts: settings.power_limits.low_target_watts,
+        steady_max_watts: settings.steady_max_watts(),
         reconnect_ramp_seconds: settings.power_limits.reconnect_ramp_seconds,
+        return_ramp_seconds: spiral.ramp_seconds,
+        spiral: SpiralRules {
+            enabled: spiral.enabled,
+            below_rpm: spiral.cadence_rpm,
+            below_seconds: spiral.seconds,
+            recover_rpm: spiral.recover_rpm,
+            recover_seconds: spiral.recover_seconds,
+            resistance_percent: spiral.resistance_percent,
+        },
+        resistance_start_percent: settings.resistance.start_percent,
+        resistance_step_percent: settings.resistance.step_percent,
+        interval_beeps: settings.sound.interval_beeps,
     }
 }
 

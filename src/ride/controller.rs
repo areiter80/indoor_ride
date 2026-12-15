@@ -2,6 +2,17 @@
 //! trainer and the recorder, ticks once a second, sends ERG targets when they change,
 //! records a sample each second, and handles pause, resume, skip and end.
 //!
+//! The trainer holds the workout's power target (ERG), or a resistance level:
+//! - during a free-ride step, and when the rider switches to resistance mode, at the
+//!   rider's level, which shifting moves up and down;
+//! - when spiral protection lets go because the cadence stayed too low, at its own low
+//!   level, until the rider spins back up.
+//!
+//! Back in ERG, the target ramps up from the power the rider was making. The rider can
+//! also scale the workout's targets (intensity); above 100% they stop at the steady max.
+//! A short beep counts down the last 3 seconds of each timed step, and another marks the
+//! change.
+//!
 //! It fails safe, never high:
 //! - pause: a low target;
 //! - end (also on app exit or an error): a low target, then Reset to release control;
@@ -15,6 +26,7 @@
 //! No egui, btleplug, file system or clock here: `now` is a monotonic time passed in by
 //! the caller, and wall-clock times are passed in where the ride file needs them.
 
+use std::ops::RangeInclusive;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
@@ -37,14 +49,63 @@ const MAX_CATCH_UP: Duration = Duration::from_secs(5);
 /// How many messages the view keeps.
 const MESSAGES_KEPT: usize = 4;
 
+/// How far the rider can scale the workout's targets, in percent.
+pub const INTENSITY_PERCENT: RangeInclusive<u16> = 50..=150;
+
+/// How many seconds before a step change the countdown beeps start.
+const COUNTDOWN_SECONDS: u32 = 3;
+
 /// The settings a ride needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RideSettings {
     pub ftp_watts: u16,
     /// Sent on pause and end, and where the ramp starts after a reconnect.
     pub low_target_watts: u16,
+    /// Targets the app makes up (intensity above 100%) stop here.
+    pub steady_max_watts: u16,
     /// How long the ramp after a reconnect takes.
     pub reconnect_ramp_seconds: u32,
+    /// How long the ramp back to the ERG target takes after resistance mode.
+    pub return_ramp_seconds: u32,
+    pub spiral: SpiralRules,
+    /// The rider's resistance level at the start, in % of the trainer's range.
+    pub resistance_start_percent: u8,
+    /// How much one shift moves it.
+    pub resistance_step_percent: u8,
+    /// Beep before and at each step change.
+    pub interval_beeps: bool,
+}
+
+/// ERG spiral protection: when the cadence stays low in ERG, the trainer lets go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SpiralRules {
+    pub enabled: bool,
+    /// Below this cadence for `below_seconds`, ERG lets go.
+    pub below_rpm: u8,
+    pub below_seconds: u32,
+    /// At or above this cadence for `recover_seconds`, ERG comes back.
+    pub recover_rpm: u8,
+    pub recover_seconds: u32,
+    /// The resistance meanwhile, in % of the trainer's range.
+    pub resistance_percent: u8,
+}
+
+/// What the trainer was last told to hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrainerHold {
+    /// ERG at this power.
+    Power(u16),
+    /// Resistance at this % of the trainer's range: the rider's pedaling sets the power.
+    Resistance(u8),
+}
+
+/// A sound for the rider.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RideSound {
+    /// One of the last 3 seconds of a timed step.
+    Countdown,
+    /// A new step starts (or the workout is complete).
+    Change,
 }
 
 /// The latest values from the sensors. Each field is optional: the trainer gives power,
@@ -86,6 +147,8 @@ enum About {
     LinkLost,
     /// Another app took control: goes once the ride has it back.
     ControlLost,
+    /// Spiral protection let go: goes when ERG comes back.
+    Spiral,
 }
 
 #[derive(Debug, Clone)]
@@ -104,10 +167,9 @@ pub struct WorkoutProgress {
     pub step_elapsed_seconds: u32,
     /// None for a lap step, which lasts until the rider skips it.
     pub step_remaining_seconds: Option<u32>,
-    /// None during a free-ride step.
+    /// The step's own target, before intensity; None during a free-ride step.
     pub step_target_watts: Option<u16>,
-    /// The step has no ERG target: the trainer holds the low target until resistance
-    /// mode arrives.
+    /// The step has no ERG target: the trainer is in resistance mode at the rider's level.
     pub free_ride: bool,
     /// Shown at the start of the step.
     pub cues: Vec<String>,
@@ -123,12 +185,20 @@ pub struct RideView {
     /// Ride time so far (paused and disconnected time not counted).
     pub elapsed_seconds: u32,
     pub distance_meters: f64,
-    /// Whether the trainer is in ERG under this ride's control.
-    pub erg: bool,
-    /// The last target sent to the trainer (before the trainer's own range clamp).
-    pub target_watts: Option<u16>,
-    /// Ramping back up after a reconnect.
+    /// Whether this ride controls the trainer (a free ride doesn't).
+    pub controls_trainer: bool,
+    /// What the trainer was last told to hold (before the filter's clamps).
+    pub hold: Option<TrainerHold>,
+    /// Ramping back up after a reconnect or resistance mode.
     pub ramping: bool,
+    /// The rider switched to resistance mode.
+    pub resistance_mode: bool,
+    /// The rider's resistance level, in % of the trainer's range.
+    pub resistance_percent: u8,
+    /// Spiral protection let go of ERG.
+    pub spiral: bool,
+    /// The workout's targets are scaled by this.
+    pub intensity_percent: u16,
     pub workout: Option<WorkoutProgress>,
     /// Current readings (stale ones left out).
     pub current: Measurement,
@@ -159,11 +229,20 @@ pub enum RideError {
     WrongPhase(&'static str),
 }
 
-/// Ramping back up to the workout's target after a reconnect.
+/// Ramping back up to the workout's target after a reconnect or resistance mode.
 #[derive(Debug, Clone, Copy)]
 struct Ramp {
     from: u16,
     elapsed: u32,
+    seconds: u32,
+}
+
+/// Spiral protection's count of low and recovered seconds.
+#[derive(Debug, Clone, Copy, Default)]
+struct SpiralWatch {
+    /// ERG has let go.
+    active: bool,
+    /// Seconds in a row below the threshold (or at or above recovery, while active).
     seconds: u32,
 }
 
@@ -203,9 +282,16 @@ pub struct RideController<T: Trainer> {
     distance_meters: f64,
     energy_joules: f64,
     latest: Latest,
-    /// The last target sent, as requested (the filter may clamp it).
-    last_target: Option<u16>,
+    /// The time of the last call that passed one in.
+    now: Duration,
+    /// What the trainer was last told, as requested (the filter may clamp it).
+    last_hold: Option<TrainerHold>,
     ramp: Option<Ramp>,
+    resistance_mode: bool,
+    resistance_percent: u8,
+    intensity_percent: u16,
+    spiral: SpiralWatch,
+    sounds: Vec<RideSound>,
     messages: Vec<Said>,
 }
 
@@ -241,13 +327,19 @@ impl<T: Trainer> RideController<T> {
             distance_meters: 0.0,
             energy_joules: 0.0,
             latest: Latest::default(),
-            last_target: None,
+            now: Duration::ZERO,
+            last_hold: None,
             ramp: None,
+            resistance_mode: false,
+            resistance_percent: settings.resistance_start_percent.min(100),
+            intensity_percent: 100,
+            spiral: SpiralWatch::default(),
+            sounds: Vec::new(),
             messages: Vec::new(),
         })
     }
 
-    /// Whether this ride controls the trainer in ERG.
+    /// Whether this ride controls the trainer.
     pub fn is_erg(&self) -> bool {
         self.engine.is_some()
     }
@@ -281,6 +373,7 @@ impl<T: Trainer> RideController<T> {
         self.phase = RidePhase::Riding;
         self.started_now = now;
         self.last_second_at = now;
+        self.now = now;
         self.step = self.current_step();
         self.update_target();
         Ok(())
@@ -289,6 +382,7 @@ impl<T: Trainer> RideController<T> {
     /// Handle the trainer's events, advance the clock by every whole second since the
     /// last tick, and send the target if it changed. Call often (several times a second).
     pub fn tick(&mut self, now: Duration) {
+        self.now = self.now.max(now);
         for event in self.trainer.poll_events() {
             self.handle_event(event, now);
         }
@@ -326,6 +420,7 @@ impl<T: Trainer> RideController<T> {
 
     /// New readings from a sensor.
     pub fn on_measurement(&mut self, now: Duration, measurement: Measurement) {
+        self.now = self.now.max(now);
         if let Some(v) = measurement.power_watts {
             self.latest.power = Some((v, now));
         }
@@ -360,14 +455,62 @@ impl<T: Trainer> RideController<T> {
         if self.is_erg() && self.control_lost {
             self.trainer.send(TrainerCommand::RequestControl);
             self.trainer.send(TrainerCommand::Start);
-            self.last_target = None;
+            self.last_hold = None;
         }
         self.control_lost = false;
         self.start_clock();
         self.phase = RidePhase::Riding;
         self.last_second_at = now;
+        self.now = self.now.max(now);
+        // Spiral protection keeps its hold through a pause, but counts afresh.
+        self.spiral.seconds = 0;
         self.update_target();
         Ok(())
+    }
+
+    /// Scale the workout's targets by `by_percent` more (or less), within
+    /// [`INTENSITY_PERCENT`].
+    pub fn change_intensity(&mut self, by_percent: i16) -> Result<(), RideError> {
+        self.check_controls("change the intensity")?;
+        let wanted = i32::from(self.intensity_percent) + i32::from(by_percent);
+        let wanted = wanted.clamp(
+            i32::from(*INTENSITY_PERCENT.start()),
+            i32::from(*INTENSITY_PERCENT.end()),
+        );
+        self.intensity_percent = u16::try_from(wanted).unwrap_or(100);
+        self.update_target();
+        Ok(())
+    }
+
+    /// One step harder (`up`) or easier in resistance mode or a free-ride step. In ERG
+    /// the workout sets the load, so shifting does nothing.
+    pub fn shift(&mut self, up: bool) -> Result<(), RideError> {
+        self.check_controls("shift")?;
+        if !self.in_rider_resistance() {
+            return Err(RideError::WrongPhase("shift in ERG"));
+        }
+        let step = self.settings.resistance_step_percent;
+        self.resistance_percent = if up {
+            self.resistance_percent.saturating_add(step).min(100)
+        } else {
+            self.resistance_percent.saturating_sub(step)
+        };
+        self.update_target();
+        Ok(())
+    }
+
+    /// Switch between ERG and resistance mode. Back in ERG, the target ramps up from the
+    /// power the rider was making.
+    pub fn switch_mode(&mut self) -> Result<(), RideError> {
+        self.check_controls("switch modes")?;
+        self.resistance_mode = !self.resistance_mode;
+        self.update_target();
+        Ok(())
+    }
+
+    /// The sounds since the last call.
+    pub fn take_sounds(&mut self) -> Vec<RideSound> {
+        std::mem::take(&mut self.sounds)
     }
 
     /// Skip to the next workout step.
@@ -399,6 +542,7 @@ impl<T: Trainer> RideController<T> {
         }
         self.phase = RidePhase::Ended;
         self.ramp = None;
+        self.sounds.clear();
         match self.recorder.finish(ended_at) {
             Ok((ride, samples)) => Some(FinishedRide {
                 ride,
@@ -436,9 +580,13 @@ impl<T: Trainer> RideController<T> {
             phase: self.phase,
             elapsed_seconds: self.elapsed_seconds,
             distance_meters: self.distance_meters,
-            erg: self.is_erg(),
-            target_watts: self.last_target,
+            controls_trainer: self.is_erg(),
+            hold: self.last_hold,
             ramping: self.ramp.is_some(),
+            resistance_mode: self.resistance_mode,
+            resistance_percent: self.resistance_percent,
+            spiral: self.spiral.active,
+            intensity_percent: self.intensity_percent,
             workout: self.workout_progress(),
             current,
             messages: self.messages[start..]
@@ -474,8 +622,10 @@ impl<T: Trainer> RideController<T> {
         })
     }
 
-    /// One second of riding: advance the workout and record a sample.
+    /// One second of riding: advance the workout, watch the cadence, and record a
+    /// sample.
     fn one_second(&mut self, now: Duration) {
+        let step_before = self.current_step();
         if let Some(engine) = self.engine.as_mut() {
             engine.tick();
         }
@@ -486,8 +636,10 @@ impl<T: Trainer> RideController<T> {
         self.note_clock_stop();
         // This second was ridden at the old step's target; the next is the new step's.
         self.note_step_change();
+        self.beep(step_before);
 
         let current = self.view(now).current;
+        self.watch_cadence(current.cadence_rpm);
         if let Some(speed) = current.speed_kmh {
             self.distance_meters += f64::from(speed) / 3.6;
         }
@@ -502,10 +654,9 @@ impl<T: Trainer> RideController<T> {
         sample.distance_meters = self.distance_meters;
         // About 1 kcal of food energy per kJ of work on the pedals.
         sample.calories = (self.energy_joules / 1000.0) as u32;
-        sample.target_power = if self.is_erg() {
-            self.last_target
-        } else {
-            None
+        sample.target_power = match self.last_hold {
+            Some(TrainerHold::Power(watts)) if self.is_erg() => Some(watts),
+            _ => None,
         };
         if let Err(e) = self.recorder.record_sample(sample) {
             tracing::warn!("Could not record a sample: {e}");
@@ -520,9 +671,9 @@ impl<T: Trainer> RideController<T> {
             }
             TrainerEvent::CommandDone(_) => {}
             TrainerEvent::CommandFailed { write, error } => {
-                if let ControlWrite::SetTargetPower(_) = write {
+                if write.is_target() {
                     // Send it again on the next tick.
-                    self.last_target = None;
+                    self.last_hold = None;
                 }
                 // Also after the end: a failed release means the trainer may still be in
                 // ERG.
@@ -541,8 +692,9 @@ impl<T: Trainer> RideController<T> {
                     self.stop_clock();
                 }
                 self.phase = RidePhase::LinkLost;
-                self.last_target = None;
+                self.last_hold = None;
                 self.ramp = None;
+                self.end_spiral();
                 self.say(
                     About::LinkLost,
                     "Lost the connection to the trainer. The clock is stopped until it \
@@ -555,6 +707,7 @@ impl<T: Trainer> RideController<T> {
                     return;
                 }
                 self.forget(About::LinkLost);
+                self.end_spiral();
                 self.say(About::Note, "The trainer is connected again.", false);
                 if self.is_erg() {
                     self.trainer.send(TrainerCommand::RequestControl);
@@ -582,7 +735,7 @@ impl<T: Trainer> RideController<T> {
                     return;
                 }
                 self.control_lost = true;
-                self.last_target = None;
+                self.last_hold = None;
                 self.ramp = None;
                 if self.phase == RidePhase::Riding {
                     self.stop_clock();
@@ -598,47 +751,193 @@ impl<T: Trainer> RideController<T> {
         }
     }
 
-    /// The target the trainer should hold now, and where it comes from.
-    fn desired_target(&mut self) -> Option<(u16, TargetSource)> {
+    /// What the trainer should hold now (and, for power, where it comes from).
+    fn desired_hold(&mut self) -> Option<(TrainerHold, TargetSource)> {
         let engine = self.engine.as_ref()?;
-        let low = (self.settings.low_target_watts, TargetSource::Generated);
+        let low = (
+            TrainerHold::Power(self.settings.low_target_watts),
+            TargetSource::Generated,
+        );
         match self.phase {
             RidePhase::Ready | RidePhase::LinkLost | RidePhase::Ended => None,
             // Without control a target would take control back from the other app.
             RidePhase::Paused if self.control_lost => None,
             RidePhase::Paused => Some(low),
             RidePhase::Riding => {
-                // Once the workout is complete, and during a free-ride step until
-                // resistance mode arrives, the trainer holds the low target.
-                let Some(target) = engine.target_watts() else {
+                let resistance = if self.spiral.active {
+                    Some(self.settings.spiral.resistance_percent)
+                } else if self.in_rider_resistance() {
+                    Some(self.resistance_percent)
+                } else {
+                    None
+                };
+                if let Some(percent) = resistance {
+                    // A ramp starts afresh when ERG comes back.
+                    self.ramp = None;
+                    return Some((TrainerHold::Resistance(percent), TargetSource::Generated));
+                }
+                // Once the workout is complete the trainer holds the low target.
+                let Some(step_target) = engine.target_watts() else {
                     return Some(low);
                 };
-                let source = TargetSource::Workout;
-                match self.ramp {
+                let (target, source) = self.with_intensity(step_target);
+                if matches!(self.last_hold, Some(TrainerHold::Resistance(_))) {
+                    // Back from resistance mode: ramp up from the power the rider makes.
+                    let from = self.power_now().unwrap_or(self.settings.low_target_watts);
+                    self.ramp = Some(Ramp {
+                        from,
+                        elapsed: 0,
+                        seconds: self.settings.return_ramp_seconds,
+                    });
+                }
+                let watts = match self.ramp {
                     Some(ramp) if ramp.elapsed < ramp.seconds && target > ramp.from => {
                         let span = u32::from(target - ramp.from);
                         let up = span * ramp.elapsed / ramp.seconds;
                         let watts = ramp.from + u16::try_from(up).unwrap_or(0);
-                        Some((watts, TargetSource::Generated))
+                        return Some((TrainerHold::Power(watts), TargetSource::Generated));
                     }
                     Some(_) => {
                         self.ramp = None;
-                        Some((target, source))
+                        target
                     }
-                    None => Some((target, source)),
-                }
+                    None => target,
+                };
+                Some((TrainerHold::Power(watts), source))
             }
         }
     }
 
     fn update_target(&mut self) {
-        let Some((watts, source)) = self.desired_target() else {
+        let Some((hold, source)) = self.desired_hold() else {
             return;
         };
-        if self.last_target != Some(watts) {
-            self.trainer
-                .send(TrainerCommand::SetTargetPower { watts, source });
-            self.last_target = Some(watts);
+        if self.last_hold != Some(hold) {
+            self.trainer.send(match hold {
+                TrainerHold::Power(watts) => TrainerCommand::SetTargetPower { watts, source },
+                TrainerHold::Resistance(percent) => TrainerCommand::SetResistance { percent },
+            });
+            self.last_hold = Some(hold);
+        }
+    }
+
+    /// The workout's target scaled by the intensity. Below 100% it is still the
+    /// workout's; above, the app made it up, so it stops at the steady max (but never
+    /// below the workout's own target).
+    fn with_intensity(&self, target: u16) -> (u16, TargetSource) {
+        let intensity = u32::from(self.intensity_percent);
+        let scaled = (u32::from(target) * intensity + 50) / 100;
+        if intensity <= 100 {
+            return (
+                u16::try_from(scaled).unwrap_or(target),
+                TargetSource::Workout,
+            );
+        }
+        let capped = scaled.min(u32::from(self.settings.steady_max_watts));
+        match u16::try_from(capped) {
+            Ok(watts) if watts > target => (watts, TargetSource::Generated),
+            _ => (target, TargetSource::Workout),
+        }
+    }
+
+    /// Whether the trainer is at the rider's resistance level (unless spiral protection
+    /// holds it): the rider switched to resistance mode, or the step is a free ride.
+    fn in_rider_resistance(&self) -> bool {
+        self.resistance_mode || self.engine.as_ref().is_some_and(|e| e.in_free_ride())
+    }
+
+    /// The rider's controls work while the ride controls the trainer and isn't over.
+    fn check_controls(&self, what: &'static str) -> Result<(), RideError> {
+        let live = matches!(
+            self.phase,
+            RidePhase::Riding | RidePhase::Paused | RidePhase::LinkLost
+        );
+        if self.is_erg() && live {
+            Ok(())
+        } else {
+            Err(RideError::WrongPhase(what))
+        }
+    }
+
+    /// The power the rider makes now, if the reading is fresh.
+    fn power_now(&self) -> Option<u16> {
+        self.latest
+            .power
+            .filter(|(_, at)| self.now.saturating_sub(*at) <= STALE_AFTER)
+            .map(|(watts, _)| watts)
+    }
+
+    /// Spiral protection: in ERG, a cadence below the threshold for long enough lets go
+    /// of ERG; back at the recovery cadence for long enough, ERG returns. Until the
+    /// trainer has sent a cadence, nothing happens; after that, no fresh cadence counts
+    /// as 0 rpm (the rider stopped).
+    fn watch_cadence(&mut self, cadence: Option<u8>) {
+        let rules = self.settings.spiral;
+        let in_erg = !self.in_rider_resistance()
+            && self
+                .engine
+                .as_ref()
+                .is_some_and(|e| e.target_watts().is_some());
+        if !rules.enabled || !in_erg || self.latest.cadence.is_none() {
+            self.end_spiral();
+            return;
+        }
+        let cadence = cadence.unwrap_or(0);
+        if self.spiral.active {
+            if cadence >= rules.recover_rpm {
+                self.spiral.seconds += 1;
+                if self.spiral.seconds >= rules.recover_seconds {
+                    self.end_spiral();
+                }
+            } else {
+                self.spiral.seconds = 0;
+            }
+        } else if cadence < rules.below_rpm {
+            self.spiral.seconds += 1;
+            if self.spiral.seconds >= rules.below_seconds {
+                self.spiral = SpiralWatch {
+                    active: true,
+                    seconds: 0,
+                };
+                self.say(
+                    About::Spiral,
+                    &format!(
+                        "Cadence under {} rpm: ERG let go. Pedal at {} rpm or more to bring \
+                         it back.",
+                        rules.below_rpm, rules.recover_rpm
+                    ),
+                    false,
+                );
+            }
+        } else {
+            self.spiral.seconds = 0;
+        }
+    }
+
+    fn end_spiral(&mut self) {
+        if self.spiral.active {
+            self.forget(About::Spiral);
+        }
+        self.spiral = SpiralWatch::default();
+    }
+
+    /// Countdown beeps in the last seconds of a timed step, and a beep on the change
+    /// (not on a skip, which doesn't come through here).
+    fn beep(&mut self, step_before: Option<usize>) {
+        if !self.settings.interval_beeps {
+            return;
+        }
+        let Some(engine) = self.engine.as_ref() else {
+            return;
+        };
+        if self.current_step() != step_before {
+            self.sounds.push(RideSound::Change);
+        } else if engine
+            .progress()
+            .step_remaining_seconds
+            .is_some_and(|left| (1..=COUNTDOWN_SECONDS).contains(&left))
+        {
+            self.sounds.push(RideSound::Countdown);
         }
     }
 
@@ -656,7 +955,7 @@ impl<T: Trainer> RideController<T> {
         if self.phase != RidePhase::LinkLost {
             self.trainer.send(TrainerCommand::Reset);
         }
-        self.last_target = None;
+        self.last_hold = None;
     }
 
     /// If the second just counted ends later than the seconds counted so far account

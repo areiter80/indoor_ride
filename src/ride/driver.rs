@@ -3,8 +3,8 @@
 //! The workout clock must keep going when the window doesn't redraw (macOS stops redrawing
 //! a hidden or minimized window), so the ride isn't ticked from the UI. The driver owns the
 //! clock: it ticks the controller several times a second with a monotonic time, passes it
-//! the sensor readings and the rider's requests, and publishes what the screen shows. The
-//! controller itself stays free of the clock.
+//! the sensor readings and the rider's requests, publishes what the screen shows, and
+//! passes the ride's sounds on. The controller itself stays free of the clock.
 //!
 //! If the app lets go of the ride without ending it, the driver ends it, which releases
 //! the trainer.
@@ -16,7 +16,9 @@ use tokio::sync::{broadcast, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio::time::{self, Instant, MissedTickBehavior};
 
-use super::controller::{FinishedRide, Measurement, RideController, RideError, RideView};
+use super::controller::{
+    FinishedRide, Measurement, RideController, RideError, RideSound, RideView,
+};
 use crate::sensors::types::SensorReading;
 use crate::trainer::Trainer;
 
@@ -33,7 +35,16 @@ pub enum RideRequest {
     Resume,
     SkipStep,
     DismissMessages,
+    /// Scale the workout's targets by this many percent more (or less).
+    ChangeIntensity(i16),
+    ShiftUp,
+    ShiftDown,
+    /// ERG to resistance mode, or back.
+    SwitchMode,
 }
+
+/// Plays the ride's sounds. It must not block: the driver calls it on its own task.
+pub type SoundSink = Box<dyn FnMut(RideSound) + Send>;
 
 enum Request {
     Rider(RideRequest),
@@ -52,6 +63,7 @@ pub struct RideHandle {
 pub fn start<T: Trainer + 'static>(
     mut controller: RideController<T>,
     readings: broadcast::Receiver<SensorReading>,
+    sounds: SoundSink,
 ) -> Result<RideHandle, RideError> {
     let origin = Instant::now();
     controller.start(Duration::ZERO, Utc::now())?;
@@ -65,6 +77,7 @@ pub fn start<T: Trainer + 'static>(
         requests_rx,
         view_tx,
         finished_tx,
+        sounds,
     ));
     Ok(RideHandle {
         requests: requests_tx,
@@ -135,6 +148,7 @@ async fn drive<T: Trainer>(
     mut requests: mpsc::UnboundedReceiver<Request>,
     view: watch::Sender<RideView>,
     finished: oneshot::Sender<Option<FinishedRide>>,
+    mut sounds: SoundSink,
 ) {
     let mut ticks = time::interval(TICK_INTERVAL);
     ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -162,6 +176,12 @@ async fn drive<T: Trainer>(
                         controller.dismiss_messages();
                         Ok(())
                     }
+                    Some(Request::Rider(RideRequest::ChangeIntensity(by))) => {
+                        controller.change_intensity(by)
+                    }
+                    Some(Request::Rider(RideRequest::ShiftUp)) => controller.shift(true),
+                    Some(Request::Rider(RideRequest::ShiftDown)) => controller.shift(false),
+                    Some(Request::Rider(RideRequest::SwitchMode)) => controller.switch_mode(),
                     Some(Request::End) | None => {
                         if request.is_none() {
                             tracing::warn!("The app let go of the ride; ending it");
@@ -180,6 +200,9 @@ async fn drive<T: Trainer>(
             }
         }
         controller.tick(origin.elapsed());
+        for sound in controller.take_sounds() {
+            sounds(sound);
+        }
         view.send_replace(controller.view(origin.elapsed()));
         if stop_at.is_some_and(|at| Instant::now() >= at) {
             break;

@@ -121,13 +121,13 @@ async fn a_workout_file_is_ridden_in_erg_saved_as_fit_and_the_trainer_released()
     let controller =
         RideController::new(Box::new(trainer), ride_settings(&settings), workout.clone()).unwrap();
     let (readings, readings_rx) = broadcast::channel(64);
-    let handle = driver::start(controller, readings_rx).unwrap();
+    let handle = driver::start(controller, readings_rx, Box::new(|_| {})).unwrap();
     for _ in 0..130 {
         let _ = readings.send(reading(150));
         time::sleep(Duration::from_secs(1)).await;
     }
     let view = handle.view();
-    assert!(view.erg);
+    assert!(view.controls_trainer);
     assert!(view.workout.is_some_and(|w| w.complete));
     let finished = handle.end_and_wait().await.expect("a ride was recorded");
 
@@ -220,7 +220,7 @@ async fn after_a_lost_link_the_ride_takes_control_again_starts_low_and_ramps_up(
     )
     .unwrap();
     let (readings, readings_rx) = broadcast::channel(64);
-    let handle = driver::start(controller, readings_rx).unwrap();
+    let handle = driver::start(controller, readings_rx, Box::new(|_| {})).unwrap();
     for _ in 0..20 {
         let _ = readings.send(reading(200));
         time::sleep(Duration::from_secs(1)).await;

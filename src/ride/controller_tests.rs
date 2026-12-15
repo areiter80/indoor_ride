@@ -7,11 +7,27 @@ use chrono::TimeZone;
 
 const LOW: u16 = 50;
 
+const STEADY_MAX: u16 = 300;
+
+/// Spiral protection off: these tests ride at 90 rpm or send no cadence at all.
 fn settings() -> RideSettings {
     RideSettings {
         ftp_watts: 200,
         low_target_watts: LOW,
+        steady_max_watts: STEADY_MAX,
         reconnect_ramp_seconds: 4,
+        return_ramp_seconds: 4,
+        spiral: SpiralRules {
+            enabled: false,
+            below_rpm: 60,
+            below_seconds: 3,
+            recover_rpm: 70,
+            recover_seconds: 2,
+            resistance_percent: 10,
+        },
+        resistance_start_percent: 20,
+        resistance_step_percent: 5,
+        interval_beeps: false,
     }
 }
 
@@ -555,26 +571,349 @@ fn a_lap_step_holds_its_target_until_the_rider_skips_it() {
 }
 
 #[test]
-fn a_free_ride_step_holds_the_low_target_then_the_next_step_takes_over() {
+fn a_free_ride_step_is_ridden_in_resistance_mode_then_erg_ramps_up_from_the_riders_power() {
     let free = Workout::from_steps(
         "Free",
         vec![Step::seconds(5, Target::FreeRide), step(10, 180)],
     );
     let mut ride = RideController::new(FakeTrainer::new(), settings(), Some(free)).unwrap();
     ride.start(at(0), wall(0)).unwrap();
-    assert_eq!(
-        ride.trainer().sent.last(),
-        Some(&target(LOW, TargetSource::Generated)),
-        "until resistance mode exists, a free ride holds the low target"
-    );
-    assert!(ride.view(at(0)).workout.unwrap().free_ride);
+    assert_eq!(ride.trainer().resistance(), Some(20));
+    let view = ride.view(at(0));
+    assert!(view.workout.unwrap().free_ride);
+    assert_eq!(view.hold, Some(TrainerHold::Resistance(20)));
 
-    ride_for(&mut ride, 1, 6);
+    // Shifting moves the rider's level.
+    ride.shift(true).unwrap();
+    ride.shift(true).unwrap();
+    ride.shift(false).unwrap();
+    assert_eq!(ride.trainer().sent_resistances(), [20, 25, 30, 25]);
+
+    // The rider makes 150 W; ERG ramps from there to 180 W over 4 s.
+    ride.trainer_mut().clear_sent();
+    ride_for(&mut ride, 1, 10);
+    assert_eq!(
+        ride.trainer().sent,
+        [
+            target(150, TargetSource::Generated),
+            target(157, TargetSource::Generated),
+            target(165, TargetSource::Generated),
+            target(172, TargetSource::Generated),
+            target(180, TargetSource::Workout),
+        ]
+    );
+    assert!(!ride.view(at(10)).workout.unwrap().free_ride);
+}
+
+/// Ride from `from` to `to` (inclusive) making `watts` at `cadence` (None: no cadence
+/// sent).
+fn ride_at(
+    ride: &mut RideController<FakeTrainer>,
+    from: u64,
+    to: u64,
+    watts: u16,
+    cadence: Option<u8>,
+) {
+    for s in from..=to {
+        ride.on_measurement(
+            at(s),
+            Measurement {
+                power_watts: Some(watts),
+                cadence_rpm: cadence,
+                heart_rate_bpm: None,
+                speed_kmh: Some(30.0),
+            },
+        );
+        ride.tick(at(s));
+    }
+}
+
+fn spiral_settings() -> RideSettings {
+    let mut settings = settings();
+    settings.spiral.enabled = true;
+    settings
+}
+
+/// One 60-second step at 200 W.
+fn started_at_200(settings: RideSettings) -> RideController<FakeTrainer> {
+    let workout = Workout::from_steps("200", vec![step(60, 200)]);
+    let mut ride = RideController::new(FakeTrainer::new(), settings, Some(workout)).unwrap();
+    ride.start(at(0), wall(0)).unwrap();
+    ride
+}
+
+#[test]
+fn spiral_protection_lets_go_after_3_low_seconds_and_ramps_back_after_recovery() {
+    let mut ride = started_at_200(spiral_settings());
+    ride_at(&mut ride, 1, 2, 200, Some(90));
+    // Two low seconds, then one at 60 rpm (not below it): the count starts again.
+    ride_at(&mut ride, 3, 4, 150, Some(45));
+    ride_at(&mut ride, 5, 5, 150, Some(60));
+    ride_at(&mut ride, 6, 7, 120, Some(40));
+    assert_eq!(ride.trainer().resistance(), None);
+    assert!(!ride.view(at(7)).spiral);
+
+    ride_at(&mut ride, 8, 8, 120, Some(40));
+    assert_eq!(ride.trainer().resistance(), Some(10));
+    let view = ride.view(at(8));
+    assert!(view.spiral);
+    assert_eq!(view.hold, Some(TrainerHold::Resistance(10)));
+    let message = view.messages.last().unwrap();
+    assert!(!message.is_error);
+    assert!(message.text.contains("under 60 rpm"), "{}", message.text);
+
+    // One second at 75 rpm, a dip, then two in a row: ERG comes back.
+    ride_at(&mut ride, 9, 9, 120, Some(75));
+    ride_at(&mut ride, 10, 10, 120, Some(65));
+    ride_at(&mut ride, 11, 11, 120, Some(75));
+    assert_eq!(ride.trainer().resistance(), Some(10));
+    ride.trainer_mut().clear_sent();
+    ride_at(&mut ride, 12, 16, 120, Some(80));
+    assert_eq!(
+        ride.trainer().sent,
+        [
+            target(120, TargetSource::Generated),
+            target(140, TargetSource::Generated),
+            target(160, TargetSource::Generated),
+            target(180, TargetSource::Generated),
+            target(200, TargetSource::Workout),
+        ]
+    );
+    let view = ride.view(at(16));
+    assert!(!view.spiral);
+    assert!(view.messages.iter().all(|m| !m.text.contains("rpm")));
+}
+
+#[test]
+fn spiral_protection_waits_for_a_cadence_then_counts_none_as_stopped() {
+    let mut ride = started_at_200(spiral_settings());
+    ride_at(&mut ride, 1, 20, 0, None);
+    assert_eq!(
+        ride.trainer().resistance(),
+        None,
+        "no cadence yet: nothing to go by"
+    );
+
+    ride_at(&mut ride, 21, 21, 150, Some(90));
+    // The 90 rpm reading goes stale after 3 s; then 3 seconds without one.
+    ride_at(&mut ride, 22, 26, 0, None);
+    assert_eq!(ride.trainer().resistance(), None);
+    ride_at(&mut ride, 27, 27, 0, None);
+    assert_eq!(ride.trainer().resistance(), Some(10));
+}
+
+#[test]
+fn spiral_protection_does_nothing_when_off_or_outside_erg() {
+    let mut off = started_at_200(settings());
+    ride_at(&mut off, 1, 20, 50, Some(0));
+    assert_eq!(off.trainer().resistance(), None);
+
+    let mut resistance = started_at_200(spiral_settings());
+    resistance.switch_mode().unwrap();
+    ride_at(&mut resistance, 1, 20, 50, Some(0));
+    assert_eq!(resistance.trainer().sent_resistances(), [20]);
+    assert!(!resistance.view(at(20)).spiral);
+}
+
+#[test]
+fn spiral_protection_holds_through_a_pause_and_ends_on_a_reconnect() {
+    let mut ride = started_at_200(spiral_settings());
+    ride_at(&mut ride, 1, 3, 50, Some(30));
+    assert_eq!(ride.trainer().resistance(), Some(10));
+
+    ride.pause().unwrap();
+    assert_eq!(
+        ride.trainer().target(),
+        Some(LOW),
+        "a pause holds the low target"
+    );
+    ride.resume(at(4)).unwrap();
+    assert_eq!(ride.trainer().resistance(), Some(10), "still spun down");
+
+    ride.trainer_mut().drop_link();
+    ride_at(&mut ride, 5, 6, 50, Some(30));
+    ride.trainer_mut().restore_link();
+    ride_at(&mut ride, 7, 7, 50, Some(30));
+    let view = ride.view(at(7));
+    assert!(!view.spiral);
+    assert!(view.ramping, "the reconnect ramp from the low target");
+    assert_eq!(ride.trainer().target(), Some(LOW));
+}
+
+#[test]
+fn intensity_scales_the_workouts_targets_within_50_to_150_percent() {
+    let mut ride = started_erg();
+    ride.change_intensity(5).unwrap();
     assert_eq!(
         ride.trainer().sent.last(),
-        Some(&target(180, TargetSource::Workout))
+        Some(&target(105, TargetSource::Generated))
     );
-    assert!(!ride.view(at(6)).workout.unwrap().free_ride);
+    ride.change_intensity(-10).unwrap();
+    assert_eq!(
+        ride.trainer().sent.last(),
+        Some(&target(95, TargetSource::Workout))
+    );
+    ride.change_intensity(-100).unwrap();
+    assert_eq!(ride.view(at(0)).intensity_percent, 50);
+    assert_eq!(ride.trainer().target(), Some(50));
+    ride.change_intensity(500).unwrap();
+    assert_eq!(ride.view(at(0)).intensity_percent, 150);
+    assert_eq!(ride.trainer().target(), Some(150));
+
+    // The next step is scaled too.
+    ride_for(&mut ride, 1, 12);
+    assert_eq!(
+        ride.trainer().target(),
+        Some(STEADY_MAX),
+        "300 W, the steady max"
+    );
+}
+
+#[test]
+fn intensity_above_100_stops_at_the_steady_max_but_never_below_the_workout() {
+    for (watts, sent) in [
+        (280, target(STEADY_MAX, TargetSource::Generated)),
+        (320, target(320, TargetSource::Workout)),
+    ] {
+        let workout = Workout::from_steps("Hard", vec![step(60, watts)]);
+        let mut ride = RideController::new(FakeTrainer::new(), settings(), Some(workout)).unwrap();
+        ride.start(at(0), wall(0)).unwrap();
+        ride.change_intensity(10).unwrap();
+        assert_eq!(ride.trainer().sent.last(), Some(&sent), "{watts} W at 110%");
+    }
+}
+
+#[test]
+fn switching_to_resistance_mode_and_back_ramps_up_from_the_riders_power() {
+    let mut ride = started_at_200(settings());
+    assert_eq!(ride.shift(true), Err(RideError::WrongPhase("shift in ERG")));
+    ride.switch_mode().unwrap();
+    assert_eq!(ride.trainer().resistance(), Some(20));
+    assert!(ride.view(at(0)).resistance_mode);
+
+    for _ in 0..30 {
+        ride.shift(true).unwrap();
+    }
+    assert_eq!(ride.trainer().resistance(), Some(100));
+    for _ in 0..30 {
+        ride.shift(false).unwrap();
+    }
+    assert_eq!(ride.trainer().resistance(), Some(0));
+    ride.shift(true).unwrap();
+
+    ride_at(&mut ride, 1, 3, 150, Some(90));
+    ride.trainer_mut().clear_sent();
+    ride.switch_mode().unwrap();
+    ride_at(&mut ride, 4, 8, 150, Some(90));
+    assert_eq!(
+        ride.trainer().sent,
+        [
+            target(150, TargetSource::Generated),
+            target(162, TargetSource::Generated),
+            target(175, TargetSource::Generated),
+            target(187, TargetSource::Generated),
+            target(200, TargetSource::Workout),
+        ]
+    );
+    assert!(!ride.view(at(8)).resistance_mode);
+}
+
+#[test]
+fn pause_and_end_in_resistance_mode_still_send_the_low_target() {
+    let mut ride = started_at_200(settings());
+    ride.switch_mode().unwrap();
+    ride_for(&mut ride, 1, 3);
+    ride.pause().unwrap();
+    assert_eq!(ride.trainer().target(), Some(LOW));
+    assert_eq!(ride.trainer().resistance(), None);
+    ride.resume(at(4)).unwrap();
+    assert_eq!(ride.trainer().resistance(), Some(20));
+
+    ride.trainer_mut().clear_sent();
+    ride.end(wall(5)).unwrap();
+    assert_eq!(
+        ride.trainer().sent,
+        [target(LOW, TargetSource::Generated), TrainerCommand::Reset]
+    );
+}
+
+#[test]
+fn a_failed_resistance_level_is_shown_and_sent_again() {
+    let mut ride = started_at_200(settings());
+    ride.trainer_mut().fail_next("the trainer did not answer");
+    ride.switch_mode().unwrap();
+    ride.tick(at(1));
+    assert!(last_error(&ride).contains("the resistance level"));
+    ride.tick(at(2));
+    assert_eq!(ride.trainer().sent_resistances(), [20, 20]);
+    assert_eq!(ride.trainer().resistance(), Some(20));
+}
+
+#[test]
+fn a_free_ride_has_no_intensity_shifting_or_modes() {
+    let mut ride = RideController::new(FakeTrainer::new(), settings(), None).unwrap();
+    ride.start(at(0), wall(0)).unwrap();
+    assert!(ride.change_intensity(5).is_err());
+    assert!(ride.shift(true).is_err());
+    assert!(ride.switch_mode().is_err());
+    assert!(ride.trainer().sent.is_empty());
+}
+
+#[test]
+fn beeps_count_down_the_last_3_seconds_and_mark_the_change() {
+    let mut beeping = settings();
+    beeping.interval_beeps = true;
+    let mut ride = RideController::new(FakeTrainer::new(), beeping, Some(workout())).unwrap();
+    ride.start(at(0), wall(0)).unwrap();
+
+    let mut heard = Vec::new();
+    for s in 1..=10 {
+        ride_for(&mut ride, s, s);
+        heard.push((s, ride.take_sounds()));
+    }
+    use RideSound::{Change, Countdown};
+    let expected: Vec<(u64, Vec<RideSound>)> = (1..=10)
+        .map(|s| match s {
+            7..=9 => (s, vec![Countdown]),
+            10 => (s, vec![Change]),
+            _ => (s, vec![]),
+        })
+        .collect();
+    assert_eq!(heard, expected);
+
+    // A skip makes no sound; the workout's end does.
+    ride_for(&mut ride, 11, 29);
+    assert_eq!(ride.take_sounds(), [Countdown, Countdown, Countdown]);
+    ride.pause().unwrap();
+    ride.skip_step().unwrap();
+    assert!(ride.take_sounds().is_empty());
+
+    let mut ride = RideController::new(FakeTrainer::new(), beeping, Some(workout())).unwrap();
+    ride.start(at(0), wall(0)).unwrap();
+    ride_for(&mut ride, 1, 30);
+    assert_eq!(
+        ride.take_sounds().last(),
+        Some(&Change),
+        "the workout is complete"
+    );
+}
+
+#[test]
+fn beeps_off_and_lap_steps_make_no_sound() {
+    let mut ride = started_erg();
+    ride_for(&mut ride, 1, 30);
+    assert!(ride.take_sounds().is_empty(), "beeps are off");
+
+    let mut beeping = settings();
+    beeping.interval_beeps = true;
+    let lap = Workout::from_steps(
+        "Lap",
+        vec![Step::lap(Target::Steady(Power::Watts(100))), step(10, 150)],
+    );
+    let mut ride = RideController::new(FakeTrainer::new(), beeping, Some(lap)).unwrap();
+    ride.start(at(0), wall(0)).unwrap();
+    ride_for(&mut ride, 1, 30);
+    assert!(ride.take_sounds().is_empty());
 }
 
 #[test]
