@@ -388,7 +388,7 @@ impl FitWriter {
 }
 
 /// Calculate CRC-16 for FIT file (standalone function)
-fn calculate_crc(data: &[u8]) -> u16 {
+pub(crate) fn calculate_crc(data: &[u8]) -> u16 {
     let mut crc: u16 = 0;
     let crc_table: [u16; 16] = [
         0x0000, 0xCC01, 0xD801, 0x1400, 0xF001, 0x3C00, 0x2800, 0xE401, 0xA001, 0x6C00, 0x7800,
