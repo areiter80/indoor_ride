@@ -1,11 +1,13 @@
 //! The one command filter every FTMS Control Point write passes through.
 //!
 //! - Only the operations the app uses exist (`ControlWrite`): Request Control, Start or
-//!   Resume, Set Target Power and Reset.
+//!   Resume, Set Target Power, Set Target Resistance Level and Reset.
 //! - Every power target is clamped to the absolute ceiling, targets the app makes up also
-//!   to the steady max, and all of them to the power range the trainer reported.
-//! - Targets are rate limited, and a newer target replaces one still waiting, so a slow
-//!   trainer gets the latest value instead of a backlog.
+//!   to the steady max, and all of them to the power range the trainer reported. A
+//!   resistance level is a share of the resistance range the trainer reported, so it
+//!   can't go past either end.
+//! - Targets (power or resistance) are rate limited, and a newer target replaces one
+//!   still waiting, so a slow trainer gets the latest value instead of a backlog.
 //! - One write is in flight at a time: the next waits until the trainer answered the last
 //!   one or it timed out.
 //! - After Reset no target is written until control is requested again, so a stray target
@@ -46,7 +48,14 @@ pub struct PowerLimits {
 pub struct TrainerRanges {
     /// Supported Power Range (0x2AD8): minimum and maximum watts, if it was read.
     pub power_watts: Option<(i16, i16)>,
+    /// Supported Resistance Level Range (0x2AD6): minimum, maximum and step, in the
+    /// characteristic's 0.1 units, if it was read.
+    pub resistance: Option<(i16, i16, u16)>,
 }
+
+/// The resistance range taken when the trainer didn't report one: 0.0 to 10.0, the
+/// KICKR's, and well inside what the one-byte level can say.
+const DEFAULT_RESISTANCE: (i16, i16, u16) = (0, 100, 1);
 
 /// A Control Point write, after filtering: exactly what goes to the trainer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,7 +64,20 @@ pub enum ControlWrite {
     StartOrResume,
     /// Watts, already clamped.
     SetTargetPower(i16),
+    /// Resistance level in 0.1 units, already inside the trainer's range.
+    SetTargetResistance(u8),
     Reset,
+}
+
+impl ControlWrite {
+    /// Whether this sets a target: those are rate limited, and the newest replaces one
+    /// still waiting.
+    pub fn is_target(self) -> bool {
+        matches!(
+            self,
+            ControlWrite::SetTargetPower(_) | ControlWrite::SetTargetResistance(_)
+        )
+    }
 }
 
 /// What became of a submitted command.
@@ -122,6 +144,23 @@ impl CommandFilter {
         watts.min(limit).max(0)
     }
 
+    /// The level that would be written for `percent` of the trainer's resistance range,
+    /// in 0.1 units, on the range's steps.
+    pub fn resistance_level(&self, percent: u8) -> u8 {
+        let (min, max, step) = self
+            .ranges
+            .resistance
+            .map(|(min, max, step)| (min.clamp(0, 255), max.clamp(0, 255), step.max(1)))
+            .filter(|(min, max, _)| min <= max)
+            .unwrap_or(DEFAULT_RESISTANCE);
+        let (min, max, step) = (i32::from(min), i32::from(max), i32::from(step));
+        let percent = i32::from(percent.min(100));
+        let wanted = min + (max - min) * percent / 100;
+        // Down to a step from the bottom, so the level never goes past what was asked.
+        let level = min + (wanted - min) / step * step;
+        u8::try_from(level.clamp(min, max)).unwrap_or(0)
+    }
+
     /// Queue a command.
     pub fn submit(&mut self, command: TrainerCommand) -> Submitted {
         let write = match command {
@@ -136,16 +175,12 @@ impl CommandFilter {
                 // the Reset comes last.
                 ControlWrite::Reset
             }
-            TrainerCommand::SetTargetPower { watts, source } => {
+            TrainerCommand::SetTargetPower { .. } | TrainerCommand::SetResistance { .. } => {
                 if self.released {
                     return Submitted::DroppedAfterReset;
                 }
-                let write = ControlWrite::SetTargetPower(self.clamp_target(watts, source));
-                if let Some(slot) = self
-                    .pending
-                    .iter_mut()
-                    .find(|w| matches!(w, ControlWrite::SetTargetPower(_)))
-                {
+                let write = self.filtered(command);
+                if let Some(slot) = self.pending.iter_mut().find(|w| w.is_target()) {
                     *slot = write;
                     return Submitted::Queued(write);
                 }
@@ -158,11 +193,25 @@ impl CommandFilter {
             }
             // Reset is never dropped: it releases the trainer. Only the target waiting
             // before it is kept, so the trainer still gets the low target first.
-            self.pending
-                .retain(|w| matches!(w, ControlWrite::SetTargetPower(_)));
+            self.pending.retain(|w| w.is_target());
         }
         self.pending.push_back(write);
         Submitted::Queued(write)
+    }
+
+    /// The write `command` becomes: targets clamped, the rest as they are.
+    pub fn filtered(&self, command: TrainerCommand) -> ControlWrite {
+        match command {
+            TrainerCommand::RequestControl => ControlWrite::RequestControl,
+            TrainerCommand::Start => ControlWrite::StartOrResume,
+            TrainerCommand::SetTargetPower { watts, source } => {
+                ControlWrite::SetTargetPower(self.clamp_target(watts, source))
+            }
+            TrainerCommand::SetResistance { percent } => {
+                ControlWrite::SetTargetResistance(self.resistance_level(percent))
+            }
+            TrainerCommand::Reset => ControlWrite::Reset,
+        }
     }
 
     /// The write to perform now, if any. It counts as in flight until `finish`.
@@ -175,7 +224,7 @@ impl CommandFilter {
             self.in_flight = None;
         }
         let write = *self.pending.front()?;
-        if let ControlWrite::SetTargetPower(_) = write {
+        if write.is_target() {
             if let Some(last) = self.last_target_at {
                 if now.saturating_sub(last) < MIN_TARGET_INTERVAL {
                     return None;
@@ -199,12 +248,13 @@ impl CommandFilter {
         if let Some((_, started)) = self.in_flight {
             return Some(started + IN_FLIGHT_TIMEOUT);
         }
-        match self.pending.front()? {
-            ControlWrite::SetTargetPower(_) => Some(
+        if self.pending.front()?.is_target() {
+            Some(
                 self.last_target_at
                     .map_or(Duration::ZERO, |last| last + MIN_TARGET_INTERVAL),
-            ),
-            _ => Some(Duration::ZERO),
+            )
+        } else {
+            Some(Duration::ZERO)
         }
     }
 
@@ -284,12 +334,14 @@ mod tests {
         let mut filter = filter();
         filter.set_ranges(TrainerRanges {
             power_watts: Some((20, 500)),
+            resistance: None,
         });
         assert_eq!(filter.clamp_target(550, Workout), 500);
         assert_eq!(filter.clamp_target(5, Workout), 20);
         // A trainer maximum above the ceiling doesn't raise it.
         filter.set_ranges(TrainerRanges {
             power_watts: Some((0, 2000)),
+            resistance: None,
         });
         assert_eq!(filter.clamp_target(900, Workout), 600);
     }
@@ -460,7 +512,10 @@ mod tests {
     fn no_clamped_target_is_ever_above_the_ceiling_or_negative() {
         let mut filter = filter();
         for range in [None, Some((0, 2000)), Some((-100, 100)), Some((50, 40))] {
-            filter.set_ranges(TrainerRanges { power_watts: range });
+            filter.set_ranges(TrainerRanges {
+                power_watts: range,
+                resistance: None,
+            });
             for watts in (0..=u16::MAX).step_by(97) {
                 for source in [Workout, Generated] {
                     let clamped = filter.clamp_target(watts, source);
@@ -474,5 +529,128 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn resistance(percent: u8) -> TrainerCommand {
+        TrainerCommand::SetResistance { percent }
+    }
+
+    fn with_resistance_range(range: Option<(i16, i16, u16)>) -> CommandFilter {
+        let mut filter = filter();
+        filter.set_ranges(TrainerRanges {
+            power_watts: None,
+            resistance: range,
+        });
+        filter
+    }
+
+    #[test]
+    fn a_resistance_level_is_a_share_of_the_trainers_range() {
+        // The KICKR's: 0.0 to 10.0 in steps of 0.1. The same without a range.
+        for range in [Some((0, 100, 1)), None] {
+            let filter = with_resistance_range(range);
+            assert_eq!(filter.resistance_level(0), 0);
+            assert_eq!(filter.resistance_level(25), 25);
+            assert_eq!(filter.resistance_level(100), 100);
+            assert_eq!(filter.resistance_level(255), 100, "past 100% is 100%");
+        }
+        // 1.0 to 5.0 in steps of 1.0: down to a step, never past what was asked.
+        let filter = with_resistance_range(Some((10, 50, 10)));
+        assert_eq!(filter.resistance_level(0), 10);
+        assert_eq!(filter.resistance_level(50), 30);
+        assert_eq!(filter.resistance_level(99), 40);
+        assert_eq!(filter.resistance_level(100), 50);
+    }
+
+    #[test]
+    fn a_nonsense_resistance_range_falls_back_or_is_cut_to_what_fits() {
+        // Ends swapped: the default range.
+        assert_eq!(
+            with_resistance_range(Some((80, 20, 1))).resistance_level(50),
+            50
+        );
+        // Below zero or past what one byte holds: cut to 0 to 25.5.
+        let wide = with_resistance_range(Some((-100, 1000, 0)));
+        assert_eq!(wide.resistance_level(0), 0);
+        assert_eq!(wide.resistance_level(100), 255);
+        for range in [
+            None,
+            Some((0, 100, 1)),
+            Some((10, 50, 10)),
+            Some((-5, 300, 7)),
+            Some((40, 40, 1)),
+        ] {
+            let filter = with_resistance_range(range);
+            let (min, max) = range
+                .map(|(min, max, _)| (min.clamp(0, 255), max.clamp(0, 255)))
+                .unwrap_or((0, 100));
+            for percent in 0..=u8::MAX {
+                let level = i16::from(filter.resistance_level(percent));
+                assert!(
+                    (min..=max).contains(&level),
+                    "{range:?} {percent}% -> {level}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_newest_target_wins_whether_power_or_resistance() {
+        let mut filter = filter();
+        filter.submit(TrainerCommand::Start);
+        filter.submit(target(200, Workout));
+        assert_eq!(
+            filter.submit(resistance(30)),
+            Submitted::Queued(ControlWrite::SetTargetResistance(30))
+        );
+        assert_eq!(
+            drain(&mut filter, Duration::from_secs(1)),
+            [
+                ControlWrite::StartOrResume,
+                ControlWrite::SetTargetResistance(30)
+            ]
+        );
+
+        // Pausing in resistance mode: the low target replaces the waiting level.
+        filter.submit(resistance(40));
+        filter.submit(target(50, Generated));
+        assert_eq!(
+            drain(&mut filter, Duration::from_secs(2)),
+            [ControlWrite::SetTargetPower(50)]
+        );
+    }
+
+    #[test]
+    fn resistance_is_rate_limited_and_not_written_after_reset() {
+        let mut filter = filter();
+        let t0 = Duration::from_secs(10);
+        filter.submit(target(200, Workout));
+        assert_eq!(drain(&mut filter, t0), [ControlWrite::SetTargetPower(200)]);
+        filter.submit(resistance(20));
+        assert_eq!(drain(&mut filter, t0 + 100 * MS), []);
+        assert_eq!(
+            drain(&mut filter, t0 + MIN_TARGET_INTERVAL),
+            [ControlWrite::SetTargetResistance(20)]
+        );
+
+        filter.submit(TrainerCommand::Reset);
+        assert_eq!(filter.submit(resistance(20)), Submitted::DroppedAfterReset);
+        let mut fresh = CommandFilter::new(PowerLimits {
+            ceiling_watts: 600,
+            steady_max_watts: 300,
+        });
+        assert_eq!(fresh.submit(resistance(20)), Submitted::DroppedAfterReset);
+    }
+
+    #[test]
+    fn reset_keeps_a_waiting_resistance_level_when_the_queue_is_full() {
+        let mut filter = filter();
+        filter.submit(resistance(10));
+        while filter.submit(TrainerCommand::Start) != Submitted::DroppedQueueFull {}
+        filter.submit(TrainerCommand::Reset);
+        assert_eq!(
+            drain(&mut filter, Duration::from_secs(1)),
+            [ControlWrite::SetTargetResistance(10), ControlWrite::Reset]
+        );
     }
 }

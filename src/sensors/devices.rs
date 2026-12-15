@@ -164,6 +164,7 @@ impl TrainerInfo {
     pub fn ranges(&self) -> TrainerRanges {
         TrainerRanges {
             power_watts: self.power_range.map(|r| (r.min, r.max)),
+            resistance: self.resistance_range.map(|r| (r.min, r.max, r.increment)),
         }
     }
 

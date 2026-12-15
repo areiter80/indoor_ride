@@ -246,7 +246,9 @@ impl Pump {
         match command {
             TrainerCommand::RequestControl => self.wants_control = true,
             TrainerCommand::Reset => self.wants_control = false,
-            TrainerCommand::Start | TrainerCommand::SetTargetPower { .. } => {}
+            TrainerCommand::Start
+            | TrainerCommand::SetTargetPower { .. }
+            | TrainerCommand::SetResistance { .. } => {}
         }
         match self.filter.submit(command) {
             Submitted::Queued(_) => {}
@@ -254,25 +256,13 @@ impl Pump {
                 tracing::debug!("Not in control of the trainer; {command:?} not sent");
             }
             Submitted::DroppedQueueFull => {
-                let write = self.filtered(command);
+                let write = self.filter.filtered(command);
                 tracing::warn!("Too many trainer commands waiting; {write:?} dropped");
                 self.emit(TrainerEvent::CommandFailed {
                     write,
                     error: String::from("too many commands were waiting for the trainer"),
                 });
             }
-        }
-    }
-
-    /// The write `command` would have become.
-    fn filtered(&self, command: TrainerCommand) -> ControlWrite {
-        match command {
-            TrainerCommand::RequestControl => ControlWrite::RequestControl,
-            TrainerCommand::Start => ControlWrite::StartOrResume,
-            TrainerCommand::SetTargetPower { watts, source } => {
-                ControlWrite::SetTargetPower(self.filter.clamp_target(watts, source))
-            }
-            TrainerCommand::Reset => ControlWrite::Reset,
         }
     }
 
@@ -377,6 +367,7 @@ async fn write_to_trainer<P: GattPeripheral>(
         }
         ControlWrite::StartOrResume => ControlPointCommand::StartOrResume,
         ControlWrite::SetTargetPower(watts) => ControlPointCommand::SetTargetPower(watts),
+        ControlWrite::SetTargetResistance(level) => ControlPointCommand::SetTargetResistance(level),
         ControlWrite::Reset => {
             if !fms.has_control() {
                 tracing::info!("Not in control of the trainer, so there is nothing to release");

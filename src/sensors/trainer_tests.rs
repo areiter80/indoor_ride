@@ -11,7 +11,10 @@ const SETUP: TrainerSetup = TrainerSetup {
         ceiling_watts: 400,
         steady_max_watts: 300,
     },
-    ranges: TrainerRanges { power_watts: None },
+    ranges: TrainerRanges {
+        power_watts: None,
+        resistance: None,
+    },
     low_target_watts: 50,
 };
 
@@ -104,6 +107,7 @@ async fn generated_targets_are_held_to_the_steady_max_and_all_to_the_trainers_ra
     let setup = TrainerSetup {
         ranges: TrainerRanges {
             power_watts: Some((0, 250)),
+            resistance: None,
         },
         ..SETUP
     };
@@ -121,6 +125,41 @@ async fn generated_targets_are_held_to_the_steady_max_and_all_to_the_trainers_ra
     assert_eq!(
         control_writes(&peripheral),
         vec![REQUEST_CONTROL.to_vec(), set_power(250), set_power(250)]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_resistance_level_reaches_the_trainer_as_a_share_of_its_range() {
+    // 1.0 to 5.0 in steps of 0.5: 50% is 3.0.
+    let setup = TrainerSetup {
+        ranges: TrainerRanges {
+            power_watts: None,
+            resistance: Some((10, 50, 5)),
+        },
+        ..SETUP
+    };
+    let (mut trainer, task, peripheral) = started(setup).await;
+
+    trainer.send(TrainerCommand::RequestControl);
+    trainer.send(TrainerCommand::SetResistance { percent: 50 });
+    settle().await;
+    assert_eq!(
+        control_writes(&peripheral),
+        vec![REQUEST_CONTROL.to_vec(), vec![0x04, 30]]
+    );
+    assert_eq!(
+        trainer.poll_events(),
+        vec![
+            CommandDone(ControlWrite::RequestControl),
+            CommandDone(ControlWrite::SetTargetResistance(30)),
+        ]
+    );
+
+    // Released in resistance mode: the low target, then Reset.
+    task.stop().await;
+    assert_eq!(
+        control_writes(&peripheral)[2..],
+        [set_power(50), RESET.to_vec()]
     );
 }
 

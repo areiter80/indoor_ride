@@ -1,5 +1,6 @@
 //! A trainer for tests: records every command, holds the last ERG target as its
-//! simulated power, and fails, drops the link or loses control on cue.
+//! simulated power (or the resistance level, in resistance mode), and fails, drops the
+//! link or loses control on cue.
 
 use super::{ControlWrite, Trainer, TrainerCommand, TrainerEvent};
 
@@ -13,6 +14,7 @@ pub struct FakeTrainer {
     link_down: bool,
     has_control: bool,
     target: Option<u16>,
+    resistance: Option<u8>,
 }
 
 impl FakeTrainer {
@@ -31,6 +33,7 @@ impl FakeTrainer {
         self.link_down = true;
         self.has_control = false;
         self.target = None;
+        self.resistance = None;
         self.events.push(TrainerEvent::LinkLost);
     }
 
@@ -44,6 +47,7 @@ impl FakeTrainer {
     pub fn take_control_away(&mut self) {
         self.has_control = false;
         self.target = None;
+        self.resistance = None;
         self.events.push(TrainerEvent::ControlLost);
     }
 
@@ -52,9 +56,26 @@ impl FakeTrainer {
         self.has_control
     }
 
-    /// The ERG target in force, which is also the simulated power.
+    /// The ERG target in force, which is also the simulated power. None in resistance
+    /// mode.
     pub fn target(&self) -> Option<u16> {
         self.target
+    }
+
+    /// The resistance level in force, in % of the range; None in ERG.
+    pub fn resistance(&self) -> Option<u8> {
+        self.resistance
+    }
+
+    /// The level of every resistance command sent, in order.
+    pub fn sent_resistances(&self) -> Vec<u8> {
+        self.sent
+            .iter()
+            .filter_map(|c| match c {
+                TrainerCommand::SetResistance { percent } => Some(*percent),
+                _ => None,
+            })
+            .collect()
     }
 
     /// The watts of every target sent, in order.
@@ -83,6 +104,7 @@ impl Trainer for FakeTrainer {
             TrainerCommand::SetTargetPower { watts, .. } => {
                 ControlWrite::SetTargetPower(i16::try_from(watts).unwrap_or(i16::MAX))
             }
+            TrainerCommand::SetResistance { percent } => ControlWrite::SetTargetResistance(percent),
             TrainerCommand::Reset => ControlWrite::Reset,
         };
         let failure = if self.link_down {
@@ -97,10 +119,18 @@ impl Trainer for FakeTrainer {
         }
         match command {
             TrainerCommand::RequestControl => self.has_control = true,
-            TrainerCommand::SetTargetPower { watts, .. } => self.target = Some(watts),
+            TrainerCommand::SetTargetPower { watts, .. } => {
+                self.target = Some(watts);
+                self.resistance = None;
+            }
+            TrainerCommand::SetResistance { percent } => {
+                self.resistance = Some(percent);
+                self.target = None;
+            }
             TrainerCommand::Reset => {
                 self.has_control = false;
                 self.target = None;
+                self.resistance = None;
             }
             TrainerCommand::Start => {}
         }

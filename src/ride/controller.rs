@@ -751,6 +751,9 @@ fn describe(write: ControlWrite) -> String {
         ControlWrite::RequestControl => "the request for control".to_string(),
         ControlWrite::StartOrResume => "the start command".to_string(),
         ControlWrite::SetTargetPower(watts) => format!("the {watts} W target"),
+        ControlWrite::SetTargetResistance(level) => {
+            format!("the resistance level {}.{}", level / 10, level % 10)
+        }
         ControlWrite::Reset => "the Reset that releases it".to_string(),
     }
 }

@@ -30,6 +30,9 @@ pub enum TrainerCommand {
     Start,
     /// Hold this power in ERG mode (FTMS Set Target Power).
     SetTargetPower { watts: u16, source: TargetSource },
+    /// Leave ERG for resistance mode at this share of the trainer's resistance range,
+    /// 0 to 100 (FTMS Set Target Resistance Level). The rider's pedaling sets the power.
+    SetResistance { percent: u8 },
     /// Leave ERG mode and give up control, so other apps can use the trainer (FTMS Reset).
     Reset,
 }
