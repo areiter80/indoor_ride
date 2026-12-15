@@ -126,7 +126,7 @@ impl RustRideApp {
                 Screen::DataFolder
             },
             theme,
-            settings_screen: SettingsScreen::new(settings.profile()),
+            settings_screen: SettingsScreen::new(settings.profile(), settings.keys.clone()),
             settings,
             data_folder,
             tokio_runtime,
@@ -288,7 +288,7 @@ impl RustRideApp {
     }
 
     fn use_settings(&mut self, settings: Settings, ctx: &egui::Context) {
-        self.settings_screen = SettingsScreen::new(settings.profile());
+        self.settings_screen = SettingsScreen::new(settings.profile(), settings.keys.clone());
         self.theme = Theme::from(settings.display.theme);
         ctx.set_visuals(self.theme.visuals());
         self.settings = settings;
@@ -304,7 +304,8 @@ impl RustRideApp {
             Ok(settings) => {
                 if settings != self.settings {
                     tracing::info!("settings.toml changed; using the new settings");
-                    self.settings_screen = SettingsScreen::new(settings.profile());
+                    self.settings_screen =
+                        SettingsScreen::new(settings.profile(), settings.keys.clone());
                     self.settings = settings;
                 }
                 None
@@ -631,6 +632,22 @@ impl RustRideApp {
         true
     }
 
+    /// Write the key map page to the data folder and open it in the browser.
+    fn print_key_map(&mut self) {
+        let Some(folder) = &self.data_folder else {
+            return;
+        };
+        let status = match folder.write_key_map(&self.settings.keys) {
+            Ok(path) => match open::that(&path) {
+                Ok(()) => format!("Opened {} in the browser.", path.display()),
+                Err(e) => format!("Wrote {}, but could not open it: {e}", path.display()),
+            },
+            Err(e) => format!("Could not write the key map: {e}"),
+        };
+        tracing::info!("{status}");
+        self.settings_screen.key_map_status = Some(status);
+    }
+
     /// A screen that isn't wired up yet.
     fn placeholder(&mut self, ui: &mut egui::Ui, title: &str, phase: &str) {
         ui.heading(title);
@@ -720,6 +737,7 @@ impl eframe::App for RustRideApp {
                     }
                 }
                 SettingsAction::Cancel => self.navigate(Screen::Home),
+                SettingsAction::PrintKeyMap => self.print_key_map(),
             },
             Screen::WorkoutLibrary => {
                 self.workout_library_screen.trainer_connected = self.trainer_device.is_some();

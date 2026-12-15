@@ -3,7 +3,6 @@
 //! Bluetooth FTMS sensors, structured workouts in ERG mode, live metrics and ride
 //! recording.
 
-pub mod input;
 pub mod metrics;
 pub mod recording;
 pub mod ride;

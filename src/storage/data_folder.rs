@@ -12,8 +12,9 @@ use thiserror::Error;
 
 use crate::workouts::import::FileKind;
 
+use super::key_map::key_map_html;
 use super::safe_write::write_atomically;
-use super::settings::{Settings, SettingsError};
+use super::settings::{KeySettings, Settings, SettingsError};
 
 /// The settings file at the top of the data folder.
 pub const SETTINGS_FILE: &str = "settings.toml";
@@ -26,6 +27,8 @@ pub const ORIGINALS_DIR: &str = "originals";
 pub(crate) const NOT_LIBRARY: [&str; 2] = [ORIGINALS_DIR, "garmin/raw"];
 /// Where finished rides are saved as `.fit` files.
 pub const RIDES_DIR: &str = "rides";
+/// The printable key map, written on request.
+pub const KEY_MAP_FILE: &str = "key-map.html";
 
 /// Why the data folder couldn't be read or written.
 #[derive(Debug, Error)]
@@ -152,6 +155,19 @@ impl DataFolder {
                 source,
             }
         })
+    }
+
+    /// Write the printable key map for `keys`, replacing the last one. Returns its path.
+    pub fn write_key_map(&self, keys: &KeySettings) -> Result<PathBuf, DataFolderError> {
+        let path = self.root.join(KEY_MAP_FILE);
+        write_atomically(&path, key_map_html(keys).as_bytes()).map_err(|source| {
+            DataFolderError::Io {
+                action: "Could not write",
+                path: path.clone(),
+                source,
+            }
+        })?;
+        Ok(path)
     }
 
     /// Save a finished ride's `.fit` file in `rides/`, named after its start time and
@@ -291,6 +307,23 @@ mod tests {
 
     fn open(dir: &Path) -> (DataFolder, Settings) {
         DataFolder::open(dir, Settings::default).unwrap()
+    }
+
+    #[test]
+    fn the_key_map_is_written_to_the_folder_and_replaced_next_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let (folder, settings) = open(dir.path());
+        let path = folder.write_key_map(&settings.keys).unwrap();
+        assert_eq!(path, dir.path().join(KEY_MAP_FILE));
+        assert!(fs::read_to_string(&path)
+            .unwrap()
+            .contains("<kbd>Space</kbd>"));
+
+        let mut keys = settings.keys.clone();
+        keys.pause_resume = "P".to_string();
+        assert_eq!(folder.write_key_map(&keys).unwrap(), path);
+        let html = fs::read_to_string(&path).unwrap();
+        assert!(html.contains("<kbd>P</kbd>") && !html.contains("<kbd>Space</kbd>"));
     }
 
     #[test]

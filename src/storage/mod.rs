@@ -2,6 +2,7 @@
 pub mod config;
 pub mod data_folder;
 pub mod database;
+pub mod key_map;
 pub mod local;
 pub mod ride_files;
 pub mod safe_write;

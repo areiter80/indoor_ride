@@ -1,11 +1,14 @@
-//! Settings screen: rider profile (name, FTP, heart rate, weight), units and theme.
+//! Settings screen: rider profile (name, FTP, heart rate, weight), units and theme, and
+//! the ride's keys with a printable key map.
 //!
 //! The screen edits a copy of the profile and hands it back on Save; the app decides
 //! where to store it.
 
-use egui::{ComboBox, DragValue, RichText, Ui};
+use egui::{ComboBox, DragValue, RichText, ScrollArea, Ui};
 
 use crate::storage::config::{Theme, Units, UserProfile};
+use crate::storage::key_map::key_label;
+use crate::storage::settings::{KeySettings, RideKey};
 
 /// What the user did on the settings screen this frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,6 +19,8 @@ pub enum SettingsAction {
     Save,
     /// Discard changes and go back
     Cancel,
+    /// Write the printable key map and open it
+    PrintKeyMap,
 }
 
 /// Settings screen state.
@@ -26,15 +31,21 @@ pub struct SettingsScreen {
     draft: UserProfile,
     /// Validation message shown under the form
     error: Option<String>,
+    /// The ride's keys (set in settings.toml, shown here)
+    keys: KeySettings,
+    /// What happened to the last key map, set by the app
+    pub key_map_status: Option<String>,
 }
 
 impl SettingsScreen {
     /// Create the screen for the given profile.
-    pub fn new(profile: UserProfile) -> Self {
+    pub fn new(profile: UserProfile, keys: KeySettings) -> Self {
         Self {
             original: profile.clone(),
             draft: profile,
             error: None,
+            keys,
+            key_map_status: None,
         }
     }
 
@@ -78,6 +89,13 @@ impl SettingsScreen {
 
     /// Render the screen.
     pub fn show(&mut self, ui: &mut Ui) -> SettingsAction {
+        ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| self.show_contents(ui))
+            .inner
+    }
+
+    fn show_contents(&mut self, ui: &mut Ui) -> SettingsAction {
         let mut action = SettingsAction::None;
 
         ui.heading("Settings");
@@ -154,6 +172,31 @@ impl SettingsScreen {
             }
         });
 
+        ui.add_space(24.0);
+        ui.heading("Ride keys");
+        ui.label(
+            "Set BikeControl's buttons to send these keys; the Indoor Ride window must be in \
+             front. To change them, edit [keys] in settings.toml, then restart the app.",
+        );
+        ui.add_space(8.0);
+        egui::Grid::new("settings_keys")
+            .num_columns(2)
+            .spacing([24.0, 6.0])
+            .show(ui, |ui| {
+                for ride_key in RideKey::ALL {
+                    ui.label(ride_key.label());
+                    ui.label(RichText::new(key_label(self.keys.key(ride_key))).strong());
+                    ui.end_row();
+                }
+            });
+        ui.add_space(8.0);
+        if ui.button("Print key map").clicked() {
+            action = SettingsAction::PrintKeyMap;
+        }
+        if let Some(status) = &self.key_map_status {
+            ui.label(status);
+        }
+
         action
     }
 }
@@ -181,8 +224,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_ride_keys_and_the_key_map_button_are_shown() {
+        let keys = KeySettings {
+            shift_up: "F13".to_string(),
+            ..KeySettings::default()
+        };
+        let mut screen = SettingsScreen::new(UserProfile::default(), keys);
+        screen.key_map_status = Some("Opened key-map.html in the browser.".to_string());
+        let text = crate::ui::render_check::painted_text(|ui| {
+            screen.show(ui);
+        });
+        for expected in [
+            "Ride keys",
+            "Pause / resume",
+            "Space",
+            "Intensity +5%",
+            "Page Up",
+            "F13",
+            "End ride (press twice)",
+            "Print key map",
+            "Opened key-map.html in the browser.",
+        ] {
+            assert!(text.iter().any(|t| t == expected), "{expected} in {text:?}");
+        }
+    }
+
+    #[test]
     fn profile_recalculates_power_zones_from_ftp() {
-        let mut screen = SettingsScreen::new(UserProfile::default());
+        let mut screen = SettingsScreen::new(UserProfile::default(), KeySettings::default());
         screen.draft.ftp = 300;
         let profile = screen.profile();
         assert_eq!(profile.ftp, 300);
@@ -195,7 +264,7 @@ mod tests {
 
     #[test]
     fn validate_rejects_max_hr_below_resting() {
-        let mut screen = SettingsScreen::new(UserProfile::default());
+        let mut screen = SettingsScreen::new(UserProfile::default(), KeySettings::default());
         screen.draft.max_hr = Some(60);
         screen.draft.resting_hr = Some(70);
         assert!(screen.validate().is_err());
@@ -203,7 +272,7 @@ mod tests {
 
     #[test]
     fn reset_discards_edits() {
-        let mut screen = SettingsScreen::new(UserProfile::default());
+        let mut screen = SettingsScreen::new(UserProfile::default(), KeySettings::default());
         let original_ftp = screen.draft.ftp;
         screen.draft.ftp = original_ftp + 10;
         screen.reset();
@@ -214,7 +283,7 @@ mod tests {
     fn form_and_buttons_are_on_screen() {
         use crate::ui::render_check::{assert_shows, painted_text};
 
-        let mut screen = SettingsScreen::new(UserProfile::default());
+        let mut screen = SettingsScreen::new(UserProfile::default(), KeySettings::default());
         let texts = painted_text(|ui| {
             screen.show(ui);
         });
