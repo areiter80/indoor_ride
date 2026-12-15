@@ -29,6 +29,18 @@ pub const ZONE_NAMES: [&str; 7] = [
 ];
 
 impl ZoneBounds {
+    /// The zone (0 is zone 1) that `watts` falls in at `ftp_watts`: a zone's top belongs
+    /// to it.
+    pub fn zone_of(&self, watts: f64, ftp_watts: u16) -> usize {
+        // Snapped to a millionth of a percent, so a step written at a zone's edge (55% of
+        // an FTP of 213 is 117.15 W, which isn't exact in binary) stays in that zone.
+        let percent = (watts * 100.0 / f64::from(ftp_watts.max(1)) * 1e6).round() / 1e6;
+        self.tops
+            .iter()
+            .position(|&top| percent <= top)
+            .unwrap_or(6)
+    }
+
     /// Zone `zone`'s range (0 is zone 1), e.g. "55-75%"; the last is "150%+".
     pub fn range_text(&self, zone: usize) -> String {
         match zone {
@@ -148,15 +160,8 @@ pub fn workout_stats(workout: &Workout, ftp_watts: u16, zones: &ZoneBounds) -> W
     let mut zone_seconds = [0u32; 7];
     let mut stress = [0.0f64; 7];
     for &watts in &profile {
-        // Snapped to a millionth of a percent, so a step written at a zone's edge (55% of
-        // an FTP of 213 is 117.15 W, which isn't exact in binary) stays in that zone.
         let percent = (watts * 100.0 / ftp * 1e6).round() / 1e6;
-        let zone = zones
-            .tops
-            .iter()
-            .position(|&top| percent <= top)
-            .unwrap_or(6);
-        zone_seconds[zone] += 1;
+        zone_seconds[zones.zone_of(watts, ftp_watts)] += 1;
         stress[Tag::of(percent, zones) as usize] += (watts / ftp).powi(2);
     }
 

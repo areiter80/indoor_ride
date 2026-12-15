@@ -1,0 +1,294 @@
+//! Tests for the ride screen: what it shows, its colours and its keys.
+
+use super::*;
+use crate::ride::{Measurement, RideMessage};
+use crate::storage::settings::ZoneSettings;
+use crate::ui::render_check::{assert_shows, painted_text};
+
+fn screen() -> RideScreen {
+    RideScreen::new(
+        200,
+        ZoneSettings::default().bounds(),
+        KeySettings::default(),
+    )
+}
+
+fn view(phase: RidePhase) -> RideView {
+    RideView {
+        phase,
+        elapsed_seconds: 754,
+        distance_meters: 5000.0,
+        controls_trainer: true,
+        hold: Some(TrainerHold::Power(200)),
+        resistance_mode: false,
+        resistance_percent: 20,
+        spiral: false,
+        intensity_percent: 100,
+        ramping: false,
+        workout: Some(WorkoutProgress {
+            name: "Sweet spot".into(),
+            step: 2,
+            steps: 4,
+            step_elapsed_seconds: 60,
+            step_remaining_seconds: Some(125),
+            step_target_watts: Some(200),
+            free_ride: false,
+            cues: vec!["Stay seated".into()],
+            remaining_seconds: 3600,
+            complete: false,
+            next: Some(NextStep {
+                seconds: Some(180),
+                watts: Some((250, 250)),
+            }),
+        }),
+        current: Measurement {
+            power_watts: Some(198),
+            cadence_rpm: Some(91),
+            heart_rate_bpm: Some(142),
+            speed_kmh: Some(32.0),
+        },
+        messages: vec![RideMessage {
+            text: "The trainer didn't take the 200 W target: timeout".into(),
+            is_error: true,
+        }],
+    }
+}
+
+fn painted(screen: &mut RideScreen, view: &RideView, save: &SaveStatus) -> Vec<String> {
+    painted_text(|ui| {
+        screen.show(ui, "Sweet spot", view, save);
+    })
+}
+
+#[test]
+fn a_ride_shows_its_numbers_step_cue_next_step_messages_and_controls() {
+    let texts = painted(&mut screen(), &view(RidePhase::Riding), &SaveStatus::NotYet);
+    for needle in [
+        "Sweet spot",
+        "Step 2 of 4",
+        "ERG: zone 4, Threshold.",
+        "POWER",
+        "198",
+        "TARGET",
+        "200",
+        "STEP LEFT",
+        "2:05",
+        "HEART RATE",
+        "142",
+        "CADENCE",
+        "91",
+        "RIDE TIME",
+        "12:34",
+        "WORKOUT LEFT",
+        "1:00:00",
+        "Stay seated",
+        "Next: 3:00 at 250 W",
+        "didn't take the 200 W target",
+        "Dismiss messages (D)",
+        "Pause (Space)",
+        "Skip step (S)",
+        "End ride (E)",
+        "Intensity: Up arrow / Down arrow for 1%, Page Up / Page Down for 5%.",
+        "Shift: Right arrow / Left arrow.",
+        "ERG or resistance: M.",
+    ] {
+        assert_shows(&texts, needle);
+    }
+}
+
+#[test]
+fn resistance_spiral_ramp_and_intensity_say_so() {
+    let mut resistance = view(RidePhase::Riding);
+    resistance.hold = Some(TrainerHold::Resistance(25));
+    resistance.resistance_mode = true;
+    resistance.intensity_percent = 95;
+    let texts = painted(&mut screen(), &resistance, &SaveStatus::NotYet);
+    assert_shows(
+        &texts,
+        "Resistance mode: 25%, shift to change it.   Intensity 95%.",
+    );
+    assert_shows(&texts, "RESISTANCE");
+    assert_shows(&texts, "25%");
+
+    let mut spiral = view(RidePhase::Riding);
+    spiral.hold = Some(TrainerHold::Resistance(10));
+    spiral.spiral = true;
+    let texts = painted(&mut screen(), &spiral, &SaveStatus::NotYet);
+    assert_shows(&texts, "Spiral protection: ERG let go");
+
+    let mut ramping = view(RidePhase::Riding);
+    ramping.hold = Some(TrainerHold::Power(160));
+    ramping.ramping = true;
+    let texts = painted(&mut screen(), &ramping, &SaveStatus::NotYet);
+    assert_shows(&texts, "ERG: ramping up, now 160 W.");
+    assert_shows(&texts, "TARGET (RAMPING)");
+}
+
+#[test]
+fn a_lost_link_and_an_ended_ride_say_so() {
+    let mut screen = screen();
+    let texts = painted(&mut screen, &view(RidePhase::LinkLost), &SaveStatus::NotYet);
+    assert_shows(&texts, "TRAINER CONNECTION LOST");
+
+    let mut paused = view(RidePhase::Paused);
+    paused.hold = Some(TrainerHold::Power(50));
+    let texts = painted(&mut screen, &paused, &SaveStatus::NotYet);
+    assert_shows(&texts, "PAUSED");
+    assert_shows(&texts, "Paused: the trainer holds an easy 50 W.");
+    assert_shows(&texts, "Resume (Space)");
+
+    let saved = SaveStatus::Saved("/rides/2026-12-14 1800 Sweet spot.fit".into());
+    let texts = painted(&mut screen, &view(RidePhase::Ended), &saved);
+    assert_shows(&texts, "Saved to /rides/2026-12-14 1800 Sweet spot.fit");
+    assert_shows(&texts, "Back to Home");
+}
+
+#[test]
+fn a_free_ride_says_the_trainer_is_not_controlled() {
+    let mut free = view(RidePhase::Riding);
+    free.controls_trainer = false;
+    free.hold = None;
+    free.workout = None;
+    let texts = painted(&mut screen(), &free, &SaveStatus::NotYet);
+    assert_shows(&texts, "Free ride: the trainer isn't controlled.");
+    assert!(!texts.iter().any(|t| t.contains("Intensity:")));
+}
+
+#[test]
+fn an_open_ended_step_a_free_ride_step_and_a_ramp_next_say_so() {
+    let mut lap = view(RidePhase::Riding);
+    lap.hold = Some(TrainerHold::Resistance(20));
+    if let Some(workout) = lap.workout.as_mut() {
+        workout.step_remaining_seconds = None;
+        workout.free_ride = true;
+        workout.next = Some(NextStep {
+            seconds: Some(300),
+            watts: Some((150, 200)),
+        });
+    }
+    let texts = painted(&mut screen(), &lap, &SaveStatus::NotYet);
+    assert_shows(&texts, "OPEN STEP");
+    assert_shows(&texts, "Open-ended step: press S or Skip step to move on.");
+    assert_shows(
+        &texts,
+        "Free-ride step: resistance 20%, shift to change it.",
+    );
+    assert_shows(&texts, "Next: 5:00 ramp from 150 to 200 W");
+    assert_eq!(
+        next_line(&NextStep {
+            seconds: None,
+            watts: None
+        }),
+        "Next: open-ended step free ride"
+    );
+}
+
+#[test]
+fn the_background_is_the_targets_zone_while_riding_in_erg() {
+    let zones = ZoneSettings::default().bounds();
+    let zone = |view: &RideView| target_zone(view, 200, &zones);
+    let mut riding = view(RidePhase::Riding);
+    for (watts, expected) in [
+        (100, 1),
+        (110, 1),
+        (111, 2),
+        (200, 4),
+        (210, 4),
+        (240, 5),
+        (301, 7),
+    ] {
+        riding.hold = Some(TrainerHold::Power(watts));
+        assert_eq!(zone(&riding), Some(expected - 1), "{watts} W");
+    }
+
+    riding.hold = Some(TrainerHold::Power(200));
+    let mut paused = riding.clone();
+    paused.phase = RidePhase::Paused;
+    let mut resistance = riding.clone();
+    resistance.hold = Some(TrainerHold::Resistance(20));
+    let mut spiral = riding.clone();
+    spiral.spiral = true;
+    let mut free = riding.clone();
+    free.controls_trainer = false;
+    let mut complete = riding.clone();
+    complete.workout.as_mut().unwrap().complete = true;
+    for view in [paused, resistance, spiral, free, complete] {
+        assert_eq!(zone(&view), None);
+    }
+}
+
+#[test]
+fn keys_do_what_the_key_map_says() {
+    let mut screen = screen();
+    let riding = view(RidePhase::Riding);
+    let mut paused = view(RidePhase::Paused);
+    paused.hold = Some(TrainerHold::Power(50));
+    assert_eq!(
+        screen.on_key(RideKey::PauseResume, &riding),
+        Some(RideAction::Pause)
+    );
+    assert_eq!(
+        screen.on_key(RideKey::PauseResume, &paused),
+        Some(RideAction::Resume)
+    );
+    for (key, action) in [
+        (RideKey::SkipStep, RideAction::SkipStep),
+        (RideKey::IntensityUp1, RideAction::ChangeIntensity(1)),
+        (RideKey::IntensityDown1, RideAction::ChangeIntensity(-1)),
+        (RideKey::IntensityUp5, RideAction::ChangeIntensity(5)),
+        (RideKey::IntensityDown5, RideAction::ChangeIntensity(-5)),
+        (RideKey::ShiftUp, RideAction::ShiftUp),
+        (RideKey::ShiftDown, RideAction::ShiftDown),
+        (RideKey::SwitchMode, RideAction::SwitchMode),
+        (RideKey::DismissMessages, RideAction::DismissMessages),
+    ] {
+        assert_eq!(screen.on_key(key, &riding), Some(action), "{key:?}");
+    }
+}
+
+#[test]
+fn ending_by_key_takes_two_presses_in_a_row() {
+    let mut screen = screen();
+    let riding = view(RidePhase::Riding);
+    assert_eq!(screen.on_key(RideKey::EndRide, &riding), None);
+    let texts = painted(&mut screen, &riding, &SaveStatus::NotYet);
+    assert_shows(&texts, "End the ride and save it? Press E again, or");
+    assert_shows(&texts, "Keep riding");
+    assert_eq!(
+        screen.on_key(RideKey::EndRide, &riding),
+        Some(RideAction::End)
+    );
+
+    // Another key in between calls it off (and does its own thing).
+    assert_eq!(screen.on_key(RideKey::EndRide, &riding), None);
+    assert_eq!(
+        screen.on_key(RideKey::IntensityUp1, &riding),
+        Some(RideAction::ChangeIntensity(1))
+    );
+    assert_eq!(screen.on_key(RideKey::EndRide, &riding), None);
+}
+
+#[test]
+fn keys_that_do_not_apply_do_nothing() {
+    let mut screen = screen();
+    let mut free = view(RidePhase::Riding);
+    free.controls_trainer = false;
+    free.workout = None;
+    for key in [
+        RideKey::IntensityUp1,
+        RideKey::ShiftUp,
+        RideKey::SwitchMode,
+        RideKey::SkipStep,
+    ] {
+        assert_eq!(screen.on_key(key, &free), None, "{key:?}");
+    }
+    let ended = view(RidePhase::Ended);
+    assert_eq!(screen.on_key(RideKey::PauseResume, &ended), None);
+    assert_eq!(screen.on_key(RideKey::EndRide, &ended), None);
+}
+
+#[test]
+fn clock_formats_minutes_and_hours() {
+    assert_eq!(clock(65), "1:05");
+    assert_eq!(clock(3600), "1:00:00");
+}

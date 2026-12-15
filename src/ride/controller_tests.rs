@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::trainer::FakeTrainer;
-use crate::workouts::types::{Power, Step, Target};
+use crate::workouts::types::{Power, PowerRange, Step, Target};
 use chrono::TimeZone;
 
 const LOW: u16 = 50;
@@ -926,4 +926,39 @@ fn the_steps_cues_are_shown_with_it() {
     assert_eq!(ride.view(at(0)).workout.unwrap().cues, ["Spin easy"]);
     ride_for(&mut ride, 1, 5);
     assert!(ride.view(at(5)).workout.unwrap().cues.is_empty());
+}
+
+#[test]
+fn the_next_step_is_previewed_at_the_current_intensity() {
+    let workout = Workout::from_steps(
+        "Next",
+        vec![
+            step(10, 100),
+            Step::seconds(20, Target::Ramp(PowerRange::Watts(150, 250))),
+            Step::lap(Target::FreeRide),
+        ],
+    );
+    let mut ride = RideController::new(FakeTrainer::new(), settings(), Some(workout)).unwrap();
+    ride.start(at(0), wall(0)).unwrap();
+    let next = |ride: &RideController<FakeTrainer>| ride.view(at(0)).workout.unwrap().next;
+    assert_eq!(
+        next(&ride),
+        Some(NextStep {
+            seconds: Some(20),
+            watts: Some((150, 250)),
+        })
+    );
+    ride.change_intensity(-10).unwrap();
+    assert_eq!(next(&ride).unwrap().watts, Some((135, 225)));
+
+    ride.skip_step().unwrap();
+    assert_eq!(
+        next(&ride),
+        Some(NextStep {
+            seconds: None,
+            watts: None,
+        })
+    );
+    ride.skip_step().unwrap();
+    assert_eq!(next(&ride), None);
 }

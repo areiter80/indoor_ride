@@ -560,7 +560,11 @@ impl RustRideApp {
         Ok(ActiveRide {
             title: choice.title(),
             handle,
-            screen: RideScreen::new(),
+            screen: RideScreen::new(
+                self.settings.rider.ftp_watts,
+                self.settings.zones.bounds(),
+                self.settings.keys.clone(),
+            ),
             save: SaveStatus::NotYet,
         })
     }
@@ -576,29 +580,38 @@ impl RustRideApp {
             }
         }
         let view = ride.handle.view();
-        let action = ride.screen.show(ui, &ride.title, &view, &ride.save);
-        if action != RideAction::None {
+        let mut done = false;
+        for action in ride.screen.show(ui, &ride.title, &view, &ride.save) {
             tracing::info!(
                 "Ride screen: {action:?} at {} s ({:?})",
                 view.elapsed_seconds,
                 view.phase
             );
-        }
-        match action {
-            RideAction::None => {}
-            RideAction::Pause => ride.handle.request(RideRequest::Pause),
-            RideAction::Resume => ride.handle.request(RideRequest::Resume),
-            RideAction::SkipStep => ride.handle.request(RideRequest::SkipStep),
-            RideAction::DismissMessages => ride.handle.request(RideRequest::DismissMessages),
-            RideAction::End => ride.handle.end(),
-            RideAction::Done => {
-                // Leave only once the file is written (the save happens the frame the
-                // end arrives, which is before the screen offers Done).
-                if ride.save != SaveStatus::NotYet {
-                    self.ride = None;
-                    self.navigate(Screen::Home);
+            let request = match action {
+                RideAction::Pause => RideRequest::Pause,
+                RideAction::Resume => RideRequest::Resume,
+                RideAction::SkipStep => RideRequest::SkipStep,
+                RideAction::DismissMessages => RideRequest::DismissMessages,
+                RideAction::ChangeIntensity(by) => RideRequest::ChangeIntensity(by),
+                RideAction::ShiftUp => RideRequest::ShiftUp,
+                RideAction::ShiftDown => RideRequest::ShiftDown,
+                RideAction::SwitchMode => RideRequest::SwitchMode,
+                RideAction::End => {
+                    ride.handle.end();
+                    continue;
                 }
-            }
+                RideAction::Done => {
+                    // Leave only once the file is written (the save happens the frame the
+                    // end arrives, which is before the screen offers Done).
+                    done = ride.save != SaveStatus::NotYet;
+                    continue;
+                }
+            };
+            ride.handle.request(request);
+        }
+        if done {
+            self.ride = None;
+            self.navigate(Screen::Home);
         }
     }
 

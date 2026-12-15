@@ -6,8 +6,8 @@ pub mod driver;
 pub mod plan;
 
 pub use controller::{
-    FinishedRide, Measurement, RideController, RideError, RideMessage, RidePhase, RideSettings,
-    RideSound, RideView, SpiralRules, TrainerHold, WorkoutProgress,
+    FinishedRide, Measurement, NextStep, RideController, RideError, RideMessage, RidePhase,
+    RideSettings, RideSound, RideView, SpiralRules, TrainerHold, WorkoutProgress,
 };
 pub use driver::{RideHandle, RideRequest, SoundSink};
 

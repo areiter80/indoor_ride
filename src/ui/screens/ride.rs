@@ -1,20 +1,31 @@
-//! The ride screen: shows what the ride controller reports and returns what the rider
-//! asked for. This is the Phase 1 screen; Phase 4 makes it the TV-readable one.
+//! The ride screen, made to be read from across the room: big numbers for power, the
+//! target and the time left in the step, then heart rate, cadence and the times, the
+//! step's cues and a look at the next step. The background takes the colour of the
+//! target's zone. It renders what the ride controller reports and returns what the rider
+//! asked for, by button or by key (the key map in `settings.toml`).
 
-use egui::{Color32, RichText, Ui};
+use egui::{Button, Color32, CornerRadius, Frame, Margin, RichText, Ui, WidgetText};
 
-use crate::ride::{RidePhase, RideView, TrainerHold, WorkoutProgress};
-use crate::ui::widgets::{MetricDisplay, MetricSize};
+use crate::metrics::workout_stats::{ZoneBounds, ZONE_NAMES};
+use crate::ride::{NextStep, RidePhase, RideView, TrainerHold, WorkoutProgress};
+use crate::storage::key_map::key_label;
+use crate::storage::settings::{KeySettings, RideKey};
+use crate::ui::keys;
 
-/// What the rider asked for this frame.
+/// What the rider asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RideAction {
-    None,
     Pause,
     Resume,
     SkipStep,
     End,
     DismissMessages,
+    /// Scale the workout's targets by this many percent more (or less).
+    ChangeIntensity(i16),
+    ShiftUp,
+    ShiftDown,
+    /// ERG to resistance mode, or back.
+    SwitchMode,
     /// Leave the screen after the ride ended.
     Done,
 }
@@ -30,166 +41,415 @@ pub enum SaveStatus {
     Failed(String),
 }
 
-const ERROR_RED: Color32 = Color32::from_rgb(234, 67, 53);
-const WARNING_AMBER: Color32 = Color32::from_rgb(251, 188, 4);
+/// Zones 1 to 7: grey, blue, green, yellow, orange, red, purple, each dark enough for
+/// white numbers.
+const ZONE_COLOURS: [Color32; 7] = [
+    Color32::from_rgb(0x4a, 0x4f, 0x57),
+    Color32::from_rgb(0x1f, 0x4e, 0x8c),
+    Color32::from_rgb(0x1e, 0x6b, 0x3a),
+    Color32::from_rgb(0x8a, 0x6d, 0x00),
+    Color32::from_rgb(0xa0, 0x46, 0x1a),
+    Color32::from_rgb(0x9b, 0x1c, 0x1c),
+    Color32::from_rgb(0x5b, 0x2a, 0x86),
+];
+/// Paused, not in ERG, or no target.
+const NEUTRAL: Color32 = Color32::from_rgb(0x2b, 0x2f, 0x36);
+const TEXT: Color32 = Color32::WHITE;
+const ERROR_TEXT: Color32 = Color32::from_rgb(0xff, 0x8a, 0x80);
+const WARNING_TEXT: Color32 = Color32::from_rgb(0xff, 0xd5, 0x4f);
 
 /// Ride screen state.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct RideScreen {
     /// Asking "End the ride?"
     confirm_end: bool,
+    ftp_watts: u16,
+    zones: ZoneBounds,
+    keys: KeySettings,
 }
 
 impl RideScreen {
-    pub fn new() -> Self {
-        Self::default()
+    /// A screen colouring targets by `zones` at `ftp_watts`, with the rider's keys.
+    pub fn new(ftp_watts: u16, zones: ZoneBounds, keys: KeySettings) -> Self {
+        Self {
+            confirm_end: false,
+            ftp_watts,
+            zones,
+            keys,
+        }
     }
 
-    /// Render the screen.
+    /// Render the screen. Returns what the rider asked for this frame, in order.
     pub fn show(
         &mut self,
         ui: &mut Ui,
         title: &str,
         view: &RideView,
         save: &SaveStatus,
-    ) -> RideAction {
-        let mut action = RideAction::None;
+    ) -> Vec<RideAction> {
+        let mut actions: Vec<RideAction> = ui
+            .input(|input| keys::pressed(input, &self.keys))
+            .into_iter()
+            .filter_map(|key| self.on_key(key, view))
+            .collect();
 
-        if ui.input(|i| i.key_pressed(egui::Key::Space)) {
-            action = match view.phase {
-                RidePhase::Riding => RideAction::Pause,
-                RidePhase::Paused => RideAction::Resume,
-                _ => RideAction::None,
-            };
-        }
+        let zone = target_zone(view, self.ftp_watts, &self.zones);
+        Frame::new()
+            .fill(zone.map_or(NEUTRAL, |zone| ZONE_COLOURS[zone]))
+            .inner_margin(Margin::same(16))
+            .show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                ui.style_mut().visuals = egui::Visuals::dark();
+                ui.visuals_mut().override_text_color = Some(TEXT);
+                self.draw(ui, title, view, zone, save, &mut actions);
+            });
+        actions
+    }
 
-        ui.horizontal(|ui| {
-            ui.heading(title);
-            ui.add_space(16.0);
-            if let Some((text, color)) = phase_banner(view.phase) {
-                ui.label(RichText::new(text).size(20.0).strong().color(color));
-            }
-        });
-        ui.label(erg_line(view));
-        ui.add_space(12.0);
+    fn draw(
+        &mut self,
+        ui: &mut Ui,
+        title: &str,
+        view: &RideView,
+        zone: Option<usize>,
+        save: &SaveStatus,
+        actions: &mut Vec<RideAction>,
+    ) {
+        // The numbers grow with the window, for a TV across the room.
+        let big = (ui.available_width() / 8.0)
+            .min(ui.available_height() / 5.5)
+            .clamp(40.0, 220.0);
+        let medium = big * 0.5;
+        let small = (big * 0.2).max(16.0);
 
         ui.horizontal_wrapped(|ui| {
-            MetricDisplay::power(view.current.power_watts)
-                .with_size(MetricSize::Large)
-                .show(ui);
-            let target = match view.hold {
-                Some(TrainerHold::Power(watts)) => watts.to_string(),
-                _ => "--".to_string(),
-            };
-            MetricDisplay::new(target, "W", "Target")
-                .with_size(MetricSize::Large)
-                .show(ui);
-            MetricDisplay::cadence(view.current.cadence_rpm)
-                .with_size(MetricSize::Large)
-                .show(ui);
-            MetricDisplay::heart_rate(view.current.heart_rate_bpm)
-                .with_size(MetricSize::Large)
-                .show(ui);
-            MetricDisplay::duration(view.elapsed_seconds)
-                .with_size(MetricSize::Large)
-                .show(ui);
+            ui.label(RichText::new(title).size(small * 1.2).strong());
+            if let Some(workout) = view.workout.as_ref().filter(|w| !w.complete) {
+                ui.add_space(12.0);
+                let step = format!("Step {} of {}", workout.step, workout.steps);
+                ui.label(RichText::new(step).size(small * 1.2));
+            }
+            if let Some((text, colour)) = phase_banner(view.phase) {
+                ui.add_space(12.0);
+                ui.label(RichText::new(text).size(small * 1.2).strong().color(colour));
+            }
+        });
+        ui.label(RichText::new(mode_line(view, zone)).size(small * 1.1));
+        ui.add_space(8.0);
+
+        ui.columns(3, |columns| {
+            let power = number(view.current.power_watts);
+            tile(&mut columns[0], "POWER", &power, big, small);
+            let (label, value) = target_tile(view);
+            tile(&mut columns[1], label, &value, big, small);
+            let (label, value) = step_tile(view.workout.as_ref());
+            tile(&mut columns[2], label, &value, big, small);
+        });
+        ui.add_space(8.0);
+        let count = if view.workout.is_some() { 4 } else { 3 };
+        ui.columns(count, |columns| {
+            let heart_rate = number(view.current.heart_rate_bpm);
+            tile(&mut columns[0], "HEART RATE", &heart_rate, medium, small);
+            let cadence = number(view.current.cadence_rpm);
+            tile(&mut columns[1], "CADENCE", &cadence, medium, small);
+            let ride_time = clock(view.elapsed_seconds);
+            tile(&mut columns[2], "RIDE TIME", &ride_time, medium, small);
+            if let Some(workout) = &view.workout {
+                let left = clock(workout.remaining_seconds);
+                tile(&mut columns[3], "WORKOUT LEFT", &left, medium, small);
+            }
         });
 
         if let Some(workout) = &view.workout {
             ui.add_space(8.0);
-            ui.label(RichText::new(workout_line(workout)).size(18.0));
-            if workout.free_ride && !workout.complete {
-                ui.label(
-                    RichText::new(
-                        "Free ride: the trainer holds the easy low target until resistance \
-                         mode is added.",
-                    )
-                    .size(16.0),
-                );
-            }
             for cue in &workout.cues {
-                ui.label(RichText::new(cue).size(18.0).strong());
+                ui.label(RichText::new(cue).size(medium * 0.6).strong());
+            }
+            if !workout.complete && workout.step_remaining_seconds.is_none() {
+                let skip = key_label(self.keys.key(RideKey::SkipStep));
+                let text = format!("Open-ended step: press {skip} or Skip step to move on.");
+                ui.label(RichText::new(text).size(small * 1.1));
+            }
+            if let Some(next) = workout.next.filter(|_| !workout.complete) {
+                ui.label(RichText::new(next_line(&next)).size(small * 1.1));
             }
         }
 
         if !view.messages.is_empty() {
-            ui.add_space(12.0);
-            for message in &view.messages {
-                let text = RichText::new(&message.text).size(16.0);
-                ui.label(if message.is_error {
-                    text.color(ERROR_RED)
-                } else {
-                    text
+            ui.add_space(8.0);
+            Frame::new()
+                .fill(Color32::from_black_alpha(170))
+                .inner_margin(Margin::same(8))
+                .corner_radius(CornerRadius::same(6))
+                .show(ui, |ui| {
+                    for message in &view.messages {
+                        let text = RichText::new(&message.text).size(small);
+                        ui.label(if message.is_error {
+                            text.color(ERROR_TEXT)
+                        } else {
+                            text
+                        });
+                    }
+                    let dismiss = self.with_key("Dismiss messages", RideKey::DismissMessages);
+                    if ui.add(button(dismiss, small)).clicked() {
+                        actions.push(RideAction::DismissMessages);
+                    }
                 });
-            }
-            if ui.button("Dismiss messages").clicked() {
-                action = RideAction::DismissMessages;
-            }
         }
 
-        ui.add_space(16.0);
+        ui.add_space(12.0);
+        self.controls(ui, view, save, small, actions);
+    }
+
+    /// The buttons, and which keys do what.
+    fn controls(
+        &mut self,
+        ui: &mut Ui,
+        view: &RideView,
+        save: &SaveStatus,
+        small: f32,
+        actions: &mut Vec<RideAction>,
+    ) {
         if view.phase == RidePhase::Ended {
-            ui.label(RichText::new(save_line(save)).size(16.0));
-            if ui.button("Back to Home").clicked() {
-                action = RideAction::Done;
+            ui.label(RichText::new(save_line(save)).size(small));
+            if ui.add(button("Back to Home", small)).clicked() {
+                actions.push(RideAction::Done);
             }
-        } else if self.confirm_end {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("End the ride and save it?").size(18.0));
-                if ui.button("End ride").clicked() {
-                    self.confirm_end = false;
-                    action = RideAction::End;
-                }
-                if ui.button("Keep riding").clicked() {
-                    self.confirm_end = false;
-                }
-            });
-        } else {
-            ui.horizontal(|ui| {
-                match view.phase {
-                    RidePhase::Riding if ui.button("Pause (Space)").clicked() => {
-                        action = RideAction::Pause;
-                    }
-                    RidePhase::Paused if ui.button("Resume (Space)").clicked() => {
-                        action = RideAction::Resume;
-                    }
-                    _ => {}
-                }
-                let can_skip = view.workout.as_ref().is_some_and(|w| {
-                    !w.complete && (w.steps > 1 || w.step_remaining_seconds.is_none())
-                }) && matches!(view.phase, RidePhase::Riding | RidePhase::Paused);
-                if can_skip && ui.button("Skip step").clicked() {
-                    action = RideAction::SkipStep;
-                }
-                if ui.button("End ride").clicked() {
-                    self.confirm_end = true;
-                }
-            });
+            return;
         }
+        if self.confirm_end {
+            ui.horizontal_wrapped(|ui| {
+                let end = key_label(self.keys.key(RideKey::EndRide));
+                let text = format!("End the ride and save it? Press {end} again, or");
+                ui.label(RichText::new(text).size(small).color(WARNING_TEXT));
+                if ui.add(button("End ride", small)).clicked() {
+                    self.confirm_end = false;
+                    actions.push(RideAction::End);
+                }
+                if ui.add(button("Keep riding", small)).clicked() {
+                    self.confirm_end = false;
+                }
+            });
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
+            match view.phase {
+                RidePhase::Riding => {
+                    let pause = self.with_key("Pause", RideKey::PauseResume);
+                    if ui.add(button(pause, small)).clicked() {
+                        actions.push(RideAction::Pause);
+                    }
+                }
+                RidePhase::Paused => {
+                    let resume = self.with_key("Resume", RideKey::PauseResume);
+                    if ui.add(button(resume, small)).clicked() {
+                        actions.push(RideAction::Resume);
+                    }
+                }
+                _ => {}
+            }
+            let skip = self.with_key("Skip step", RideKey::SkipStep);
+            if can_skip(view) && ui.add(button(skip, small)).clicked() {
+                actions.push(RideAction::SkipStep);
+            }
+            if ui
+                .add(button(self.with_key("End ride", RideKey::EndRide), small))
+                .clicked()
+            {
+                self.confirm_end = true;
+            }
+        });
+        if view.controls_trainer {
+            let key = |action| key_label(self.keys.key(action));
+            let hint = format!(
+                "Intensity: {} / {} for 1%, {} / {} for 5%.   Shift: {} / {}.   \
+                 ERG or resistance: {}.",
+                key(RideKey::IntensityUp1),
+                key(RideKey::IntensityDown1),
+                key(RideKey::IntensityUp5),
+                key(RideKey::IntensityDown5),
+                key(RideKey::ShiftUp),
+                key(RideKey::ShiftDown),
+                key(RideKey::SwitchMode),
+            );
+            ui.label(RichText::new(hint).size(small * 0.8));
+        }
+    }
 
-        action
+    /// A button's text with its key, e.g. "Pause (Space)".
+    fn with_key(&self, text: &str, action: RideKey) -> String {
+        format!("{text} ({})", key_label(self.keys.key(action)))
+    }
+
+    /// What a key press asks for. End needs two presses in a row; any other key in
+    /// between calls the end off.
+    fn on_key(&mut self, key: RideKey, view: &RideView) -> Option<RideAction> {
+        if key != RideKey::EndRide {
+            self.confirm_end = false;
+        }
+        if key == RideKey::DismissMessages {
+            return Some(RideAction::DismissMessages);
+        }
+        let live = matches!(
+            view.phase,
+            RidePhase::Riding | RidePhase::Paused | RidePhase::LinkLost
+        );
+        if !live {
+            return None;
+        }
+        let controls = view.controls_trainer;
+        match key {
+            RideKey::PauseResume => match view.phase {
+                RidePhase::Riding => Some(RideAction::Pause),
+                RidePhase::Paused => Some(RideAction::Resume),
+                _ => None,
+            },
+            RideKey::SkipStep => can_skip(view).then_some(RideAction::SkipStep),
+            RideKey::IntensityUp1 => controls.then_some(RideAction::ChangeIntensity(1)),
+            RideKey::IntensityDown1 => controls.then_some(RideAction::ChangeIntensity(-1)),
+            RideKey::IntensityUp5 => controls.then_some(RideAction::ChangeIntensity(5)),
+            RideKey::IntensityDown5 => controls.then_some(RideAction::ChangeIntensity(-5)),
+            RideKey::ShiftUp => controls.then_some(RideAction::ShiftUp),
+            RideKey::ShiftDown => controls.then_some(RideAction::ShiftDown),
+            RideKey::SwitchMode => controls.then_some(RideAction::SwitchMode),
+            RideKey::EndRide => {
+                if self.confirm_end {
+                    self.confirm_end = false;
+                    Some(RideAction::End)
+                } else {
+                    self.confirm_end = true;
+                    None
+                }
+            }
+            RideKey::DismissMessages => Some(RideAction::DismissMessages),
+        }
+    }
+}
+
+/// A button big enough to hit from the bike.
+fn button(text: impl Into<String>, size: f32) -> Button<'static> {
+    Button::new(WidgetText::from(RichText::new(text.into()).size(size)))
+        .min_size(egui::vec2(size * 4.0, size * 2.0))
+}
+
+/// A label over a big number.
+fn tile(ui: &mut Ui, label: &str, value: &str, size: f32, label_size: f32) {
+    ui.vertical_centered(|ui| {
+        ui.label(RichText::new(label).size(label_size));
+        ui.label(RichText::new(value).size(size).monospace().strong());
+    });
+}
+
+/// The zone (0 is zone 1) of the ERG target being held while riding a workout; None
+/// when paused, outside ERG, or once the workout is complete. The background takes its
+/// colour.
+fn target_zone(view: &RideView, ftp_watts: u16, zones: &ZoneBounds) -> Option<usize> {
+    let complete = view.workout.as_ref().is_some_and(|w| w.complete);
+    if view.phase != RidePhase::Riding || !view.controls_trainer || view.spiral || complete {
+        return None;
+    }
+    match view.hold {
+        Some(TrainerHold::Power(watts)) => Some(zones.zone_of(f64::from(watts), ftp_watts).min(6)),
+        _ => None,
     }
 }
 
 fn phase_banner(phase: RidePhase) -> Option<(&'static str, Color32)> {
     match phase {
         RidePhase::Ready | RidePhase::Riding => None,
-        RidePhase::Paused => Some(("PAUSED", WARNING_AMBER)),
-        RidePhase::LinkLost => Some(("TRAINER CONNECTION LOST: the clock is stopped", ERROR_RED)),
-        RidePhase::Ended => Some(("ENDED", WARNING_AMBER)),
+        RidePhase::Paused => Some(("PAUSED", WARNING_TEXT)),
+        RidePhase::LinkLost => Some(("TRAINER CONNECTION LOST: the clock is stopped", ERROR_TEXT)),
+        RidePhase::Ended => Some(("ENDED", WARNING_TEXT)),
     }
 }
 
-fn erg_line(view: &RideView) -> String {
+/// How the trainer is being controlled, in words.
+fn mode_line(view: &RideView, zone: Option<usize>) -> String {
     if !view.controls_trainer {
         return "Free ride: the trainer isn't controlled.".to_string();
     }
-    match (view.ramping, view.hold) {
-        (true, Some(TrainerHold::Power(watts))) => format!("ERG: ramping back up, now {watts} W"),
-        (false, Some(TrainerHold::Power(watts))) => format!("ERG: holding {watts} W"),
-        (_, Some(TrainerHold::Resistance(percent))) => format!("Resistance: {percent}%"),
-        (_, None) => "ERG: no target in force".to_string(),
+    let free_ride_step = view
+        .workout
+        .as_ref()
+        .is_some_and(|w| w.free_ride && !w.complete);
+    let mode = match view.hold {
+        Some(TrainerHold::Power(watts)) if view.phase == RidePhase::Paused => {
+            format!("Paused: the trainer holds an easy {watts} W.")
+        }
+        _ if view.spiral => {
+            "Spiral protection: ERG let go until your cadence comes back up.".to_string()
+        }
+        Some(TrainerHold::Resistance(percent)) if free_ride_step => {
+            format!("Free-ride step: resistance {percent}%, shift to change it.")
+        }
+        Some(TrainerHold::Resistance(percent)) => {
+            format!("Resistance mode: {percent}%, shift to change it.")
+        }
+        Some(TrainerHold::Power(watts)) if view.ramping => {
+            format!("ERG: ramping up, now {watts} W.")
+        }
+        Some(TrainerHold::Power(_)) => match zone {
+            Some(zone) => format!("ERG: zone {}, {}.", zone + 1, ZONE_NAMES[zone]),
+            None => "ERG.".to_string(),
+        },
+        None => "ERG: no target in force.".to_string(),
+    };
+    if view.intensity_percent == 100 {
+        mode
+    } else {
+        format!("{mode}   Intensity {}%.", view.intensity_percent)
     }
+}
+
+fn target_tile(view: &RideView) -> (&'static str, String) {
+    if !view.controls_trainer {
+        return ("TARGET", "--".to_string());
+    }
+    match view.hold {
+        Some(TrainerHold::Power(watts)) => (
+            if view.ramping {
+                "TARGET (RAMPING)"
+            } else {
+                "TARGET"
+            },
+            watts.to_string(),
+        ),
+        Some(TrainerHold::Resistance(percent)) => ("RESISTANCE", format!("{percent}%")),
+        None => ("TARGET", "--".to_string()),
+    }
+}
+
+fn step_tile(workout: Option<&WorkoutProgress>) -> (&'static str, String) {
+    match workout {
+        None => ("STEP LEFT", "--".to_string()),
+        Some(workout) if workout.complete => ("WORKOUT", "Done".to_string()),
+        Some(workout) => match workout.step_remaining_seconds {
+            Some(left) => ("STEP LEFT", clock(left)),
+            None => ("OPEN STEP", clock(workout.step_elapsed_seconds)),
+        },
+    }
+}
+
+fn can_skip(view: &RideView) -> bool {
+    view.workout
+        .as_ref()
+        .is_some_and(|w| !w.complete && (w.steps > 1 || w.step_remaining_seconds.is_none()))
+        && matches!(view.phase, RidePhase::Riding | RidePhase::Paused)
+}
+
+fn next_line(next: &NextStep) -> String {
+    let length = next
+        .seconds
+        .map_or_else(|| "open-ended step".to_string(), clock);
+    match next.watts {
+        None => format!("Next: {length} free ride"),
+        Some((from, to)) if from == to => format!("Next: {length} at {from} W"),
+        Some((from, to)) => format!("Next: {length} ramp from {from} to {to} W"),
+    }
+}
+
+fn number<T: ToString>(value: Option<T>) -> String {
+    value.map_or_else(|| "--".to_string(), |v| v.to_string())
 }
 
 fn save_line(save: &SaveStatus) -> String {
@@ -198,26 +458,6 @@ fn save_line(save: &SaveStatus) -> String {
         SaveStatus::Saved(path) => format!("Saved to {path}"),
         SaveStatus::NothingRecorded => "Nothing was recorded, so there is no ride file.".into(),
         SaveStatus::Failed(error) => format!("The ride could not be saved: {error}"),
-    }
-}
-
-/// Where the rider is in the workout, in words.
-fn workout_line(workout: &WorkoutProgress) -> String {
-    if workout.complete {
-        return "Workout complete".to_string();
-    }
-    let step = format!("Step {} of {}", workout.step, workout.steps);
-    match workout.step_remaining_seconds {
-        Some(left) => format!(
-            "{step}: {} left in this step, {} left in the workout",
-            clock(left),
-            clock(workout.remaining_seconds),
-        ),
-        None => format!(
-            "{step}: open-ended, {} so far; press Skip step to move on. {} left after it",
-            clock(workout.step_elapsed_seconds),
-            clock(workout.remaining_seconds),
-        ),
     }
 }
 
@@ -232,127 +472,5 @@ fn clock(seconds: u32) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::ride::{Measurement, RideMessage};
-    use crate::ui::render_check::{assert_shows, painted_text};
-
-    fn view(phase: RidePhase) -> RideView {
-        RideView {
-            phase,
-            elapsed_seconds: 754,
-            distance_meters: 5000.0,
-            controls_trainer: true,
-            hold: Some(TrainerHold::Power(200)),
-            resistance_mode: false,
-            resistance_percent: 20,
-            spiral: false,
-            intensity_percent: 100,
-            ramping: false,
-            workout: Some(WorkoutProgress {
-                name: "Sweet spot".into(),
-                step: 2,
-                steps: 4,
-                step_elapsed_seconds: 60,
-                step_remaining_seconds: Some(125),
-                step_target_watts: Some(200),
-                free_ride: false,
-                cues: vec!["Stay seated".into()],
-                remaining_seconds: 3600,
-                complete: false,
-            }),
-            current: Measurement {
-                power_watts: Some(198),
-                cadence_rpm: Some(91),
-                heart_rate_bpm: Some(142),
-                speed_kmh: Some(32.0),
-            },
-            messages: vec![RideMessage {
-                text: "The trainer didn't take the 200 W target: timeout".into(),
-                is_error: true,
-            }],
-        }
-    }
-
-    #[test]
-    fn a_ride_shows_its_numbers_step_messages_and_controls() {
-        let mut screen = RideScreen::new();
-        let view = view(RidePhase::Riding);
-        let texts = painted_text(|ui| {
-            screen.show(ui, "Sweet spot", &view, &SaveStatus::NotYet);
-        });
-        for needle in [
-            "Sweet spot",
-            "198",
-            "Target",
-            "91",
-            "142",
-            "12:34",
-            "ERG: holding 200 W",
-            "Step 2 of 4: 2:05 left in this step, 1:00:00 left in the workout",
-            "Stay seated",
-            "didn't take the 200 W target",
-            "Pause (Space)",
-            "Skip step",
-            "End ride",
-        ] {
-            assert_shows(&texts, needle);
-        }
-    }
-
-    #[test]
-    fn a_lost_link_and_an_ended_ride_say_so() {
-        let mut screen = RideScreen::new();
-        let lost = view(RidePhase::LinkLost);
-        let texts = painted_text(|ui| {
-            screen.show(ui, "Sweet spot", &lost, &SaveStatus::NotYet);
-        });
-        assert_shows(&texts, "TRAINER CONNECTION LOST");
-
-        let ended = view(RidePhase::Ended);
-        let saved = SaveStatus::Saved("/rides/2026-12-14 1800 Sweet spot.fit".into());
-        let texts = painted_text(|ui| {
-            screen.show(ui, "Sweet spot", &ended, &saved);
-        });
-        assert_shows(&texts, "Saved to /rides/2026-12-14 1800 Sweet spot.fit");
-        assert_shows(&texts, "Back to Home");
-    }
-
-    #[test]
-    fn a_free_ride_says_the_trainer_is_not_controlled() {
-        let mut screen = RideScreen::new();
-        let mut free = view(RidePhase::Riding);
-        free.controls_trainer = false;
-        free.workout = None;
-        let texts = painted_text(|ui| {
-            screen.show(ui, "Free ride", &free, &SaveStatus::NotYet);
-        });
-        assert_shows(&texts, "Free ride: the trainer isn't controlled.");
-    }
-
-    #[test]
-    fn a_lap_step_and_a_free_ride_step_say_so() {
-        let mut screen = RideScreen::new();
-        let mut lap = view(RidePhase::Riding);
-        if let Some(workout) = lap.workout.as_mut() {
-            workout.step_remaining_seconds = None;
-            workout.free_ride = true;
-        }
-        let texts = painted_text(|ui| {
-            screen.show(ui, "Sweet spot", &lap, &SaveStatus::NotYet);
-        });
-        assert_shows(
-            &texts,
-            "Step 2 of 4: open-ended, 1:00 so far; press Skip step to move on. 1:00:00 left \
-             after it",
-        );
-        assert_shows(&texts, "Free ride: the trainer holds the easy low target");
-        assert_shows(&texts, "Skip step");
-    }
-
-    #[test]
-    fn clock_formats_minutes_and_hours() {
-        assert_eq!(clock(65), "1:05");
-        assert_eq!(clock(3600), "1:00:00");
-    }
-}
+#[path = "ride_tests.rs"]
+mod tests;

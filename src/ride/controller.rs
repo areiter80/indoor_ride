@@ -176,6 +176,18 @@ pub struct WorkoutProgress {
     /// What's left of the fixed-length steps (lap steps count none).
     pub remaining_seconds: u32,
     pub complete: bool,
+    /// The step after this one.
+    pub next: Option<NextStep>,
+}
+
+/// A look at the next step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NextStep {
+    /// None for a lap step.
+    pub seconds: Option<u32>,
+    /// ERG's target at its start and end, at the current intensity; the same for a steady
+    /// step. None for a free ride.
+    pub watts: Option<(u16, u16)>,
 }
 
 /// What the screen shows.
@@ -619,6 +631,18 @@ impl<T: Trainer> RideController<T> {
             cues: engine.step().map(|s| s.cues.clone()).unwrap_or_default(),
             remaining_seconds: progress.remaining_seconds,
             complete: progress.complete,
+            next: engine.upcoming_step().map(|step| {
+                let at = |fraction| {
+                    let watts = step.target.watts_at(self.settings.ftp_watts, fraction)?;
+                    // Rounded the way the engine rounds a target.
+                    let watts = watts.round().clamp(0.0, f64::from(u16::MAX)) as u16;
+                    Some(self.with_intensity(watts).0)
+                };
+                NextStep {
+                    seconds: step.fixed_seconds(),
+                    watts: at(0.0).zip(at(1.0)),
+                }
+            }),
         })
     }
 

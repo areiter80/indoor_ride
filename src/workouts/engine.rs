@@ -141,6 +141,15 @@ impl WorkoutEngine {
         }
     }
 
+    /// The step after the one being ridden, if any.
+    pub fn upcoming_step(&self) -> Option<&Step> {
+        if self.is_complete() {
+            None
+        } else {
+            self.steps.get(self.index + 1)
+        }
+    }
+
     /// The watts ERG should hold now. None before the start, once complete, and during a
     /// free-ride step.
     pub fn target_watts(&self) -> Option<u16> {
