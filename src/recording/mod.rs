@@ -1,5 +1,6 @@
 //! Recording module for ride data capture and export.
 pub mod exporter_fit;
+pub mod fit_summary;
 pub mod recorder;
 pub mod types;
 

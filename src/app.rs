@@ -22,14 +22,16 @@ use rustride::storage::config::get_data_dir;
 use rustride::storage::data_folder::DataFolder;
 use rustride::storage::local::{first_settings, suggested_data_folder, LocalConfig, LOCAL_FILE};
 use rustride::storage::ride_files::save_ride_file;
+use rustride::storage::ride_history::{load_ride, load_ride_history};
 use rustride::storage::settings::Settings;
 use rustride::storage::workout_files::{
     export_file_name, export_workout, load_library, ImportJob, ImportTask,
 };
 use rustride::trainer::{NoTrainer, Trainer};
 use rustride::ui::screens::{
-    DataFolderAction, DataFolderScreen, HomeScreen, RideAction, RideScreen, RideSetupAction,
-    RideSetupScreen, SaveStatus, Screen, SensorSetupAction, SensorSetupScreen, SettingsAction,
+    DataFolderAction, DataFolderScreen, HomeScreen, RideAction, RideHistoryAction,
+    RideHistoryScreen, RideScreen, RideSetupAction, RideSetupScreen, RideSummaryAction,
+    RideSummaryScreen, SaveStatus, Screen, SensorSetupAction, SensorSetupScreen, SettingsAction,
     SettingsScreen, WorkoutLibraryScreen,
 };
 use rustride::ui::screens::{ImportStatus, LibraryAction};
@@ -74,6 +76,8 @@ pub struct RustRideApp {
     sensor_setup_screen: SensorSetupScreen,
     ride_setup_screen: RideSetupScreen,
     workout_library_screen: WorkoutLibraryScreen,
+    ride_history_screen: RideHistoryScreen,
+    ride_summary_screen: RideSummaryScreen,
     /// A workout import running on its own thread.
     import_task: Option<ImportTask>,
     settings_screen: SettingsScreen,
@@ -144,6 +148,8 @@ impl RustRideApp {
             sensor_setup_screen: SensorSetupScreen::new(),
             ride_setup_screen: RideSetupScreen::new(),
             workout_library_screen: WorkoutLibraryScreen::new(),
+            ride_history_screen: RideHistoryScreen::default(),
+            ride_summary_screen: RideSummaryScreen::default(),
             import_task: None,
             ride: None,
             trainer_task: None,
@@ -265,9 +271,54 @@ impl RustRideApp {
         match screen {
             Screen::RideSetup => self.refresh_ride_setup(),
             Screen::WorkoutLibrary => self.refresh_library(),
+            Screen::RideHistory => self.refresh_ride_history(),
             _ => {}
         }
         self.current_screen = screen;
+    }
+
+    /// Read the rides in `rides/` again.
+    fn refresh_ride_history(&mut self) {
+        let screen = &mut self.ride_history_screen;
+        let Some(folder) = &self.data_folder else {
+            screen.rides.clear();
+            screen.error = Some("There is no data folder.".to_string());
+            return;
+        };
+        match load_ride_history(folder) {
+            Ok(rides) => {
+                screen.rides = rides;
+                screen.error = None;
+            }
+            Err(e) => {
+                tracing::error!("Ride history: {e}");
+                screen.rides.clear();
+                screen.error = Some(e.to_string());
+            }
+        }
+    }
+
+    fn handle_ride_history_action(&mut self, action: RideHistoryAction) {
+        match action {
+            RideHistoryAction::Home => self.navigate(Screen::Home),
+            RideHistoryAction::Refresh => self.refresh_ride_history(),
+            RideHistoryAction::OpenFolder => self.open_rides_folder(),
+            RideHistoryAction::Open(index) => {
+                if let Some(ride) = self.ride_history_screen.rides.get(index) {
+                    self.ride_summary_screen.ride = Some(ride.clone());
+                    self.navigate(Screen::RideSummary);
+                }
+            }
+        }
+    }
+
+    fn open_rides_folder(&mut self) {
+        if let Some(folder) = &self.data_folder {
+            if let Err(e) = open::that(folder.rides_dir()) {
+                tracing::error!("Could not open the rides folder: {e}");
+                self.sensor_status = format!("Could not open the rides folder: {e}");
+            }
+        }
     }
 
     /// Use `root` as the data folder from now on.
@@ -586,6 +637,10 @@ impl RustRideApp {
                 ride.save = save_ride(self.data_folder.as_ref(), &ride.title, finished);
                 // The ride is over: the computer may sleep again.
                 ride.awake = None;
+                if let SaveStatus::Saved(path) = &ride.save {
+                    // The summary is read back from the file, as the history shows it.
+                    ride.screen.summary = load_ride(Path::new(path)).summary.ok();
+                }
             }
         }
         let view = ride.handle.view();
@@ -668,15 +723,6 @@ impl RustRideApp {
         };
         tracing::info!("{status}");
         self.settings_screen.key_map_status = Some(status);
-    }
-
-    /// A screen that isn't wired up yet.
-    fn placeholder(&mut self, ui: &mut egui::Ui, title: &str, phase: &str) {
-        ui.heading(title);
-        ui.label(format!("Not wired up yet ({phase})."));
-        if ui.button("Back to Home").clicked() {
-            self.navigate(Screen::Home);
-        }
     }
 }
 
@@ -766,9 +812,16 @@ impl eframe::App for RustRideApp {
                 let action = self.workout_library_screen.show(ui);
                 self.handle_library_action(action);
             }
-            Screen::RideSummary => self.placeholder(ui, "Ride Summary", "Phase 4"),
-            Screen::RideHistory => self.placeholder(ui, "Ride History", "Phase 4"),
-            Screen::RideDetail => self.placeholder(ui, "Ride Detail", "Phase 4"),
+            Screen::RideHistory => {
+                if let Some(action) = self.ride_history_screen.show(ui) {
+                    self.handle_ride_history_action(action);
+                }
+            }
+            Screen::RideSummary => match self.ride_summary_screen.show(ui) {
+                Some(RideSummaryAction::Back) => self.navigate(Screen::RideHistory),
+                Some(RideSummaryAction::OpenFolder) => self.open_rides_folder(),
+                None => {}
+            },
         });
     }
 

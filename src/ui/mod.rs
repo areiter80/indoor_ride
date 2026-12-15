@@ -1,5 +1,6 @@
 //! UI module for egui-based user interface.
 
+pub mod format;
 pub mod keys;
 pub mod screens;
 pub mod theme;

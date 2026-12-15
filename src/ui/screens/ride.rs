@@ -7,10 +7,13 @@
 use egui::{Button, Color32, CornerRadius, Frame, Margin, RichText, Ui, WidgetText};
 
 use crate::metrics::workout_stats::{ZoneBounds, ZONE_NAMES};
+use crate::recording::fit_summary::RideSummary;
 use crate::ride::{NextStep, RidePhase, RideView, TrainerHold, WorkoutProgress};
 use crate::storage::key_map::key_label;
 use crate::storage::settings::{KeySettings, RideKey};
+use crate::ui::format::clock;
 use crate::ui::keys;
+use crate::ui::screens::ride_summary::summary_grid;
 
 /// What the rider asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,6 +69,8 @@ pub struct RideScreen {
     ftp_watts: u16,
     zones: ZoneBounds,
     keys: KeySettings,
+    /// The saved ride's totals, shown once it has ended.
+    pub summary: Option<RideSummary>,
 }
 
 impl RideScreen {
@@ -76,6 +81,7 @@ impl RideScreen {
             ftp_watts,
             zones,
             keys,
+            summary: None,
         }
     }
 
@@ -137,6 +143,16 @@ impl RideScreen {
         ui.label(RichText::new(mode_line(view, zone)).size(small * 1.1));
         ui.add_space(8.0);
 
+        if let Some(summary) = self
+            .summary
+            .as_ref()
+            .filter(|_| view.phase == RidePhase::Ended)
+        {
+            summary_grid(ui, summary, medium * 0.6);
+            self.messages_and_controls(ui, view, save, small, actions);
+            return;
+        }
+
         ui.columns(3, |columns| {
             let power = number(view.current.power_watts);
             tile(&mut columns[0], "POWER", &power, big, small);
@@ -175,6 +191,17 @@ impl RideScreen {
             }
         }
 
+        self.messages_and_controls(ui, view, save, small, actions);
+    }
+
+    fn messages_and_controls(
+        &mut self,
+        ui: &mut Ui,
+        view: &RideView,
+        save: &SaveStatus,
+        small: f32,
+        actions: &mut Vec<RideAction>,
+    ) {
         if !view.messages.is_empty() {
             ui.add_space(8.0);
             Frame::new()
@@ -458,16 +485,6 @@ fn save_line(save: &SaveStatus) -> String {
         SaveStatus::Saved(path) => format!("Saved to {path}"),
         SaveStatus::NothingRecorded => "Nothing was recorded, so there is no ride file.".into(),
         SaveStatus::Failed(error) => format!("The ride could not be saved: {error}"),
-    }
-}
-
-/// `m:ss`, or `h:mm:ss` from an hour.
-fn clock(seconds: u32) -> String {
-    let (h, m, s) = (seconds / 3600, (seconds % 3600) / 60, seconds % 60);
-    if h > 0 {
-        format!("{h}:{m:02}:{s:02}")
-    } else {
-        format!("{m}:{s:02}")
     }
 }
 

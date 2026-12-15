@@ -288,7 +288,41 @@ fn keys_that_do_not_apply_do_nothing() {
 }
 
 #[test]
-fn clock_formats_minutes_and_hours() {
-    assert_eq!(clock(65), "1:05");
-    assert_eq!(clock(3600), "1:00:00");
+fn an_ended_ride_shows_the_totals_read_back_from_its_file() {
+    let mut screen = screen();
+    screen.summary = Some(RideSummary {
+        started_at: None,
+        timer_seconds: 2700,
+        elapsed_seconds: 2760,
+        distance_meters: 0.0,
+        avg_power: Some(181),
+        max_power: Some(305),
+        normalized_power: Some(196),
+        avg_heart_rate: Some(139),
+        max_heart_rate: Some(160),
+        avg_cadence: Some(90),
+        calories: None,
+        ftp_watts: Some(200),
+        laps: 4,
+    });
+    let saved = SaveStatus::Saved("/rides/2026-12-14 1800 Sweet spot.fit".into());
+    let texts = painted(&mut screen, &view(RidePhase::Ended), &saved);
+    for needle in [
+        "ENDED",
+        "RIDING TIME",
+        "45:00",
+        "181 W",
+        "196 W",
+        "0.98",
+        "72",
+        "139 bpm",
+        "Saved to /rides/2026-12-14 1800 Sweet spot.fit",
+        "Back to Home",
+    ] {
+        assert_shows(&texts, needle);
+    }
+    assert!(
+        !texts.iter().any(|t| t == "POWER"),
+        "no live numbers after the end"
+    );
 }

@@ -5,6 +5,7 @@ pub mod database;
 pub mod key_map;
 pub mod local;
 pub mod ride_files;
+pub mod ride_history;
 pub mod safe_write;
 pub mod schema;
 pub mod settings;
