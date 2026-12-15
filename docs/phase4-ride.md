@@ -6,6 +6,10 @@ the display awake, and Ride Summary and Ride History. It also rides `Library che
 the ride skipped in Phase 2 (step 7 of `docs/phase2-library.md`). Two rides, about 30
 minutes on the bike. Note what happens under each step.
 
+**Result (2026-12-15):** every step passed on the Mac, including the `Library check`
+ride. Fixed afterwards: the ended-ride screen still showed "ERG: no target in force."
+and the "Workout complete" message once the ride was over.
+
 **Before you start:**
 
 - Only one app can control the trainer. Close the Wahoo app and Zwift, and turn off

@@ -149,6 +149,8 @@ enum About {
     ControlLost,
     /// Spiral protection let go: goes when ERG comes back.
     Spiral,
+    /// The workout is complete: goes when the ride ends.
+    Complete,
 }
 
 #[derive(Debug, Clone)]
@@ -421,7 +423,7 @@ impl<T: Trainer> RideController<T> {
         for event in events {
             if event == WorkoutEvent::Completed {
                 self.say(
-                    About::Note,
+                    About::Complete,
                     "Workout complete. Keep riding at an easy target, or press End to save.",
                     false,
                 );
@@ -555,6 +557,10 @@ impl<T: Trainer> RideController<T> {
         self.phase = RidePhase::Ended;
         self.ramp = None;
         self.sounds.clear();
+        // What these said is over once the ride is. Failures and lost links stay: the
+        // rider must still see that the trainer may not have been released.
+        self.forget(About::Complete);
+        self.forget(About::Spiral);
         match self.recorder.finish(ended_at) {
             Ok((ride, samples)) => Some(FinishedRide {
                 ride,

@@ -140,7 +140,10 @@ impl RideScreen {
                 ui.label(RichText::new(text).size(small * 1.2).strong().color(colour));
             }
         });
-        ui.label(RichText::new(mode_line(view, zone)).size(small * 1.1));
+        // Once the ride is over there's no mode to describe.
+        if view.phase != RidePhase::Ended {
+            ui.label(RichText::new(mode_line(view, zone)).size(small * 1.1));
+        }
         ui.add_space(8.0);
 
         if let Some(summary) = self

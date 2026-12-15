@@ -467,6 +467,14 @@ fn a_finished_workout_holds_the_low_target() {
         .any(|m| m.text.contains("Workout complete")));
     // Still recording until the rider ends it.
     assert_eq!(view.elapsed_seconds, 35);
+
+    // Once the ride ends, the invitation to end it goes.
+    ride.end(wall(35)).unwrap();
+    assert!(!ride
+        .view(at(35))
+        .messages
+        .iter()
+        .any(|m| m.text.contains("Workout complete")));
 }
 
 #[test]

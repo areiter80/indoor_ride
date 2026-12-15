@@ -296,8 +296,8 @@ on Windows, macOS and Linux.
 - Wire the Workout Library screen: list, import, start a ride.
 - **Status (2026-12-15):** done. On the Mac, steps 1–6 of `docs/phase2-library.md`
   passed (import in place, files, drag and drop, the TrainerRoad folder, export); the
-  rider skipped the `Library check` ride, so the lap and free-ride steps get ridden in
-  Phase 4's check.
+  rider skipped the `Library check` ride; it was ridden and passed in Phase 4's check
+  on 2026-12-15.
   The model has decimal % FTP and watts, steady, band, ramp and free-ride targets,
   `lap` steps, cadence ranges, cues per step and one level of repeat blocks; the engine
   rides it (a band at its midpoint, a lap step until Skip step). Readers: shorthand
@@ -355,8 +355,8 @@ on Windows, macOS and Linux.
 - **Interval beeps:** a short countdown before each interval change, on/off in settings.
   Simple tones only; RustRide's audio engine was deleted in Phase 0.
 - Wire Ride Summary and a simple Ride History list (from `rides/`).
-- **Status (2026-12-15):** built; waiting for the Mac ride in `docs/phase4-ride.md`,
-  which also rides `Library check` (Phase 2's step 7). What was built:
+- **Status (2026-12-15):** done. Every step of `docs/phase4-ride.md` passed on the Mac,
+  including the `Library check` ride (Phase 2's step 7). What was built:
   - **Resistance mode** (Set Target Resistance Level, through the command filter like
     every other write) holds a level in % of the trainer's reported range (the KICKR's
     is 0.0–10.0). It's used for free-ride steps, for the rider's own switch out of ERG

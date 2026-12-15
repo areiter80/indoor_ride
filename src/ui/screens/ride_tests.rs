@@ -325,4 +325,8 @@ fn an_ended_ride_shows_the_totals_read_back_from_its_file() {
         !texts.iter().any(|t| t == "POWER"),
         "no live numbers after the end"
     );
+    assert!(
+        !texts.iter().any(|t| t.starts_with("ERG")),
+        "no mode line after the end: {texts:?}"
+    );
 }
