@@ -396,8 +396,8 @@ on Windows, macOS and Linux.
   with line numbers. Saves shorthand; `.mrc` export on request.
 - **Rescaling:** "fit to N minutes" (scale recoveries and endurance blocks first, keep
   key intervals) and "intensity ±N%". Pure math, no AI.
-- **Status (2026-12-15):** built; waiting for the Mac check in `docs/phase5-builder.md`
-  (no trainer needed). All checks pass locally. What was built:
+- **Status (2026-12-15):** done. Every step of `docs/phase5-builder.md` passed on the
+  Mac (no trainer needed); CI is green on Linux, Windows and macOS. What was built:
   - **Builder screen** (`src/ui/screens/builder.rs`), opened from Workouts by **New
     workout** or **Edit** (broken files too). The text is read on every change by
     `workouts::draft::analyse`: the workout, its high steps with their lines, its stats,

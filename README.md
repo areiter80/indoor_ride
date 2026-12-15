@@ -14,11 +14,12 @@ working on the code.
 Done: Phase 1 (ERG control, fixed power and structured workouts, `.fit` ride files,
 ridden on the KICKR), Phase 2 (a workout library of shorthand `.txt` files, with import
 from `.mrc`, `.erg` and `.fit`), Phase 3 (library search: TSS, IF, NP, time in zones
-and tags, with filters and sorting) and Phase 4 (the big-numbers ride screen, ride keys
-for BikeControl, resistance mode, ERG spiral protection, interval beeps, Ride Summary and
-Ride History), each checked on the Mac. Phase 5, the workout builder, is built and waits
-for its check on the Mac (`docs/phase5-builder.md`). Sync and virtual shifting come in
-later phases. Rides are tested on macOS; Windows builds but is deferred.
+and tags, with filters and sorting), Phase 4 (the big-numbers ride screen, ride keys for
+BikeControl, resistance mode, ERG spiral protection, interval beeps, Ride Summary and Ride
+History) and Phase 5 (the workout builder: a shorthand editor with a live chart, fit to N
+minutes and intensity ±N%), each checked on the Mac. Next: Phase 6, optional AI features
+behind an on/off switch. Sync and virtual shifting come in later phases. Rides are
+tested on macOS; Windows builds but is deferred.
 
 ## Before you ride
 

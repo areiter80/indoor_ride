@@ -7,6 +7,9 @@ an existing workout, fitting a workout to a length, changing its intensity, Undo
 **No ride and no trainer:** nothing in this phase changes how the KICKR is controlled.
 Note what happens under each step.
 
+**Result (2026-12-15):** every step passed on the Mac, including ⌘Q with unsaved
+changes (step 12).
+
 Pull and run:
 
 ```bash
