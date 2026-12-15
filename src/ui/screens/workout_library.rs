@@ -1,14 +1,21 @@
-//! The workout library: the workouts in the data folder's `workouts/`, a preview of the
-//! one chosen with any steps above the steady max flagged, importing files, and riding
-//! the workout in ERG. The app fills in the library and runs imports.
+//! The workout library: the workouts in the data folder's `workouts/` as a table that
+//! can be searched and sorted (duration, TSS, IF, NP and tag at the rider's FTP), a
+//! preview of the one chosen with its time in zones and any steps above the steady max
+//! flagged, importing files, and riding the workout in ERG. The app fills in the library
+//! and runs imports.
 
 use std::path::PathBuf;
 
-use egui::{Color32, DragValue, RichText, ScrollArea, TextEdit, Ui};
+use egui::{Button, Color32, ComboBox, DragValue, RichText, ScrollArea, TextEdit, Ui};
 
+use crate::metrics::workout_stats::{Tag, WorkoutStats, ZoneBounds, ZONE_NAMES};
 use crate::storage::data_folder::WorkoutFile;
+use crate::storage::settings::ZoneSettings;
 use crate::storage::workout_files::{ImportReport, LoadedWorkout};
 use crate::workouts::limits::HighStep;
+use crate::workouts::search::{
+    parse_bound, search, shown_intensity_factor, shown_tss, Bounds, Column, Query, Row,
+};
 use crate::workouts::shorthand::{duration_text, step_text};
 use crate::workouts::types::Workout;
 
@@ -53,6 +60,23 @@ pub enum ImportStatus {
 const ERROR_RED: Color32 = Color32::from_rgb(234, 67, 53);
 const WARNING_AMBER: Color32 = Color32::from_rgb(251, 188, 4);
 
+/// The table's columns after the name: what they sort by, their header and width.
+const NUMBER_COLUMNS: [(Column, &str, f32); 5] = [
+    (Column::Duration, "Time", 72.0),
+    (Column::Tss, "TSS", 44.0),
+    (Column::IntensityFactor, "IF", 44.0),
+    (Column::NormalizedPower, "NP", 48.0),
+    (Column::Tag, "Tag", 88.0),
+];
+
+/// The range filters as typed: minimum and maximum.
+#[derive(Debug, Default)]
+struct RangeText {
+    minutes: [String; 2],
+    tss: [String; 2],
+    intensity_factor: [String; 2],
+}
+
 /// Workout library screen state.
 #[derive(Debug)]
 pub struct WorkoutLibraryScreen {
@@ -64,6 +88,9 @@ pub struct WorkoutLibraryScreen {
     pub trainer_connected: bool,
     /// For the flags: the rider's steady max.
     pub steady_max_watts: u16,
+    /// The FTP and zones the numbers were worked out with.
+    pub ftp_watts: u16,
+    pub zones: ZoneBounds,
     pub import: ImportStatus,
     /// The FTP files in watts were written for, as the rider chose it.
     pub ftp_for_watts: u16,
@@ -73,7 +100,8 @@ pub struct WorkoutLibraryScreen {
     pub notice: Option<String>,
     /// The workout shown, by its path in `workouts/`.
     selected: Option<String>,
-    filter: String,
+    query: Query,
+    ranges: RangeText,
 }
 
 impl Default for WorkoutLibraryScreen {
@@ -84,12 +112,15 @@ impl Default for WorkoutLibraryScreen {
             workouts_folder: String::new(),
             trainer_connected: false,
             steady_max_watts: 300,
+            ftp_watts: 200,
+            zones: ZoneSettings::default().bounds(),
             import: ImportStatus::Idle,
             ftp_for_watts: 200,
             error: None,
             notice: None,
             selected: None,
-            filter: String::new(),
+            query: Query::default(),
+            ranges: RangeText::default(),
         }
     }
 }
@@ -278,51 +309,115 @@ impl WorkoutLibraryScreen {
         action
     }
 
-    /// The list of workouts, filtered by name.
+    /// The workouts as a table, with the filters above it.
     fn list(&mut self, ui: &mut Ui) -> Option<LibraryAction> {
         ui.add(
-            TextEdit::singleline(&mut self.filter)
+            TextEdit::singleline(&mut self.query.text)
                 .hint_text("Filter by name")
                 .desired_width(f32::INFINITY),
         );
-        let filter = self.filter.to_lowercase();
-        let shown: Vec<&LoadedWorkout> = self
+        let mut problems = Vec::new();
+        ui.horizontal_wrapped(|ui| {
+            let ranges = &mut self.ranges;
+            self.query.minutes = range_boxes(ui, "Minutes", &mut ranges.minutes, &mut problems);
+            self.query.tss = range_boxes(ui, "TSS", &mut ranges.tss, &mut problems);
+            self.query.intensity_factor =
+                range_boxes(ui, "IF", &mut ranges.intensity_factor, &mut problems);
+            ComboBox::from_id_salt("tag filter")
+                .selected_text(self.query.tag.map_or("Any tag", Tag::name))
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut self.query.tag, None, "Any tag");
+                    for tag in Tag::ALL {
+                        ui.selectable_value(&mut self.query.tag, Some(tag), tag.name());
+                    }
+                });
+            if ui.button("Clear").clicked() {
+                self.query = Query {
+                    sort: self.query.sort,
+                    descending: self.query.descending,
+                    ..Query::default()
+                };
+                self.ranges = RangeText::default();
+            }
+        });
+        for problem in problems {
+            ui.label(RichText::new(problem).color(ERROR_RED));
+        }
+
+        let rows: Vec<Row> = self
             .workouts
             .iter()
-            .filter(|w| filter.is_empty() || w.relative.to_lowercase().contains(&filter))
+            .map(|loaded| Row {
+                name: loaded
+                    .workout
+                    .as_ref()
+                    .map_or(loaded.relative.as_str(), |w| w.name.as_str()),
+                path: &loaded.relative,
+                stats: loaded.stats.as_ref(),
+            })
             .collect();
+        let shown = search(&rows, &self.query);
         ui.label(
             RichText::new(format!(
-                "{} of {} workouts",
+                "{} of {} workouts, at an FTP of {} W",
                 shown.len(),
-                self.workouts.len()
+                self.workouts.len(),
+                self.ftp_watts
             ))
             .weak(),
         );
+
+        let spacing = ui.spacing().item_spacing.x;
+        let fixed: f32 = NUMBER_COLUMNS.iter().map(|c| c.2 + spacing).sum();
+        let name_width = (ui.available_width() - fixed).max(120.0);
+        let height = ui.spacing().interact_size.y;
+        ui.horizontal(|ui| {
+            let widths = std::iter::once((Column::Name, "Name", name_width))
+                .chain(NUMBER_COLUMNS.iter().copied());
+            for (column, title, width) in widths {
+                let arrow = match (self.query.sort == column, self.query.descending) {
+                    (false, _) => "",
+                    (true, false) => " \u{23F6}",
+                    (true, true) => " \u{23F7}",
+                };
+                let mut header =
+                    Button::new(RichText::new(format!("{title}{arrow}")).strong()).frame(false);
+                if column == Column::Name {
+                    // An empty right text pushes the title to the left, like the names.
+                    header = header.right_text("");
+                }
+                if ui.add_sized([width, height], header).clicked() {
+                    self.query.sort_by(column);
+                }
+            }
+        });
+        ui.separator();
         ScrollArea::vertical()
             .id_salt("workout list")
             .auto_shrink([false, false])
-            .show(ui, |ui| {
-                for loaded in shown {
-                    let label = match &loaded.workout {
-                        Ok(workout) => {
-                            let text = format!("{}  {}", workout.name, length_text(workout));
-                            if loaded.high_steps.is_empty() {
-                                RichText::new(text)
-                            } else {
-                                RichText::new(format!("{text}  (above steady max)"))
-                                    .color(WARNING_AMBER)
-                            }
-                        }
-                        Err(_) => RichText::new(format!("{}  (can't be used)", loaded.relative))
-                            .color(ERROR_RED),
-                    };
+            .show_rows(ui, height, shown.len(), |ui, range| {
+                for &index in &shown[range] {
+                    let loaded = &self.workouts[index];
                     let selected = self.selected.as_deref() == Some(loaded.relative.as_str());
-                    let response = ui.selectable_label(selected, label);
-                    if response.clicked() {
+                    let mut clicked = false;
+                    ui.horizontal(|ui| {
+                        let (name, hover) = name_cell(loaded);
+                        let response = ui.add_sized(
+                            [name_width, height],
+                            Button::selectable(selected, name).right_text("").truncate(),
+                        );
+                        clicked |= response.clicked();
+                        response.on_hover_text(hover);
+                        let cells = number_cells(loaded.stats.as_ref());
+                        for ((_, _, width), text) in NUMBER_COLUMNS.iter().zip(cells) {
+                            clicked |= ui
+                                .add_sized([*width, height], Button::selectable(selected, text))
+                                .clicked();
+                        }
+                    });
+                    if clicked {
                         self.selected = Some(loaded.relative.clone());
                     }
-                    response.on_hover_text(&loaded.relative);
                 }
             });
         None
@@ -362,6 +457,15 @@ impl WorkoutLibraryScreen {
         ));
         for line in &workout.description {
             ui.label(line);
+        }
+        if let Some(stats) = &loaded.stats {
+            ui.label(stats_text(stats, self.ftp_watts));
+            for line in zone_lines(stats, &self.zones) {
+                ui.label(RichText::new(line).monospace());
+            }
+            for note in stats_notes(stats) {
+                ui.label(RichText::new(note).weak());
+            }
         }
         for high in &loaded.high_steps {
             ui.label(
@@ -443,6 +547,122 @@ fn length_text(workout: &Workout) -> String {
     }
 }
 
+/// The name cell: the workout's name, amber if it goes above the steady max, or its file
+/// in red if it can't be used; and what hovering over it shows.
+fn name_cell(loaded: &LoadedWorkout) -> (RichText, String) {
+    match &loaded.workout {
+        Ok(workout) if loaded.high_steps.is_empty() => {
+            (RichText::new(&workout.name), loaded.relative.clone())
+        }
+        Ok(workout) => (
+            RichText::new(&workout.name).color(WARNING_AMBER),
+            format!("{}\nGoes above the steady max", loaded.relative),
+        ),
+        Err(error) => (
+            RichText::new(&loaded.relative).color(ERROR_RED),
+            format!("Can't be used: {error}"),
+        ),
+    }
+}
+
+/// Time, TSS, IF, NP and tag as the table shows them; blank where there's nothing.
+fn number_cells(stats: Option<&WorkoutStats>) -> [String; 5] {
+    let Some(stats) = stats else {
+        return Default::default();
+    };
+    let time = match (stats.seconds, stats.has_laps) {
+        (0, true) => "laps".to_string(),
+        (seconds, true) => format!("{}+", duration_text(seconds)),
+        (seconds, false) => duration_text(seconds),
+    };
+    let dash = || "\u{2013}".to_string();
+    [
+        time,
+        format!("{}", shown_tss(stats)),
+        shown_intensity_factor(stats).map_or_else(dash, |f| format!("{f:.2}")),
+        stats
+            .normalized_watts
+            .map_or_else(dash, |np| format!("{np:.0}")),
+        stats.tag.map_or_else(dash, |tag| tag.name().to_string()),
+    ]
+}
+
+/// "TSS 64, IF 0.80, NP 160 W at an FTP of 200 W. Tag: Sweet Spot."
+fn stats_text(stats: &WorkoutStats, ftp_watts: u16) -> String {
+    match (stats.intensity_factor, stats.normalized_watts) {
+        (Some(factor), Some(np)) => format!(
+            "TSS {}, IF {factor:.2}, NP {np:.0} W at an FTP of {ftp_watts} W. Tag: {}.",
+            shown_tss(stats),
+            stats.tag.map_or("none", Tag::name)
+        ),
+        _ => "No power targets, so no TSS, IF, NP or zones.".to_string(),
+    }
+}
+
+/// One line per zone the workout spends time in: "Z2 Endurance       55-75%     20m".
+fn zone_lines(stats: &WorkoutStats, zones: &ZoneBounds) -> Vec<String> {
+    stats
+        .zone_seconds
+        .iter()
+        .enumerate()
+        .filter(|(_, &seconds)| seconds > 0)
+        .map(|(zone, &seconds)| {
+            format!(
+                "Z{} {:<15} {:>8} {:>8}",
+                zone + 1,
+                ZONE_NAMES[zone],
+                zones.range_text(zone),
+                duration_text(seconds)
+            )
+        })
+        .collect()
+}
+
+/// What the numbers leave out.
+fn stats_notes(stats: &WorkoutStats) -> Vec<String> {
+    let mut notes = Vec::new();
+    let free = stats.seconds - stats.target_seconds;
+    if free > 0 && stats.target_seconds > 0 {
+        notes.push(format!(
+            "{} of free riding isn't in TSS, IF, NP or zones.",
+            duration_text(free)
+        ));
+    }
+    if stats.has_laps {
+        notes.push("Lap steps aren't counted: they last until you skip them.".to_string());
+    }
+    notes
+}
+
+/// Two boxes for a range, read as numbers; empty is open, and anything else is a problem.
+fn range_boxes(
+    ui: &mut Ui,
+    label: &str,
+    text: &mut [String; 2],
+    problems: &mut Vec<String>,
+) -> Bounds {
+    ui.label(label);
+    let mut ends = [None, None];
+    for (end, hint) in ["min", "max"].into_iter().enumerate() {
+        if end == 1 {
+            ui.label("to");
+        }
+        ui.add(
+            TextEdit::singleline(&mut text[end])
+                .hint_text(hint)
+                .desired_width(36.0),
+        );
+        match parse_bound(&text[end]) {
+            Ok(value) => ends[end] = value,
+            Err(problem) => problems.push(format!("{label}: {problem}.")),
+        }
+    }
+    Bounds {
+        min: ends[0],
+        max: ends[1],
+    }
+}
+
 fn high_step_text(high: &HighStep, steady_max_watts: u16) -> String {
     let how_long = match high.seconds_above {
         Some(seconds) => format!("for {}", duration_text(seconds)),
@@ -495,6 +715,7 @@ fn plural<'a>(n: usize, one: &'a str, many: &'a str) -> &'a str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::metrics::workout_stats::workout_stats;
     use crate::storage::workout_files::{ImportFailure, ImportFile, ImportedFile};
     use crate::ui::render_check::{assert_shows, painted_text};
     use crate::workouts::types::{Block, Power, Step, Target};
@@ -502,9 +723,13 @@ mod tests {
     fn loaded(relative: &str, workout: Result<Workout, String>) -> LoadedWorkout {
         LoadedWorkout {
             relative: relative.to_string(),
-            workout,
             high_steps: Vec::new(),
             notes: Vec::new(),
+            stats: workout
+                .as_ref()
+                .ok()
+                .map(|w| workout_stats(w, 200, &ZoneSettings::default().bounds())),
+            workout,
         }
     }
 
@@ -557,10 +782,18 @@ mod tests {
             screen.show(ui);
         });
         for needle in [
-            "broken.txt  (can't be used)",
-            "Sprints  30m + laps  (above steady max)",
-            "2 of 2 workouts",
+            "broken.txt",
+            "Sprints",
+            "30m+",
+            "Anaerobic",
+            "2 of 2 workouts, at an FTP of 200 W",
+            "Name \u{23F6}",
+            "TSS",
             "30m + laps, 10 steps",
+            "Tag: Anaerobic.",
+            "Z1 Active Recovery    0-55%      28m",
+            "Z7 Neuromuscular      150%+       2m",
+            "Lap steps aren't counted",
             "Step 2 goes to 400 W, above the steady max of 300 W, for 30s.",
             "Main (4 times)",
             "\u{201C}All out\u{201D}",
@@ -650,5 +883,62 @@ mod tests {
             screen.show(ui);
         });
         assert_shows(&texts, "Importing: 12 of 40 files");
+    }
+
+    #[test]
+    fn the_numbers_read_as_the_table_and_preview_show_them() {
+        let hour = Workout::from_steps(
+            "FTP hour",
+            vec![Step::seconds(
+                3600,
+                Target::Steady(Power::PercentFtp(100.0)),
+            )],
+        );
+        let stats = workout_stats(&hour, 250, &ZoneSettings::default().bounds());
+        assert_eq!(
+            number_cells(Some(&stats)),
+            ["1h", "100", "1.00", "250", "Threshold"].map(String::from)
+        );
+        assert_eq!(
+            stats_text(&stats, 250),
+            "TSS 100, IF 1.00, NP 250 W at an FTP of 250 W. Tag: Threshold."
+        );
+        assert!(stats_notes(&stats).is_empty());
+
+        let free = Workout::from_steps(
+            "Spin",
+            vec![
+                Step::seconds(600, Target::FreeRide),
+                Step::lap(Target::FreeRide),
+            ],
+        );
+        let stats = workout_stats(&free, 250, &ZoneSettings::default().bounds());
+        assert_eq!(
+            number_cells(Some(&stats)),
+            ["10m+", "0", "\u{2013}", "\u{2013}", "\u{2013}"].map(String::from)
+        );
+        assert_eq!(
+            stats_text(&stats, 250),
+            "No power targets, so no TSS, IF, NP or zones."
+        );
+        assert_eq!(number_cells(None), <[String; 5]>::default());
+    }
+
+    #[test]
+    fn a_filter_that_isnt_a_number_says_so_and_filters_hide_rows() {
+        let mut screen = screen();
+        screen.ranges.tss[0] = "lots".to_string();
+        let texts = painted_text(|ui| {
+            screen.show(ui);
+        });
+        assert_shows(&texts, "TSS: \"lots\" isn't a number.");
+        assert_shows(&texts, "2 of 2 workouts");
+
+        screen.ranges.tss[0] = "1".to_string();
+        let texts = painted_text(|ui| {
+            screen.show(ui);
+        });
+        assert_shows(&texts, "1 of 2 workouts");
+        assert!(!texts.iter().any(|t| t == "broken.txt"));
     }
 }

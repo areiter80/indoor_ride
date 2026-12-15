@@ -323,6 +323,24 @@ on Windows, macOS and Linux.
   Anaerobic).
 - Search and filter by duration range, TSS range, IF and tag. Sort by any column.
 - Calculated in memory at startup and again when FTP changes.
+- **Status (2026-12-15):** built; waiting for the check on the Mac
+  (`docs/phase3-search.md`). The zones are in `settings.toml` under `[zones]` (the tops
+  of zones 1–6 and the sweet spot, in % FTP; Coggan's by default).
+  `metrics::workout_stats` works out each workout's numbers when the library is read
+  (opening Workouts, Refresh, after an import), so a new FTP from the Settings screen or
+  `settings.toml` shows the next time the library opens. The profile is the target ERG
+  holds each second (a band at its midpoint, a ramp sampled mid-second); NP is the
+  fourth-root mean of its 30-second rolling average (the plain average under 30 s);
+  IF = NP / FTP; TSS = hours × IF² × 100. Free-ride time counts in the duration but not
+  in TSS, IF, NP or zones, and lap steps aren't counted (the time shows a `+`). Tags:
+  each second's stress (its share of FTP, squared) goes to a band (recovery, endurance,
+  tempo below the sweet spot, sweet spot, threshold above it to the top of zone 4, VO2,
+  anaerobic above zone 5). If under 25% of the stress is tempo or harder, the tag is
+  Endurance or Recovery, whichever has more; otherwise the harder band with the most
+  stress. The Workouts screen is a table (name, time, TSS, IF, NP, tag), sorted by a
+  click on a header, with a name filter, minute, TSS and IF ranges and a tag; the
+  preview adds the numbers and the time in each zone. Filters compare the values as
+  shown (TSS whole, IF to two places).
 
 ### Phase 4 — Ride screen and control
 - Adapt RustRide's ride screen to a big-numbers layout: power, target, interval time

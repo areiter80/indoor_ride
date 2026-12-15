@@ -17,6 +17,28 @@ pub struct ZoneBounds {
     pub sweet_spot: (f64, f64),
 }
 
+/// Zones 1 to 7, by Coggan's names.
+pub const ZONE_NAMES: [&str; 7] = [
+    "Active Recovery",
+    "Endurance",
+    "Tempo",
+    "Threshold",
+    "VO2 Max",
+    "Anaerobic",
+    "Neuromuscular",
+];
+
+impl ZoneBounds {
+    /// Zone `zone`'s range (0 is zone 1), e.g. "55-75%"; the last is "150%+".
+    pub fn range_text(&self, zone: usize) -> String {
+        match zone {
+            0 => format!("0-{}%", self.tops[0]),
+            6 => format!("{}%+", self.tops[5]),
+            _ => format!("{}-{}%", self.tops[zone - 1], self.tops[zone]),
+        }
+    }
+}
+
 /// The kind of workout, from where its work is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Tag {

@@ -331,6 +331,8 @@ impl RustRideApp {
         let screen = &mut self.workout_library_screen;
         screen.error = error;
         screen.steady_max_watts = self.settings.steady_max_watts();
+        screen.ftp_watts = self.settings.rider.ftp_watts;
+        screen.zones = self.settings.zones.bounds();
         if let ImportStatus::Idle = screen.import {
             screen.ftp_for_watts = self.settings.rider.ftp_watts;
         }
@@ -340,7 +342,11 @@ impl RustRideApp {
             return;
         };
         screen.workouts_folder = folder.workouts_dir().display().to_string();
-        match load_library(folder, step_limits(&self.settings)) {
+        match load_library(
+            folder,
+            step_limits(&self.settings),
+            &self.settings.zones.bounds(),
+        ) {
             Ok(library) => {
                 screen.workouts = library.workouts;
                 screen.not_imported = library.not_imported;

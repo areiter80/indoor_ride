@@ -97,7 +97,7 @@ async fn a_workout_file_is_ridden_in_erg_saved_as_fit_and_the_trainer_released()
     let files = plan_import(&folder, &[folder.workouts_dir()], &mut report);
     import_files(&folder, files, None, limits, &mut report, |_| {});
     assert_eq!(report.imported.len(), 1, "{report:?}");
-    let library = load_library(&folder, limits).unwrap();
+    let library = load_library(&folder, limits, &settings.zones.bounds()).unwrap();
     let loaded = &library.workouts[0];
     assert_eq!(loaded.relative, "Two steps.txt");
     let choice = RideChoice::Workout(loaded.workout.clone().expect("the file parses"));

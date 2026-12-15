@@ -11,10 +11,11 @@ working on the code.
 
 ## Status
 
-Phase 3 (library search) in progress. Done: Phase 1 (ERG control, fixed power and
-structured workouts, `.fit` ride files, ridden on the KICKR) and Phase 2 (a workout
-library of shorthand `.txt` files, with import from `.mrc`, `.erg` and `.fit`, checked
-on the Mac). Virtual shifting, the workout builder and sync come in later phases. Rides
+Phase 3 (library search: TSS, IF, NP, time in zones and tags, with filters and sorting)
+is built and waiting for its check on the Mac (`docs/phase3-search.md`). Done: Phase 1
+(ERG control, fixed power and structured workouts, `.fit` ride files, ridden on the
+KICKR) and Phase 2 (a workout library of shorthand `.txt` files, with import from
+`.mrc`, `.erg` and `.fit`, checked on the Mac). Virtual shifting, the workout builder and sync come in later phases. Rides
 are tested on macOS; Windows builds but is deferred.
 
 ## Before you ride
@@ -86,13 +87,22 @@ for longer than `power_limits.long_step_seconds` can't be imported or ridden.
 (cadence, cues and repeat structure; bands become their midpoint). Workouts with an
 open-ended or free-ride step can't be exported.
 
+The list is a table of each workout's time, TSS, IF, NP and tag at your FTP. Click a
+header to sort by it (again to reverse). Filter by name, by a range of minutes, TSS or
+IF (leave a box empty for no limit), or by tag. The preview adds the time in each zone.
+The numbers come from the targets (a band counts at its midpoint); free-ride time and
+open-ended steps aren't in TSS, IF, NP or zones, and a time with `+` has an open-ended
+step. Tags go by where the stress is: Endurance or Recovery unless at least a quarter of
+it is tempo or harder, otherwise the hardest-working band (Tempo, Sweet Spot, Threshold,
+VO2 or Anaerobic). The zones and the sweet spot are in `settings.toml` under `[zones]`.
+
 ## Data
 
 On first start the app asks for a data folder (suggested: `Documents/Indoor Ride`). It
 holds plain files, so it can live in a synced folder:
 
-- `settings.toml`: FTP, heart rate, weight, power limits, theme. The Settings screen edits
-  the rider part; edit the rest by hand. Every key has a comment.
+- `settings.toml`: FTP, heart rate, weight, power limits, power zones, theme. The
+  Settings screen edits the rider part; edit the rest by hand. Every key has a comment.
 - `workouts/`: the workout library, as shorthand `.txt` files (see "Workouts"). A file
   that can't be read is listed with the reason. `workouts/originals/` keeps imported
   files as received.

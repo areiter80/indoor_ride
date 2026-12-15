@@ -1,4 +1,5 @@
 use super::*;
+use crate::metrics::workout_stats::Tag;
 use crate::storage::settings::Settings;
 use crate::workouts::course::read_course;
 use crate::workouts::fit_workout::tests::{power, timed, workout_file};
@@ -10,6 +11,10 @@ const LIMITS: StepLimits = StepLimits {
     ceiling_watts: 800,
     long_step_seconds: 60,
 };
+
+fn zones() -> ZoneBounds {
+    Settings::default().zones.bounds()
+}
 
 const ENDURANCE: &str = include_str!("../../tests/fixtures/workouts/endurance.mrc");
 
@@ -88,7 +93,7 @@ fn the_library_is_the_shorthand_files_with_other_formats_listed_as_not_imported(
     write(&workouts.join("tr/endurance.mrc"), ENDURANCE);
     write(&workouts.join("originals/old.mrc"), ENDURANCE);
 
-    let library = load_library(&folder, LIMITS).unwrap();
+    let library = load_library(&folder, LIMITS, &zones()).unwrap();
 
     let names: Vec<&str> = library
         .workouts
@@ -104,6 +109,13 @@ fn the_library_is_the_shorthand_files_with_other_formats_listed_as_not_imported(
     assert_eq!(easy_workout.name, "easy");
     assert_eq!(easy_workout.description, ["Easy spin"]);
     assert!(easy.high_steps.is_empty());
+    // Ten minutes at 50% of 200 W.
+    let easy_stats = easy.stats.as_ref().unwrap();
+    assert_eq!(easy_stats.seconds, 600);
+    assert_eq!(easy_stats.normalized_watts, Some(100.0));
+    assert_eq!(easy_stats.tag, Some(Tag::Recovery));
+    assert_eq!(broken.stats, None);
+    assert_eq!(vo2.stats, None);
     assert_eq!(sprints.high_steps.len(), 1);
     assert_eq!(sprints.high_steps[0].peak_watts, 400);
     assert!(
@@ -140,7 +152,7 @@ fn importing_writes_shorthand_keeps_the_original_and_never_overwrites() {
         fs::read_to_string(folder.originals_dir().join("endurance.mrc")).unwrap(),
         ENDURANCE
     );
-    let library = load_library(&folder, LIMITS).unwrap();
+    let library = load_library(&folder, LIMITS, &zones()).unwrap();
     assert_eq!(
         library.workouts[0].workout.as_ref().unwrap(),
         &read_course(ENDURANCE, "endurance", None).unwrap().workout
@@ -257,7 +269,7 @@ fn files_put_in_workouts_are_imported_where_they_are_and_their_originals_move() 
         "tr/endurance.txt",
     ];
     assert_eq!(files_in(&workouts), after);
-    let library = load_library(&folder, LIMITS).unwrap();
+    let library = load_library(&folder, LIMITS, &zones()).unwrap();
     assert!(library.not_imported.is_empty());
     let over_unders = library
         .workouts
@@ -366,7 +378,7 @@ fn watts_steps_from_a_fit_file_stay_watts() {
     let report = import(&folder, &[src.join("150 W.fit")], None);
 
     assert_eq!(saved(&report), [("150 W.fit", "150 W.txt")]);
-    let library = load_library(&folder, LIMITS).unwrap();
+    let library = load_library(&folder, LIMITS, &zones()).unwrap();
     let workout = library.workouts[0].workout.as_ref().unwrap();
     assert_eq!(
         workout.steps().next().unwrap().target,
@@ -402,7 +414,7 @@ fn the_example_workouts_import() {
             ("workouts/Library check.txt", "workouts/Library check.txt")
         ]
     );
-    let library = load_library(&folder, LIMITS).unwrap();
+    let library = load_library(&folder, LIMITS, &zones()).unwrap();
     let check = library.workouts[1].workout.as_ref().unwrap();
     assert_eq!(check.name, "Library check");
     assert_eq!(check.step_count(), 10);
@@ -432,7 +444,7 @@ fn the_private_fixtures_all_import() {
         report.ignored
     );
     assert!(report.failed.is_empty(), "{:#?}", report.failed);
-    let library = load_library(&folder, LIMITS).unwrap();
+    let library = load_library(&folder, LIMITS, &zones()).unwrap();
     let broken: Vec<_> = library
         .workouts
         .iter()

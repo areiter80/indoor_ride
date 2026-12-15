@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 
+use crate::metrics::workout_stats::{workout_stats, WorkoutStats, ZoneBounds};
 use crate::workouts::import::{decode_text, read_workout_file, FileKind, WorkoutFormat};
 use crate::workouts::limits::{check_limits, HighStep, StepLimits};
 use crate::workouts::shorthand::{read_shorthand, write_shorthand};
@@ -38,6 +39,9 @@ pub struct LoadedWorkout {
     pub high_steps: Vec<HighStep>,
     /// What reading changed, e.g. the text's encoding.
     pub notes: Vec<String>,
+    /// Duration, TSS, IF, NP, time in zones and tag at the rider's FTP; None if the
+    /// workout can't be used.
+    pub stats: Option<WorkoutStats>,
 }
 
 /// What's in `workouts/`.
@@ -49,13 +53,17 @@ pub struct Library {
     pub not_imported: Vec<WorkoutFile>,
 }
 
-/// Read every workout in `workouts/` and check it against `limits`. An error only if
-/// `workouts/` can't be listed.
-pub fn load_library(folder: &DataFolder, limits: StepLimits) -> Result<Library, DataFolderError> {
+/// Read every workout in `workouts/`, check it against `limits`, and work out its numbers
+/// at `limits.ftp_watts` with `zones`. An error only if `workouts/` can't be listed.
+pub fn load_library(
+    folder: &DataFolder,
+    limits: StepLimits,
+    zones: &ZoneBounds,
+) -> Result<Library, DataFolderError> {
     let mut library = Library::default();
     for file in folder.list_workouts()? {
         if FileKind::of(&extension(&file.path)) == FileKind::Workout(WorkoutFormat::Shorthand) {
-            library.workouts.push(load_one(folder, file, limits));
+            library.workouts.push(load_one(folder, file, limits, zones));
         } else {
             library.not_imported.push(file);
         }
@@ -63,7 +71,12 @@ pub fn load_library(folder: &DataFolder, limits: StepLimits) -> Result<Library, 
     Ok(library)
 }
 
-fn load_one(folder: &DataFolder, file: WorkoutFile, limits: StepLimits) -> LoadedWorkout {
+fn load_one(
+    folder: &DataFolder,
+    file: WorkoutFile,
+    limits: StepLimits,
+    zones: &ZoneBounds,
+) -> LoadedWorkout {
     let read = folder
         .read_workout(&file)
         .map_err(|e| e.to_string())
@@ -81,11 +94,16 @@ fn load_one(folder: &DataFolder, file: WorkoutFile, limits: StepLimits) -> Loade
     if let Err(e) = &workout {
         tracing::warn!("Workout {} can't be used: {e}", file.relative);
     }
+    let stats = workout
+        .as_ref()
+        .ok()
+        .map(|workout| workout_stats(workout, limits.ftp_watts, zones));
     LoadedWorkout {
         relative: file.relative,
         workout,
         high_steps,
         notes,
+        stats,
     }
 }
 
