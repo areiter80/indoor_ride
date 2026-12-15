@@ -294,7 +294,10 @@ on Windows, macOS and Linux.
   (never committed), plus small synthetic fixtures that are committed.
 - Bulk-import the full TrainerRoad library. Report any files that fail to parse.
 - Wire the Workout Library screen: list, import, start a ride.
-- **Status (2026-12-15):** built, waiting for the Mac check (`docs/phase2-library.md`).
+- **Status (2026-12-15):** done. On the Mac, steps 1–6 of `docs/phase2-library.md`
+  passed (import in place, files, drag and drop, the TrainerRoad folder, export); the
+  rider skipped the `Library check` ride, so the lap and free-ride steps get ridden in
+  Phase 4's check.
   The model has decimal % FTP and watts, steady, band, ramp and free-ride targets,
   `lap` steps, cadence ranges, cues per step and one level of repeat blocks; the engine
   rides it (a band at its midpoint, a lap step until Skip step). Readers: shorthand

@@ -4,6 +4,11 @@ The check that ends Phase 2: the workout library, importing, and riding a workou
 uses what's new (a band, repeats, cues, an open-ended step and a free-ride step). Note
 what happens under each step.
 
+**Result (2026-12-15):** steps 1–6 passed on the Mac. Step 7, the `Library check` ride,
+was skipped at the rider's choice, so the open-ended step and the free-ride minute
+haven't been ridden on the KICKR yet (the engine and controller tests cover them). Ride
+it in Phase 4's check.
+
 **Before riding:** quit the Wahoo app fully, close Zwift, and turn off BikeControl's
 trainer connection. Only one app can control the KICKR. Then pull and run:
 

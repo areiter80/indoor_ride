@@ -11,11 +11,11 @@ working on the code.
 
 ## Status
 
-Phase 2, built and waiting for its check on the Mac: a workout library of shorthand
-`.txt` files, with import from `.mrc`, `.erg` and `.fit`. Phase 1 (ERG control, fixed
-power and structured workouts, `.fit` ride files) has been ridden on the KICKR. Virtual
-shifting, the workout builder and sync come in later phases. Rides are tested on macOS;
-Windows builds but is deferred.
+Phase 3 (library search) in progress. Done: Phase 1 (ERG control, fixed power and
+structured workouts, `.fit` ride files, ridden on the KICKR) and Phase 2 (a workout
+library of shorthand `.txt` files, with import from `.mrc`, `.erg` and `.fit`, checked
+on the Mac). Virtual shifting, the workout builder and sync come in later phases. Rides
+are tested on macOS; Windows builds but is deferred.
 
 ## Before you ride
 
