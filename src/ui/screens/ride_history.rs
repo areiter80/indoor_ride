@@ -16,14 +16,15 @@ pub enum RideHistoryAction {
     Open(usize),
 }
 
-/// The number columns: title and width.
-const COLUMNS: [(&str, f32); 6] = [
+/// The columns besides the ride's title: title and width.
+const COLUMNS: [(&str, f32); 7] = [
     ("Date", 150.0),
     ("Time", 80.0),
     ("Avg W", 70.0),
     ("NP", 70.0),
     ("IF", 60.0),
     ("TSS", 60.0),
+    ("Uploads", 200.0),
 ];
 
 /// The ride history screen.
@@ -33,6 +34,8 @@ pub struct RideHistoryScreen {
     pub rides: Vec<RideEntry>,
     /// Why the rides couldn't be listed.
     pub error: Option<String>,
+    /// Each ride's uploads in a few words, in the same order; set by the app.
+    pub uploads: Vec<String>,
 }
 
 impl RideHistoryScreen {
@@ -93,7 +96,8 @@ impl RideHistoryScreen {
             .auto_shrink([false, false])
             .show_rows(ui, height, self.rides.len(), |ui, range| {
                 for index in range {
-                    let cells = row_cells(&self.rides[index]);
+                    let uploads = self.uploads.get(index).map_or("", String::as_str);
+                    let cells = row_cells(&self.rides[index], uploads);
                     let mut clicked = false;
                     ui.horizontal(|ui| {
                         let widths = std::iter::once(COLUMNS[0].1)
@@ -116,16 +120,17 @@ impl RideHistoryScreen {
     }
 }
 
-/// A row's text: date, title, time, average power, NP, IF and TSS. A ride that can't be
-/// read shows why in place of its numbers.
-pub fn row_cells(ride: &RideEntry) -> Vec<RichText> {
+/// A row's text: date, title, time, average power, NP, IF, TSS and `uploads`. A ride
+/// that can't be read shows why in place of its numbers.
+pub fn row_cells(ride: &RideEntry, uploads: &str) -> Vec<RichText> {
     let Ok(summary) = &ride.summary else {
         let error = ride.summary.as_ref().err().cloned().unwrap_or_default();
         let mut cells = vec![
             RichText::new("?"),
             RichText::new(format!("{}: {error}", ride.title)),
         ];
-        cells.extend((1..COLUMNS.len()).map(|_| RichText::new("")));
+        cells.extend((2..COLUMNS.len()).map(|_| RichText::new("")));
+        cells.push(RichText::new(uploads));
         return cells;
     };
     let dash = || "--".to_string();
@@ -148,6 +153,7 @@ pub fn row_cells(ride: &RideEntry) -> Vec<RichText> {
                 .map_or_else(dash, |f| format!("{f:.2}")),
         ),
         RichText::new(summary.tss().map_or_else(dash, |t| format!("{t:.0}"))),
+        RichText::new(uploads),
     ]
 }
 
@@ -196,6 +202,7 @@ mod tests {
                 },
             ],
             error: None,
+            uploads: vec!["intervals.icu ok, Strava sending".to_string()],
         };
         let texts = painted_text(|ui| {
             screen.show(ui);
@@ -215,6 +222,8 @@ mod tests {
             "0.50",
             "25",
             "Broken: not a readable .fit",
+            "Uploads",
+            "intervals.icu ok, Strava sending",
         ] {
             assert_shows(&texts, needle);
         }

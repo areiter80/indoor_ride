@@ -6,6 +6,7 @@ use egui::{RichText, Ui};
 use crate::recording::fit_summary::RideSummary;
 use crate::storage::ride_history::RideEntry;
 use crate::ui::format::{clock, with_unit};
+use crate::ui::upload_status::{show_lines, UploadLine};
 
 /// What the rider asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -14,6 +15,8 @@ pub enum RideSummaryAction {
     Back,
     /// Show the ride's file in the rides folder.
     OpenFolder,
+    /// Upload it to each service that's on, where it isn't already.
+    Upload,
 }
 
 /// The ride summary screen.
@@ -21,6 +24,10 @@ pub enum RideSummaryAction {
 pub struct RideSummaryScreen {
     /// The ride shown.
     pub ride: Option<RideEntry>,
+    /// Where its uploads are; set by the app.
+    pub uploads: Vec<UploadLine>,
+    /// The upload button's label, while one makes sense; set by the app.
+    pub upload_button: Option<&'static str>,
 }
 
 impl RideSummaryScreen {
@@ -61,6 +68,15 @@ impl RideSummaryScreen {
                     RichText::new(format!("{}: {error}", ride.name))
                         .color(ui.visuals().error_fg_color),
                 );
+            }
+        }
+        if !self.uploads.is_empty() || self.upload_button.is_some() {
+            ui.add_space(12.0);
+            show_lines(ui, &self.uploads, 16.0);
+            if let Some(label) = self.upload_button {
+                if ui.button(label).clicked() {
+                    action = Some(RideSummaryAction::Upload);
+                }
             }
         }
         ui.add_space(8.0);
@@ -148,6 +164,11 @@ mod tests {
                 title: "Sweet spot".into(),
                 summary: Ok(summary()),
             }),
+            uploads: vec![UploadLine {
+                text: "Strava: not uploaded: bad file".to_string(),
+                tone: crate::ui::upload_status::Tone::Problem,
+            }],
+            upload_button: Some("Try again"),
         };
         let texts = painted_text(|ui| {
             screen.show(ui);
@@ -166,6 +187,8 @@ mod tests {
             "141 bpm",
             "89 rpm",
             "IF and TSS at the ride's FTP, 250 W.",
+            "Strava: not uploaded: bad file",
+            "Try again",
         ] {
             assert_shows(&texts, needle);
         }
@@ -181,6 +204,7 @@ mod tests {
                 title: "Broken".into(),
                 summary: Err("not a readable .fit: bad header".into()),
             }),
+            ..Default::default()
         };
         let texts = painted_text(|ui| {
             screen.show(ui);

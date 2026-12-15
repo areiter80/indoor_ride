@@ -452,3 +452,65 @@ fn the_private_fixtures_all_import() {
         .collect();
     assert!(broken.is_empty(), "{broken:#?}");
 }
+
+#[test]
+fn a_downloaded_workout_is_imported_beside_its_folder_and_again_gives_the_same_txt() {
+    let (_dir, folder, _src) = data_folder();
+    let first = import_download(
+        &folder,
+        "intervals.icu",
+        "2026-12-15 Sweet: spot.mrc",
+        ENDURANCE.as_bytes(),
+        LIMITS,
+    )
+    .unwrap();
+    assert!(
+        first.saved_as.starts_with("intervals.icu/") && first.saved_as.ends_with(".txt"),
+        "{first:?}"
+    );
+    let again = import_download(
+        &folder,
+        "intervals.icu",
+        "2026-12-15 Sweet: spot.mrc",
+        ENDURANCE.as_bytes(),
+        LIMITS,
+    )
+    .unwrap();
+    assert_eq!(again.saved_as, first.saved_as);
+    let workouts = files_in(&folder.workouts_dir());
+    assert!(workouts.contains(&first.saved_as), "{workouts:?}");
+    assert!(
+        !workouts
+            .iter()
+            .any(|f| f.starts_with("intervals.icu/") && f.ends_with(".mrc")),
+        "the original moved to originals/: {workouts:?}"
+    );
+    assert!(
+        files_in(&folder.originals_dir())
+            .iter()
+            .any(|f| f.starts_with("intervals.icu/") && f.ends_with(".mrc")),
+        "{:?}",
+        files_in(&folder.originals_dir())
+    );
+}
+
+#[test]
+fn a_downloaded_file_that_does_not_import_leaves_nothing_behind() {
+    let (_dir, folder, _src) = data_folder();
+    let error = import_download(
+        &folder,
+        "intervals.icu",
+        "Broken.mrc",
+        b"not a course",
+        LIMITS,
+    )
+    .unwrap_err();
+    assert!(!error.is_empty());
+    assert!(
+        files_in(&folder.workouts_dir())
+            .iter()
+            .all(|f| !f.starts_with("intervals.icu/")),
+        "{:?}",
+        files_in(&folder.workouts_dir())
+    );
+}

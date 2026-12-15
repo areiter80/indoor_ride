@@ -16,6 +16,7 @@ use crate::storage::settings::{KeySettings, RideKey};
 use crate::ui::format::clock;
 use crate::ui::keys;
 use crate::ui::screens::ride_summary::summary_grid;
+use crate::ui::upload_status::{show_lines, UploadLine};
 
 /// What the rider asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,6 +88,8 @@ pub struct RideScreen {
     pub summary: Option<RideSummary>,
     /// Claude's debrief, under the totals. None while the AI features are off.
     pub debrief: Option<Debrief>,
+    /// Where the saved ride's uploads are, under the totals; set by the app.
+    pub uploads: Vec<UploadLine>,
 }
 
 impl RideScreen {
@@ -99,6 +102,7 @@ impl RideScreen {
             keys,
             summary: None,
             debrief: None,
+            uploads: Vec::new(),
         }
     }
 
@@ -169,6 +173,7 @@ impl RideScreen {
             .filter(|_| view.phase == RidePhase::Ended)
         {
             summary_grid(ui, summary, medium * 0.6);
+            show_lines(ui, &self.uploads, small * 1.1);
             self.show_debrief(ui, small, actions);
             self.messages_and_controls(ui, view, save, small, actions);
             return;

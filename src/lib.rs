@@ -11,6 +11,7 @@ pub mod ride;
 pub mod secrets;
 pub mod sensors;
 pub mod storage;
+pub mod sync;
 pub mod trainer;
 pub mod ui;
 pub mod workouts;

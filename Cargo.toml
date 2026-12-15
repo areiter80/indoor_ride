@@ -25,7 +25,7 @@ uuid = { version = "1.0", features = ["v4", "serde"] }
 ftms = { path = "crates/ftms" }
 
 # Async Runtime
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "net", "io-util"] }
 tokio-util = "0.7"
 futures = "0.3"
 async-trait = "0.1"
@@ -73,9 +73,10 @@ keepawake = "0.6"
 # Windows stores below. There is no in-memory fallback; Linux (CI only) has no store.
 keyring-core = "1.1"
 
-# HTTPS to the Claude API (src/ai only): rustls, with the OS's own certificate checks
-# through rustls-platform-verifier.
-reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+# HTTPS to the Claude API (src/ai) and to intervals.icu and Strava (src/sync): rustls,
+# with the OS's own certificate checks through rustls-platform-verifier. Multipart for
+# uploading .fit files, form for Strava's token requests.
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "multipart", "form"] }
 
 # Platform-specific disk space checking
 [target.'cfg(windows)'.dependencies]

@@ -55,7 +55,7 @@ impl HomeScreen {
             ui.horizontal(|ui| {
                 let small_button_size = Vec2::new(100.0, 44.0);
 
-                ui.add_space((ui.available_width() - small_button_size.x * 3.0 - 32.0) / 2.0);
+                ui.add_space((ui.available_width() - small_button_size.x * 4.0 - 48.0) / 2.0);
 
                 if ui
                     .add_sized(
@@ -90,6 +90,18 @@ impl HomeScreen {
                 {
                     next_screen = Some(Screen::Settings);
                 }
+
+                ui.add_space(16.0);
+
+                if ui
+                    .add_sized(
+                        small_button_size,
+                        egui::Button::new(RichText::new("Uploads").size(16.0)),
+                    )
+                    .clicked()
+                {
+                    next_screen = Some(Screen::Uploads);
+                }
             });
         });
 
@@ -107,7 +119,14 @@ mod tests {
         let texts = painted_text(|ui| {
             HomeScreen::show(ui);
         });
-        for label in ["Start a ride", "Workouts", "Sensors", "History", "Settings"] {
+        for label in [
+            "Start a ride",
+            "Workouts",
+            "Sensors",
+            "History",
+            "Settings",
+            "Uploads",
+        ] {
             assert_shows(&texts, label);
         }
     }

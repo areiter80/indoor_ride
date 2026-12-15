@@ -5,6 +5,7 @@ pub mod format;
 pub mod keys;
 pub mod screens;
 pub mod theme;
+pub mod upload_status;
 
 pub use theme::Theme;
 

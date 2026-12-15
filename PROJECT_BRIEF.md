@@ -466,7 +466,8 @@ on Windows, macOS and Linux.
     **Ask again** if it fails. Fixed-power, free and History rides get none.
 
 ### Phase 7 — intervals.icu and Strava sync
-- intervals.icu: API key (OS keychain) and athlete ID (settings).
+- intervals.icu: API key (OS keychain). No athlete ID setting: the API's athlete `0`
+  means the key's owner.
 - Pull today's planned workout from intervals.icu into the ride screen, in a format we
   import (never `.zwo`).
 - Upload each finished `.fit` automatically to **intervals.icu and Strava** as soon as
@@ -493,8 +494,42 @@ on Windows, macOS and Linux.
   `docs/fuelplan-requirements.md`): exactly one activity per ride, uploaded, typed as a
   ride, with power, the right start time, moving time and device name.
 - Use the current API docs at intervals.icu and Strava rather than assuming endpoints.
-  The cloud environment used for planning can't reach those sites; allow them in its
-  network settings, or do this phase where they're reachable.
+  (Done: the cloud environment was given access to intervals.icu and Strava, and the
+  code follows their current docs.)
+- **Status (2026-12-15):** built; waiting for the check on the Mac
+  (`docs/phase7-sync.md`). All checks pass locally. What was built:
+  - **Settings** (`[intervals] enabled`, `[strava] enabled` and `client_id` in
+    `settings.toml`, all off by default) and an **Uploads** screen from Home: the
+    switches, the intervals.icu key (checked with intervals.icu when saved; a refused key
+    isn't kept), the Strava client secret, Connect and Disconnect. Keys, the client
+    secret and Strava's tokens are only in the keychain (`src/secrets.rs`).
+  - **HTTP** (`src/sync/http.rs`): one `Transport` trait over reqwest, with a scripted
+    fake for tests; request bodies and auth have redacted `Debug`.
+  - **intervals.icu** (`src/sync/intervals.rs`): upload (`POST
+    /athlete/0/activities`, multipart `file`, with `name`, `external_id` and
+    `paired_event_id`); the activities from a day either side of the ride, to find its
+    `external_id`; today's planned rides (`/events?category=WORKOUT`) and a planned
+    workout's `.mrc` (`/events/{id}/download.mrc`).
+  - **Strava** (`src/sync/strava.rs`, `src/sync/oauth.rs`): the browser connect with a
+    one-time listener on `127.0.0.1` and a `state` check, token refresh (refresh tokens
+    rotate and are saved each time), upload (`data_type` fit, `trainer`, `external_id`),
+    then a check every 2 s, then less often, until processed; "duplicate of activity"
+    counts as already there. Disconnect revokes the token.
+  - **Queue** (`src/sync/queue.rs`, pure logic; `src/storage/uploads.rs`, the file):
+    `uploads.json` in the app-data folder, written atomically, with each ride's state
+    for each service. Retries wait 30 s, 1, 2, 5, 10, then 15 minutes, or what the
+    service asks for; a missing key or connection waits until the setup changes. Before
+    each intervals.icu upload the activities around that day are checked for the ride's
+    `external_id` (`indoor-ride-` and the start time in UTC, from the saved file), so a
+    retry, a restart or **Upload** from History never makes a second copy.
+  - **Worker** (`src/sync/service.rs`): one task on the app's runtime, woken when a ride
+    is saved or a setting changes, otherwise every minute at most. On exit the app waits
+    up to 10 s for an upload in progress.
+  - **Screens:** each service's status under the ride's totals on the end screen and the
+    summary (with **Upload** or **Try again** when needed), an Uploads column in
+    History, "Uploading a ride…" in the status bar, and "Today on intervals.icu" above
+    the Workouts list with **Get it**, which imports the plan into
+    `workouts/intervals.icu/` and links a ride of it to the plan.
 
 ### Phase 8 — Virtual shifting and other modes
 - Virtual gear table (configurable number of gears and ratios, relative to the physical

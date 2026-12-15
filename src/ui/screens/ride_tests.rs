@@ -305,9 +305,14 @@ fn an_ended_ride_shows_the_totals_read_back_from_its_file() {
         ftp_watts: Some(200),
         laps: 4,
     });
+    screen.uploads = vec![crate::ui::upload_status::UploadLine {
+        text: "intervals.icu: uploaded".to_string(),
+        tone: crate::ui::upload_status::Tone::Good,
+    }];
     let saved = SaveStatus::Saved("/rides/2026-12-14 1800 Sweet spot.fit".into());
     let texts = painted(&mut screen, &view(RidePhase::Ended), &saved);
     for needle in [
+        "intervals.icu: uploaded",
         "ENDED",
         "RIDING TIME",
         "45:00",

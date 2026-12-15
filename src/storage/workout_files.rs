@@ -292,7 +292,7 @@ pub fn import_files(
                 saved_as,
                 notes,
             }),
-            Outcome::Unchanged => report.unchanged.push(file.shown_as),
+            Outcome::Unchanged(_) => report.unchanged.push(file.shown_as),
             Outcome::NeedsFtp => report.needs_ftp.push(file),
             Outcome::Failed(error) => {
                 tracing::warn!("Not imported: {}: {error}", file.shown_as);
@@ -308,7 +308,8 @@ enum Outcome {
         saved_as: String,
         notes: Vec<String>,
     },
-    Unchanged,
+    /// Already in the library word for word, as this `.txt` (if known).
+    Unchanged(Option<String>),
     NeedsFtp,
     Failed(String),
 }
@@ -329,7 +330,7 @@ fn import_one(
         }
     };
     if file.in_place && format == WorkoutFormat::Shorthand {
-        return Outcome::Unchanged;
+        return Outcome::Unchanged(None);
     }
     let bytes = match read_limited(&file.source) {
         Ok(bytes) => bytes,
@@ -391,12 +392,72 @@ fn import_one(
         }
     }
     if same {
-        Outcome::Unchanged
+        Outcome::Unchanged(Some(saved_as))
     } else {
         Outcome::Imported {
             saved_as,
             notes: imported.notes,
         }
+    }
+}
+
+/// A workout downloaded from a service, once imported.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Downloaded {
+    /// The `.txt`, relative to `workouts/`.
+    pub saved_as: String,
+    /// What didn't come across.
+    pub notes: Vec<String>,
+}
+
+/// Import a downloaded workout file: it's written to `workouts/<into>/<file_name>` (the
+/// name made safe), then imported in place like any file put there, so the `.txt` lands
+/// beside it and the original moves into `originals/`. Fetching the same workout again
+/// gives the same `.txt`.
+pub fn import_download(
+    folder: &DataFolder,
+    into: &str,
+    file_name: &str,
+    bytes: &[u8],
+    limits: StepLimits,
+) -> Result<Downloaded, String> {
+    let path = Path::new(file_name);
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let ext = extension(path);
+    let dir = folder
+        .workouts_dir()
+        .join(safe_file_stem(into, "Downloads"));
+    let target = dir.join(format!("{}.{ext}", safe_file_stem(&stem, "Workout")));
+    fs::create_dir_all(&dir)
+        .and_then(|()| write_atomically(&target, bytes))
+        .map_err(|e| format!("couldn't write {}: {e}", target.display()))?;
+    let mut report = ImportReport::default();
+    let files = plan_import(folder, std::slice::from_ref(&target), &mut report);
+    let Some(file) = files.into_iter().next() else {
+        return Err("the downloaded file couldn't be imported".to_string());
+    };
+    let outcome = import_one(folder, &file, None, limits);
+    if !matches!(
+        outcome,
+        Outcome::Imported { .. } | Outcome::Unchanged(Some(_))
+    ) {
+        // Nothing to keep: the library shouldn't list a file that didn't import.
+        let _ = fs::remove_file(&target);
+    }
+    match outcome {
+        Outcome::Imported { saved_as, notes } => Ok(Downloaded { saved_as, notes }),
+        Outcome::Unchanged(Some(saved_as)) => Ok(Downloaded {
+            saved_as,
+            notes: Vec::new(),
+        }),
+        Outcome::Unchanged(None) => Err("the downloaded file couldn't be imported".to_string()),
+        Outcome::NeedsFtp => {
+            Err("the file is in watts with no FTP; it can't be read as % of FTP".to_string())
+        }
+        Outcome::Failed(why) => Err(why),
     }
 }
 

@@ -3,9 +3,12 @@
 //! Screens render state and return what the rider asked for; this file turns those
 //! requests into calls on the sensor manager, the data folder and the ride driver.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+use chrono::{DateTime, Local, NaiveDate, SubsecRound, Utc};
 
 use crossbeam::channel::Receiver;
 use eframe::egui;
@@ -28,17 +31,24 @@ use rustride::storage::ride_history::{load_ride, load_ride_history};
 use rustride::storage::settings::Settings;
 use rustride::storage::workout_edit::{read_workout_text, save_workout_text, SaveError};
 use rustride::storage::workout_files::{
-    export_file_name, export_workout, load_library, ImportJob, ImportTask,
+    export_file_name, export_workout, import_download, load_library, ImportJob, ImportTask,
 };
+use rustride::sync::intervals::PlannedWorkout;
+use rustride::sync::service::SyncService;
+use rustride::sync::Job;
 use rustride::trainer::{NoTrainer, Trainer};
+use rustride::ui::screens::workout_library::{Planned, PlannedState};
 use rustride::ui::screens::{
     BuilderAction, BuilderScreen, DataFolderAction, DataFolderScreen, Debrief, HomeScreen, KeyJob,
     KeyPanel, RideAction, RideHistoryAction, RideHistoryScreen, RideScreen, RideSetupAction,
     RideSetupScreen, RideSummaryAction, RideSummaryScreen, SaveStatus, Screen, SensorSetupAction,
     SensorSetupScreen, SettingsAction, SettingsScreen, WorkoutLibraryScreen,
 };
-use rustride::ui::screens::{ImportStatus, LibraryAction};
+use rustride::ui::screens::{
+    ImportStatus, LibraryAction, UploadsAction, UploadsJob, UploadsScreen,
+};
 use rustride::ui::theme::Theme;
+use rustride::ui::upload_status::{short, upload_button, upload_lines};
 use rustride::workouts::course::write_mrc;
 use rustride::workouts::Workout;
 
@@ -47,6 +57,16 @@ const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// How long `on_exit` waits for the ride to end.
 const RIDE_END_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// How long `on_exit` waits for an upload in progress; anything left goes on the next
+/// start.
+const UPLOAD_EXIT_WAIT: Duration = Duration::from_secs(10);
+
+/// How long today's planned rides are kept before the Workouts screen looks again.
+const PLANNED_FRESH: Duration = Duration::from_secs(10 * 60);
+
+/// Where downloaded planned workouts go, under `workouts/`.
+const PLANNED_FOLDER: &str = "intervals.icu";
 
 /// A ride in progress, or just ended until the rider leaves its screen.
 struct ActiveRide {
@@ -58,6 +78,8 @@ struct ActiveRide {
     save: SaveStatus,
     /// Keeps the computer and display awake until the ride ends.
     awake: Option<KeepAwake>,
+    /// The intervals.icu planned workout ridden, if it came from there.
+    paired_event_id: Option<i64>,
 }
 
 /// Main application state.
@@ -96,6 +118,18 @@ pub struct RustRideApp {
     /// The AI features, only while they're on in settings: with them off, no request to
     /// Anthropic can be made.
     ai: Option<Ai>,
+    /// Uploads to intervals.icu and Strava, and today's planned workout. It sends nothing
+    /// to a service that's off in settings.
+    sync: Result<SyncService, String>,
+    uploads_screen: UploadsScreen,
+    /// Today's planned rides being fetched, and when they last were.
+    planned_job: Option<Job<Vec<PlannedWorkout>>>,
+    planned_at: Option<(NaiveDate, Instant)>,
+    /// A planned workout being downloaded.
+    download_job: Option<(PlannedWorkout, Job<Vec<u8>>)>,
+    /// Library files downloaded from intervals.icu, with their planned workout's id, so a
+    /// ride of one is linked to the plan.
+    planned_files: HashMap<String, i64>,
 }
 
 impl RustRideApp {
@@ -151,6 +185,12 @@ impl RustRideApp {
                 settings.ai.enabled,
             ),
             ai: start_ai(&settings, &tokio_runtime),
+            sync: start_sync(&settings, &tokio_runtime),
+            uploads_screen: UploadsScreen::new(&settings, None),
+            planned_job: None,
+            planned_at: None,
+            download_job: None,
+            planned_files: HashMap::new(),
             settings,
             data_folder,
             tokio_runtime,
@@ -289,9 +329,13 @@ impl RustRideApp {
             Screen::WorkoutLibrary => self.refresh_library(),
             Screen::RideHistory => self.refresh_ride_history(),
             Screen::Settings => self.open_key_panel(),
+            Screen::Uploads => self.open_uploads(),
             _ => {}
         }
         self.current_screen = screen;
+        if screen == Screen::WorkoutLibrary {
+            self.refresh_planned(false);
+        }
     }
 
     /// Read the rides in `rides/` again.
@@ -370,7 +414,20 @@ impl RustRideApp {
         self.theme = Theme::from(settings.display.theme);
         ctx.set_visuals(self.theme.visuals());
         self.settings = settings;
+        self.settings_changed();
+    }
+
+    /// The settings changed: start or stop what depends on them.
+    fn settings_changed(&mut self) {
         self.sync_ai();
+        if let Ok(sync) = &self.sync {
+            sync.set_settings(&self.settings);
+        }
+        if !self.settings.intervals.enabled {
+            self.workout_library_screen.planned = None;
+            self.planned_job = None;
+            self.planned_at = None;
+        }
     }
 
     /// Start or stop the AI features to match the settings.
@@ -402,6 +459,239 @@ impl RustRideApp {
             .map(|ai| KeyPanel::new(ai.model(), ai.key_saved()));
     }
 
+    /// Open the Uploads screen, reading what the keychain holds.
+    fn open_uploads(&mut self) {
+        let error = self.reload_settings();
+        let saved = self.sync.as_ref().ok().map(SyncService::saved);
+        self.uploads_screen = UploadsScreen::new(&self.settings, saved);
+        self.uploads_screen.problem = match &self.sync {
+            Ok(sync) => sync.problem(),
+            Err(e) => Some(format!("Uploads couldn't start: {e}")),
+        };
+        if let Some(error) = error {
+            self.uploads_screen.save_failed(error);
+        }
+    }
+
+    fn handle_uploads_action(&mut self, action: UploadsAction) {
+        let screen = &mut self.uploads_screen;
+        let sync = match (&action, &self.sync) {
+            (UploadsAction::None, _) => return,
+            (UploadsAction::Back, _) => return self.navigate(Screen::Home),
+            (UploadsAction::Save, _) => return self.save_upload_settings(),
+            (UploadsAction::OpenPage(page), _) => {
+                if let Err(e) = open::that(page) {
+                    tracing::error!("Could not open the browser: {e}");
+                    screen.save_failed(format!("Could not open the browser: {e}"));
+                }
+                return;
+            }
+            (_, Ok(sync)) => sync,
+            (_, Err(e)) => return screen.save_failed(format!("Uploads couldn't start: {e}")),
+        };
+        match action {
+            UploadsAction::SaveIntervalsKey(key) => {
+                screen.start(UploadsJob::SaveKey(sync.save_intervals_key(key)))
+            }
+            UploadsAction::RemoveIntervalsKey => {
+                screen.start(UploadsJob::RemoveKey(sync.remove_intervals_key()))
+            }
+            UploadsAction::SaveStravaSecret(secret) => {
+                screen.start(UploadsJob::SaveSecret(sync.save_strava_secret(secret)))
+            }
+            UploadsAction::RemoveStravaSecret => {
+                screen.start(UploadsJob::RemoveSecret(sync.remove_strava_secret()))
+            }
+            UploadsAction::ConnectStrava => match sync.connect_strava() {
+                Ok((page, job)) => {
+                    tracing::info!("Connecting Strava in the browser");
+                    if let Err(e) = open::that(&page) {
+                        tracing::error!("Could not open the browser for Strava: {e}");
+                    }
+                    screen.start(UploadsJob::Connect(job));
+                    screen.connect_page = Some(page);
+                }
+                Err(e) => screen.connect_failed(&e),
+            },
+            UploadsAction::DisconnectStrava => {
+                screen.start(UploadsJob::Disconnect(sync.disconnect_strava()))
+            }
+            UploadsAction::None
+            | UploadsAction::Back
+            | UploadsAction::Save
+            | UploadsAction::OpenPage(_) => {}
+        }
+    }
+
+    /// Save the Uploads screen's switches and Client ID to `settings.toml`.
+    fn save_upload_settings(&mut self) {
+        let Some(folder) = &self.data_folder else {
+            self.uploads_screen
+                .save_failed("Choose a data folder first.".to_string());
+            return;
+        };
+        let (intervals, strava, client_id) = match self.uploads_screen.edited() {
+            Ok(edited) => edited,
+            Err(why) => return self.uploads_screen.save_failed(why),
+        };
+        // Start from the file as it is now, keeping hand edits made since it was read.
+        let mut settings = match folder.load_settings() {
+            Ok(settings) => settings,
+            Err(e) => return self.uploads_screen.save_failed(format!("Not saved: {e}")),
+        };
+        settings.intervals.enabled = intervals;
+        settings.strava.enabled = strava;
+        settings.strava.client_id = client_id;
+        if let Err(e) = folder.save_settings(&settings) {
+            tracing::error!("Upload settings not saved: {e}");
+            return self.uploads_screen.save_failed(format!("Not saved: {e}"));
+        }
+        tracing::info!("Uploads: intervals.icu {intervals}, Strava {strava}");
+        self.uploads_screen.mark_saved();
+        self.settings = settings;
+        self.settings_changed();
+    }
+
+    /// Look on intervals.icu for today's planned rides, unless they were looked up
+    /// recently (`force`: look anyway).
+    fn refresh_planned(&mut self, force: bool) {
+        let sync = match &self.sync {
+            Ok(sync) if self.settings.intervals.enabled => sync,
+            _ => {
+                self.workout_library_screen.planned = None;
+                return;
+            }
+        };
+        let today = Local::now().date_naive();
+        let fresh = self
+            .planned_at
+            .is_some_and(|(day, at)| day == today && at.elapsed() < PLANNED_FRESH)
+            && matches!(
+                self.workout_library_screen.planned,
+                Some(Planned {
+                    state: PlannedState::Ready(_),
+                    ..
+                })
+            );
+        if (fresh && !force) || self.planned_job.is_some() {
+            return;
+        }
+        self.planned_job = Some(sync.planned_workouts(today));
+        self.planned_at = Some((today, Instant::now()));
+        let planned = self
+            .workout_library_screen
+            .planned
+            .get_or_insert_with(Planned::default);
+        planned.state = PlannedState::Loading;
+    }
+
+    /// Take today's planned rides, and a downloaded workout, once they're in.
+    fn poll_planned(&mut self) {
+        if let Some(result) = self.planned_job.as_mut().and_then(Job::take) {
+            self.planned_job = None;
+            let planned = self
+                .workout_library_screen
+                .planned
+                .get_or_insert_with(Planned::default);
+            planned.state = match result {
+                Ok(rides) => PlannedState::Ready(rides),
+                Err(e) => {
+                    tracing::warn!("Today on intervals.icu: {e}");
+                    PlannedState::Failed(e.to_string())
+                }
+            };
+        }
+        let Some(result) = self.download_job.as_mut().and_then(|(_, job)| job.take()) else {
+            return;
+        };
+        let Some((ride, _)) = self.download_job.take() else {
+            return;
+        };
+        let message = match (result, &self.data_folder) {
+            (Err(e), _) => Err(format!("{} wasn't downloaded: {e}.", ride.name)),
+            (Ok(_), None) => Err("Choose a data folder first.".to_string()),
+            (Ok(bytes), Some(folder)) => {
+                let file_name = format!("{} {}.mrc", Local::now().format("%Y-%m-%d"), ride.name);
+                import_download(
+                    folder,
+                    PLANNED_FOLDER,
+                    &file_name,
+                    &bytes,
+                    step_limits(&self.settings),
+                )
+                .map_err(|e| format!("{} couldn't be imported: {e}", ride.name))
+            }
+        };
+        let message = match message {
+            Ok(downloaded) => {
+                tracing::info!(
+                    "Planned workout {} saved as {}",
+                    ride.event_id,
+                    downloaded.saved_as
+                );
+                self.planned_files
+                    .insert(downloaded.saved_as.clone(), ride.event_id);
+                self.refresh_library();
+                self.workout_library_screen
+                    .select(downloaded.saved_as.clone());
+                let notes = downloaded.notes.join(" ");
+                (
+                    format!(
+                        "Saved as {}; it's shown below. A ride of it is linked to the plan \
+                         on intervals.icu. {notes}",
+                        downloaded.saved_as
+                    )
+                    .trim()
+                    .to_string(),
+                    false,
+                )
+            }
+            Err(error) => {
+                tracing::warn!("{error}");
+                (error, true)
+            }
+        };
+        if let Some(planned) = self.workout_library_screen.planned.as_mut() {
+            planned.getting = None;
+            planned.message = Some(message);
+        }
+    }
+
+    /// Upload a saved ride to each service that's on.
+    fn upload_ride(
+        &self,
+        path: &Path,
+        title: &str,
+        started_at: DateTime<Utc>,
+        paired: Option<i64>,
+    ) {
+        if let Ok(sync) = &self.sync {
+            let local_date = started_at.with_timezone(&Local).date_naive();
+            sync.upload_ride(path, title, started_at, local_date, paired);
+        }
+    }
+
+    /// The summary screen's upload lines and button, for the ride it shows.
+    fn refresh_summary_uploads(&mut self) {
+        let screen = &mut self.ride_summary_screen;
+        let (Ok(sync), Some(ride)) = (&self.sync, &screen.ride) else {
+            screen.uploads.clear();
+            screen.upload_button = None;
+            return;
+        };
+        let status = sync.status(&ride.path);
+        screen.uploads = status
+            .as_ref()
+            .map(|s| upload_lines(s, Utc::now()))
+            .unwrap_or_default();
+        let has_start = ride.summary.as_ref().is_ok_and(|s| s.started_at.is_some());
+        screen.upload_button = if has_start {
+            upload_button(status.as_ref(), sync.enabled())
+        } else {
+            None
+        };
+    }
+
     /// Read `settings.toml` again (it may have been edited by hand). Returns why it
     /// couldn't be used, if it couldn't.
     fn reload_settings(&mut self) -> Option<String> {
@@ -418,7 +708,7 @@ impl RustRideApp {
                         settings.ai.enabled,
                     );
                     self.settings = settings;
-                    self.sync_ai();
+                    self.settings_changed();
                 }
                 None
             }
@@ -489,8 +779,28 @@ impl RustRideApp {
         match action {
             LibraryAction::None => {}
             LibraryAction::Ride(workout) => {
-                if let Err(message) = self.begin_ride(RideChoice::Workout(workout)) {
-                    self.workout_library_screen.error = Some(message);
+                let paired = screen
+                    .selected()
+                    .and_then(|relative| self.planned_files.get(relative))
+                    .copied();
+                match self.begin_ride(RideChoice::Workout(workout)) {
+                    Ok(()) => {
+                        if let Some(ride) = self.ride.as_mut() {
+                            ride.paired_event_id = paired;
+                        }
+                    }
+                    Err(message) => self.workout_library_screen.error = Some(message),
+                }
+            }
+            LibraryAction::RefreshPlanned => self.refresh_planned(true),
+            LibraryAction::GetPlanned(ride) => {
+                if let (Ok(sync), None) = (&self.sync, &self.download_job) {
+                    if let Some(planned) = screen.planned.as_mut() {
+                        planned.getting = Some(ride.event_id);
+                        planned.message = None;
+                    }
+                    let job = sync.download_workout(ride.event_id);
+                    self.download_job = Some((ride, job));
                 }
             }
             LibraryAction::ExportMrc(workout) => {
@@ -636,7 +946,8 @@ impl RustRideApp {
                     Ok(saved) => builder.saved(saved),
                     Err(e @ SaveError::Changed(_)) => {
                         builder.changed_on_disk = Some(format!(
-                            "{e} Save anyway to replace it with this, or don't save and                              compare them first."
+                            "{e} Save anyway to replace it with this, or don't save and \
+                             compare them first."
                         ));
                     }
                     Err(e) => {
@@ -782,6 +1093,7 @@ impl RustRideApp {
             ),
             save: SaveStatus::NotYet,
             awake: Some(KeepAwake::start()),
+            paired_event_id: None,
         })
     }
 
@@ -798,6 +1110,19 @@ impl RustRideApp {
                 if let SaveStatus::Saved(path) = &ride.save {
                     // The summary is read back from the file, as the history shows it.
                     ride.screen.summary = load_ride(Path::new(path)).summary.ok();
+                    if let (Ok(sync), Some(started)) = (
+                        &self.sync,
+                        ride_start(ride.screen.summary.as_ref(), finished.as_ref()),
+                    ) {
+                        let local_date = started.with_timezone(&Local).date_naive();
+                        sync.upload_ride(
+                            Path::new(path),
+                            &ride.title,
+                            started,
+                            local_date,
+                            ride.paired_event_id,
+                        );
+                    }
                     if let (Some(ai), Some(plan), Some(finished)) =
                         (&self.ai, &ride.plan, &finished)
                     {
@@ -813,6 +1138,12 @@ impl RustRideApp {
                     }
                 }
             }
+        }
+        if let (SaveStatus::Saved(path), Ok(sync)) = (&ride.save, &self.sync) {
+            ride.screen.uploads = sync
+                .status(Path::new(path))
+                .map(|status| upload_lines(&status, Utc::now()))
+                .unwrap_or_default();
         }
         let view = ride.handle.view();
         let mut done = false;
@@ -888,7 +1219,7 @@ impl RustRideApp {
         self.theme = Theme::from(settings.display.theme);
         ctx.set_visuals(self.theme.visuals());
         self.settings = settings;
-        self.sync_ai();
+        self.settings_changed();
         true
     }
 
@@ -913,6 +1244,7 @@ impl eframe::App for RustRideApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.process_sensor_events();
         self.poll_import(ctx);
+        self.poll_planned();
         if self
             .trainer_task
             .as_ref()
@@ -923,9 +1255,22 @@ impl eframe::App for RustRideApp {
 
         if matches!(
             self.current_screen,
-            Screen::Ride | Screen::RideSetup | Screen::SensorSetup | Screen::WorkoutLibrary
+            Screen::Ride
+                | Screen::RideSetup
+                | Screen::SensorSetup
+                | Screen::WorkoutLibrary
+                | Screen::Uploads
         ) {
             ctx.request_repaint_after(Duration::from_millis(250));
+        }
+        // Upload statuses change on their own.
+        if self.sync.as_ref().is_ok_and(SyncService::active)
+            && matches!(
+                self.current_screen,
+                Screen::RideSummary | Screen::RideHistory
+            )
+        {
+            ctx.request_repaint_after(Duration::from_secs(1));
         }
 
         // The builder has its own Back, which asks before dropping unsaved changes.
@@ -966,6 +1311,10 @@ impl eframe::App for RustRideApp {
                 ui.label(format!("v{}", env!("CARGO_PKG_VERSION")));
                 ui.separator();
                 ui.label(&self.sensor_status);
+                if self.sync.as_ref().is_ok_and(SyncService::busy) {
+                    ui.separator();
+                    ui.label("Uploading a ride…");
+                }
                 if let Some(folder) = &self.data_folder {
                     ui.separator();
                     ui.label(format!("Data folder: {}", folder.root().display()));
@@ -1026,9 +1375,23 @@ impl eframe::App for RustRideApp {
                 self.handle_library_action(action);
             }
             Screen::RideHistory => {
+                let statuses = match &self.sync {
+                    Ok(sync) => sync.statuses(),
+                    Err(_) => HashMap::new(),
+                };
+                self.ride_history_screen.uploads = self
+                    .ride_history_screen
+                    .rides
+                    .iter()
+                    .map(|ride| short(statuses.get(&ride.path)))
+                    .collect();
                 if let Some(action) = self.ride_history_screen.show(ui) {
                     self.handle_ride_history_action(action);
                 }
+            }
+            Screen::Uploads => {
+                let action = self.uploads_screen.show(ui);
+                self.handle_uploads_action(action);
             }
             Screen::Builder => {
                 let ai_on = self.ai.is_some();
@@ -1043,11 +1406,27 @@ impl eframe::App for RustRideApp {
                     self.handle_builder_action(action, ctx);
                 }
             }
-            Screen::RideSummary => match self.ride_summary_screen.show(ui) {
-                Some(RideSummaryAction::Back) => self.navigate(Screen::RideHistory),
-                Some(RideSummaryAction::OpenFolder) => self.open_rides_folder(),
-                None => {}
-            },
+            Screen::RideSummary => {
+                self.refresh_summary_uploads();
+                match self.ride_summary_screen.show(ui) {
+                    Some(RideSummaryAction::Back) => self.navigate(Screen::RideHistory),
+                    Some(RideSummaryAction::OpenFolder) => self.open_rides_folder(),
+                    Some(RideSummaryAction::Upload) => {
+                        if let Some(ride) = self.ride_summary_screen.ride.clone() {
+                            let started = ride
+                                .summary
+                                .as_ref()
+                                .ok()
+                                .and_then(|s| s.started_at)
+                                .map(|at| at.with_timezone(&Utc));
+                            if let Some(started) = started {
+                                self.upload_ride(&ride.path, &ride.title, started, None);
+                            }
+                        }
+                    }
+                    None => {}
+                }
+            }
         });
     }
 
@@ -1058,6 +1437,8 @@ impl eframe::App for RustRideApp {
         let trainer_task = self.trainer_task.take();
         let folder = self.data_folder.clone();
         let manager = self.sensor_manager.clone();
+        let sync = self.sync.clone().ok();
+        let uploads = sync.clone();
         self.tokio_runtime.block_on(async move {
             if let Some(ride) = ride {
                 if ride.save == SaveStatus::NotYet {
@@ -1066,6 +1447,20 @@ impl eframe::App for RustRideApp {
                         Ok(finished) => {
                             let save = save_ride(folder.as_ref(), &ride.title, finished.as_ref());
                             tracing::info!("Ride on exit: {save:?}");
+                            if let (SaveStatus::Saved(path), Some(sync)) = (&save, &uploads) {
+                                let summary = load_ride(Path::new(path)).summary.ok();
+                                if let Some(started) =
+                                    ride_start(summary.as_ref(), finished.as_ref())
+                                {
+                                    sync.upload_ride(
+                                        Path::new(path),
+                                        &ride.title,
+                                        started,
+                                        started.with_timezone(&Local).date_naive(),
+                                        ride.paired_event_id,
+                                    );
+                                }
+                            }
                         }
                         Err(_) => tracing::error!(
                             "The ride did not end within {RIDE_END_TIMEOUT:?}; not saved"
@@ -1086,6 +1481,15 @@ impl eframe::App for RustRideApp {
                 tracing::warn!("Sensors did not disconnect within {SHUTDOWN_TIMEOUT:?}");
             }
         });
+        // The trainer is free; give an upload in progress a moment to finish.
+        if let Some(sync) = sync {
+            if sync.busy() {
+                tracing::info!("Waiting for uploads before closing");
+                if !sync.wait_idle(UPLOAD_EXIT_WAIT) {
+                    tracing::warn!("Uploads not finished; they carry on at the next start");
+                }
+            }
+        }
     }
 }
 
@@ -1110,6 +1514,30 @@ fn start_ai(settings: &Settings, runtime: &tokio::runtime::Runtime) -> Option<Ai
             None
         }
     }
+}
+
+/// The sync service. Its queue lives in the app-data folder, so it starts without a data
+/// folder; with both services off it sends nothing.
+fn start_sync(
+    settings: &Settings,
+    runtime: &tokio::runtime::Runtime,
+) -> Result<SyncService, String> {
+    SyncService::start(&get_data_dir(), settings, runtime.handle().clone()).map_err(|e| {
+        tracing::error!("Uploads couldn't start: {e}");
+        e
+    })
+}
+
+/// When a saved ride started: from its file (so the id the services know it by is the
+/// same as when it's uploaded again from History), or else from the recording.
+fn ride_start(
+    summary: Option<&rustride::recording::fit_summary::RideSummary>,
+    finished: Option<&FinishedRide>,
+) -> Option<DateTime<Utc>> {
+    summary
+        .and_then(|s| s.started_at)
+        .map(|at| at.with_timezone(&Utc))
+        .or_else(|| finished.map(|f| f.ride.started_at.trunc_subsecs(0)))
 }
 
 fn open_data_folder(root: &Path) -> Result<(DataFolder, Settings), String> {

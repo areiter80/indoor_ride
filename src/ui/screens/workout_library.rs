@@ -12,6 +12,7 @@ use crate::metrics::workout_stats::{Tag, WorkoutStats, ZoneBounds, ZONE_NAMES};
 use crate::storage::data_folder::WorkoutFile;
 use crate::storage::settings::ZoneSettings;
 use crate::storage::workout_files::{ImportReport, LoadedWorkout};
+use crate::sync::intervals::PlannedWorkout;
 use crate::ui::chart::workout_chart;
 use crate::workouts::limits::HighStep;
 use crate::workouts::search::{
@@ -49,7 +50,30 @@ pub enum LibraryAction {
     NewWorkout,
     /// Open this file (relative to `workouts/`) in the builder.
     Edit(String),
+    /// Look on intervals.icu for today's planned rides again.
+    RefreshPlanned,
+    /// Download this planned workout into the library.
+    GetPlanned(PlannedWorkout),
     Navigate(Screen),
+}
+
+/// Today's planned rides on intervals.icu, while intervals.icu is on.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Planned {
+    pub state: PlannedState,
+    /// The planned workout being downloaded, by event id.
+    pub getting: Option<i64>,
+    /// What the last download did, and whether it failed.
+    pub message: Option<(String, bool)>,
+}
+
+/// What intervals.icu said about today.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub enum PlannedState {
+    #[default]
+    Loading,
+    Ready(Vec<PlannedWorkout>),
+    Failed(String),
 }
 
 /// Where the import is.
@@ -103,6 +127,8 @@ pub struct WorkoutLibraryScreen {
     pub error: Option<String>,
     /// What the last action did, e.g. where an export went.
     pub notice: Option<String>,
+    /// Today on intervals.icu; None while intervals.icu is off. Set by the app.
+    pub planned: Option<Planned>,
     /// The workout shown, by its path in `workouts/`.
     selected: Option<String>,
     query: Query,
@@ -123,6 +149,7 @@ impl Default for WorkoutLibraryScreen {
             ftp_for_watts: 200,
             error: None,
             notice: None,
+            planned: None,
             selected: None,
             query: Query::default(),
             ranges: RangeText::default(),
@@ -139,6 +166,11 @@ impl WorkoutLibraryScreen {
     /// Show the preview of `relative` (under `workouts/`).
     pub fn select(&mut self, relative: String) {
         self.selected = Some(relative);
+    }
+
+    /// The workout shown, by its path in `workouts/`.
+    pub fn selected(&self) -> Option<&str> {
+        self.selected.as_deref()
     }
 
     pub fn show(&mut self, ui: &mut Ui) -> LibraryAction {
@@ -203,6 +235,9 @@ impl WorkoutLibraryScreen {
         if let Some(next) = self.import_status(ui) {
             action = next;
         }
+        if let Some(next) = self.planned_today(ui, importing) {
+            action = next;
+        }
         if !self.not_imported.is_empty() && !importing {
             ui.horizontal_wrapped(|ui| {
                 let names: Vec<&str> = self
@@ -248,6 +283,55 @@ impl WorkoutLibraryScreen {
                 action = next;
             }
         });
+        action
+    }
+
+    /// Today's planned rides on intervals.icu, each with a button to get it.
+    fn planned_today(&self, ui: &mut Ui, importing: bool) -> Option<LibraryAction> {
+        let planned = self.planned.as_ref()?;
+        let mut action = None;
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("Today on intervals.icu:").strong());
+            match &planned.state {
+                PlannedState::Loading => {
+                    ui.spinner();
+                    ui.label("looking…");
+                }
+                PlannedState::Failed(why) => {
+                    ui.label(RichText::new(why).color(ERROR_RED));
+                }
+                PlannedState::Ready(rides) if rides.is_empty() => {
+                    ui.label("no ride planned.");
+                }
+                PlannedState::Ready(rides) => {
+                    for ride in rides {
+                        let text = match ride.seconds {
+                            Some(seconds) => {
+                                format!("{} ({})", ride.name, duration_text(seconds))
+                            }
+                            None => ride.name.clone(),
+                        };
+                        ui.label(text);
+                        if planned.getting == Some(ride.event_id) {
+                            ui.spinner();
+                        } else {
+                            let free = planned.getting.is_none() && !importing;
+                            if ui.add_enabled(free, Button::new("Get it")).clicked() {
+                                action = Some(LibraryAction::GetPlanned(ride.clone()));
+                            }
+                        }
+                    }
+                }
+            }
+            if !matches!(planned.state, PlannedState::Loading) && ui.button("Look again").clicked()
+            {
+                action = Some(LibraryAction::RefreshPlanned);
+            }
+        });
+        if let Some((text, failed)) = &planned.message {
+            let text = RichText::new(text);
+            ui.label(if *failed { text.color(ERROR_RED) } else { text });
+        }
         action
     }
 
@@ -958,5 +1042,67 @@ mod tests {
         });
         assert_shows(&texts, "1 of 2 workouts");
         assert!(!texts.iter().any(|t| t == "broken.txt"));
+    }
+}
+
+#[cfg(test)]
+mod planned_tests {
+    use super::*;
+    use crate::ui::render_check::{assert_shows, painted_text};
+
+    fn ride(id: i64, name: &str, seconds: Option<u32>) -> PlannedWorkout {
+        PlannedWorkout {
+            event_id: id,
+            name: name.to_string(),
+            sport: Some("Ride".to_string()),
+            seconds,
+        }
+    }
+
+    #[test]
+    fn todays_planned_rides_show_with_a_button_each_even_with_no_library() {
+        let mut screen = WorkoutLibraryScreen {
+            planned: Some(Planned {
+                state: PlannedState::Ready(vec![
+                    ride(1, "Sweet spot 3x15", Some(4500)),
+                    ride(2, "Openers", None),
+                ]),
+                getting: None,
+                message: Some(("Saved as intervals.icu/Openers.txt.".to_string(), false)),
+            }),
+            ..WorkoutLibraryScreen::default()
+        };
+        let texts = painted_text(|ui| {
+            screen.show(ui);
+        });
+        for needle in [
+            "Today on intervals.icu:",
+            "Sweet spot 3x15 (1h15m)",
+            "Openers",
+            "Get it",
+            "Look again",
+            "Saved as intervals.icu/Openers.txt.",
+            "No workouts yet.",
+        ] {
+            assert_shows(&texts, needle);
+        }
+
+        screen.planned = Some(Planned {
+            state: PlannedState::Failed("intervals.icu refused the API key".to_string()),
+            ..Planned::default()
+        });
+        let texts = painted_text(|ui| {
+            screen.show(ui);
+        });
+        assert_shows(&texts, "intervals.icu refused the API key");
+
+        screen.planned = None;
+        let texts = painted_text(|ui| {
+            screen.show(ui);
+        });
+        assert!(
+            !texts.iter().any(|t| t.contains("intervals.icu")),
+            "{texts:?}"
+        );
     }
 }

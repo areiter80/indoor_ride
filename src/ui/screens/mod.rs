@@ -8,6 +8,7 @@ pub mod ride_setup;
 pub mod ride_summary;
 pub mod sensor_setup;
 pub mod settings;
+pub mod uploads;
 pub mod workout_library;
 
 pub use crate::recording::types::ExportFormat;
@@ -20,6 +21,7 @@ pub use ride_setup::{RideSetupAction, RideSetupScreen};
 pub use ride_summary::{RideSummaryAction, RideSummaryScreen};
 pub use sensor_setup::{SensorSetupAction, SensorSetupScreen};
 pub use settings::{KeyJob, KeyPanel, SettingsAction, SettingsScreen};
+pub use uploads::{UploadsAction, UploadsJob, UploadsScreen};
 pub use workout_library::{ImportStatus, LibraryAction, WorkoutLibraryScreen};
 
 /// Screen navigation state.
@@ -46,4 +48,6 @@ pub enum Screen {
     DataFolder,
     /// Writing or editing a workout
     Builder,
+    /// intervals.icu and Strava
+    Uploads,
 }

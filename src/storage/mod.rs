@@ -9,6 +9,7 @@ pub mod ride_history;
 pub mod safe_write;
 pub mod schema;
 pub mod settings;
+pub mod uploads;
 pub mod workout_edit;
 pub mod workout_files;
 

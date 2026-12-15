@@ -20,6 +20,12 @@ const SERVICE: &str = "Indoor Ride";
 pub enum SecretName {
     /// The rider's own Claude API key, for the AI features.
     ClaudeApiKey,
+    /// The rider's intervals.icu API key, for uploads and the planned workout.
+    IntervalsApiKey,
+    /// The client secret of the rider's own Strava API application.
+    StravaClientSecret,
+    /// The Strava connection: its access and refresh tokens, as JSON.
+    StravaConnection,
 }
 
 impl SecretName {
@@ -27,6 +33,9 @@ impl SecretName {
     pub fn account(self) -> &'static str {
         match self {
             SecretName::ClaudeApiKey => "claude-api-key",
+            SecretName::IntervalsApiKey => "intervals-api-key",
+            SecretName::StravaClientSecret => "strava-client-secret",
+            SecretName::StravaConnection => "strava-connection",
         }
     }
 }
@@ -235,6 +244,22 @@ mod tests {
         store.remove(name).unwrap();
         store.remove(name).unwrap();
         assert_eq!(store.get(name).unwrap(), None);
+    }
+
+    #[test]
+    fn each_secret_has_its_own_keychain_account() {
+        let names = [
+            SecretName::ClaudeApiKey,
+            SecretName::IntervalsApiKey,
+            SecretName::StravaClientSecret,
+            SecretName::StravaConnection,
+        ];
+        let mut accounts: Vec<_> = names.iter().map(|n| n.account()).collect();
+        accounts.sort_unstable();
+        accounts.dedup();
+        assert_eq!(accounts.len(), names.len());
+        // Renaming one would lose the rider's saved secret.
+        assert_eq!(SecretName::ClaudeApiKey.account(), "claude-api-key");
     }
 
     #[cfg(not(any(target_os = "macos", windows)))]

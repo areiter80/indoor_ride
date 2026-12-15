@@ -1,6 +1,6 @@
 //! `settings.toml` in the data folder: the rider's settings, the power limits, the zones,
-//! ERG spiral protection, resistance mode, the ride's keys and sounds, and whether the AI
-//! features are on.
+//! ERG spiral protection, resistance mode, the ride's keys and sounds, whether the AI
+//! features are on, and where rides are uploaded.
 //!
 //! Every default is defined once, in the `Default` impls here. The file is written with
 //! comments so it can be edited by hand. Unknown keys are an error, not ignored, so a typo
@@ -25,6 +25,8 @@ pub struct Settings {
     pub sound: SoundSettings,
     pub display: DisplaySettings,
     pub ai: AiSettings,
+    pub intervals: IntervalsSettings,
+    pub strava: StravaSettings,
 }
 
 /// The rider.
@@ -268,6 +270,27 @@ pub struct AiSettings {
     pub enabled: bool,
     /// The Claude model the requests name.
     pub model: String,
+}
+
+/// intervals.icu: uploading each ride and showing today's planned workout. Off by default;
+/// while off, the app makes no request to intervals.icu. The API key is in the OS keychain,
+/// never here.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct IntervalsSettings {
+    pub enabled: bool,
+}
+
+/// Strava: uploading each ride. Off by default; while off, the app makes no request to
+/// Strava. The client secret and the connection's tokens are in the OS keychain, never
+/// here.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct StravaSettings {
+    pub enabled: bool,
+    /// The Client ID of the rider's own Strava API application (not a secret); None until
+    /// they make one.
+    pub client_id: Option<u64>,
 }
 
 impl Default for RiderSettings {
@@ -547,6 +570,13 @@ impl Settings {
                 AiSettings::default().model
             ));
         }
+        if self.strava.client_id == Some(0) {
+            return invalid(
+                "strava.client_id is 0; use the Client ID from strava.com/settings/api, or leave \
+                 it out"
+                    .to_string(),
+            );
+        }
         Ok(())
     }
 
@@ -688,6 +718,26 @@ impl Settings {
             "# The Claude model to ask, for example claude-haiku-5-5 or claude-sonnet-5-5.\n",
         );
         text.push_str(&format!("model = {}\n", toml_string(&self.ai.model)));
+        text.push_str("\n[intervals]\n");
+        text.push_str(
+            "# intervals.icu: upload each ride when it's saved, and show today's planned\n\
+             # workout. While false, nothing is sent to intervals.icu. The API key is kept in the\n\
+             # keychain.\n",
+        );
+        text.push_str(&format!("enabled = {}\n", self.intervals.enabled));
+        text.push_str("\n[strava]\n");
+        text.push_str(
+            "# Strava: upload each ride when it's saved. While false, nothing is sent to Strava.\n\
+             # The client secret and the connection are kept in the keychain.\n",
+        );
+        text.push_str(&format!("enabled = {}\n", self.strava.enabled));
+        text.push_str(
+            "# The Client ID of your Strava API application (strava.com/settings/api).\n",
+        );
+        match self.strava.client_id {
+            Some(id) => text.push_str(&format!("client_id = {id}\n")),
+            None => text.push_str("# client_id = 12345\n"),
+        }
         text
     }
 
@@ -774,6 +824,11 @@ mod tests {
             enabled: true,
             model: "claude-sonnet-5-5".to_string(),
         };
+        settings.intervals.enabled = true;
+        settings.strava = StravaSettings {
+            enabled: true,
+            client_id: Some(123_456),
+        };
 
         let text = settings.to_toml();
         assert_eq!(Settings::from_toml(&text).unwrap(), settings);
@@ -818,6 +873,36 @@ mod tests {
             assert!(err.to_string().contains("ai.model"), "{bad}: {err}");
         }
         assert!(Settings::from_toml("[ai]\napi_key = \"x\"\n").is_err());
+    }
+
+    #[test]
+    fn uploads_are_off_by_default_and_keys_never_go_in_the_file() {
+        let settings = Settings::default();
+        assert!(!settings.intervals.enabled);
+        assert!(!settings.strava.enabled);
+        assert_eq!(settings.strava.client_id, None);
+        let text = settings.to_toml();
+        let intervals = &text[text.find("[intervals]").unwrap()..];
+        assert!(intervals.contains("\nenabled = false\n"), "{intervals}");
+        let strava = &text[text.find("[strava]").unwrap()..];
+        assert!(strava.contains("\nenabled = false\n"), "{strava}");
+        assert!(strava.contains("\n# client_id = 12345\n"), "{strava}");
+        assert_eq!(Settings::from_toml(&text).unwrap(), settings);
+
+        let on = Settings::from_toml("[strava]\nenabled = true\nclient_id = 98765\n").unwrap();
+        assert!(on.strava.enabled);
+        assert_eq!(on.strava.client_id, Some(98765));
+
+        let err = Settings::from_toml("[strava]\nclient_id = 0\n").unwrap_err();
+        assert!(err.to_string().contains("strava.client_id"), "{err}");
+        for secret in [
+            "[intervals]\napi_key = \"x\"\n",
+            "[intervals]\nathlete_id = \"i1\"\n",
+            "[strava]\nclient_secret = \"x\"\n",
+            "[strava]\nrefresh_token = \"x\"\n",
+        ] {
+            assert!(Settings::from_toml(secret).is_err(), "{secret}");
+        }
     }
 
     #[test]
