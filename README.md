@@ -16,12 +16,12 @@ ridden on the KICKR), Phase 2 (a workout library of shorthand `.txt` files, with
 from `.mrc`, `.erg` and `.fit`), Phase 3 (library search: TSS, IF, NP, time in zones
 and tags, with filters and sorting), Phase 4 (the big-numbers ride screen, ride keys for
 BikeControl, resistance mode, ERG spiral protection, interval beeps, Ride Summary and Ride
-History) and Phase 5 (the workout builder: a shorthand editor with a live chart, fit to N
-minutes and intensity ±N%), each checked on the Mac. Phase 6, optional AI features
-behind an on/off switch (Claude writes or changes a workout in the builder, and sums up
-a workout ride against its plan), is built and waiting for its check on the Mac
-(`docs/phase6-ai.md`). Sync and virtual shifting come in later phases. Rides are tested
-on macOS; Windows builds but is deferred.
+History), Phase 5 (the workout builder: a shorthand editor with a live chart, fit to N
+minutes and intensity ±N%) and Phase 6 (optional AI features behind an on/off switch:
+Claude writes or changes a workout in the builder, and sums up a workout ride against its
+plan), each checked on the Mac. Next: Phase 7, uploading rides to intervals.icu and
+Strava. Virtual shifting comes in a later phase. Rides are tested on macOS; Windows
+builds but is deferred.
 
 ## Before you ride
 

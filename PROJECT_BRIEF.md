@@ -434,8 +434,8 @@ on Windows, macOS and Linux.
   lacking. There is no official Anthropic SDK for Rust: call the Messages API over HTTPS
   with `reqwest`, following the current API docs. Check the stop reason before using the
   text.
-- **Status (2026-12-15):** built; waiting for `docs/phase6-ai.md` on the Mac. What was
-  built:
+- **Status (2026-12-15):** done. Every step of `docs/phase6-ai.md` passed on the Mac,
+  with a real Claude API key; CI is green on Linux, Windows and macOS. What was built:
   - **Switch:** `[ai] enabled` (default false) and `model` in `settings.toml`, the
     switch on the Settings screen. The app holds `Option<ai::Ai>`, created only while
     the switch is on; with it off the builder and ride screens draw no AI controls.

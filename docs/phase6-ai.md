@@ -6,6 +6,8 @@ short debrief after a workout ride. About 30 minutes, most of it at the computer
 step 10 is a ride, a few minutes long, to get a debrief. **Nothing in this phase changes
 how the KICKR is controlled.** Note what happens under each step.
 
+**Result (2026-12-15):** every step passed on the Mac, with a real Claude API key.
+
 Pull and run:
 
 ```bash
