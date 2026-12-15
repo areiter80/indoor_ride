@@ -82,6 +82,9 @@ a button to import them. The import report lists every file that couldn't be imp
 and why. `.erg` files in watts without an FTP ask which FTP they were written for.
 Steps above the steady max (150% FTP by default) are flagged; one that stays above it
 for longer than `power_limits.long_step_seconds` can't be imported or ridden.
+**Export .mrc…** saves a workout for other apps and says what `.mrc` can't hold
+(cadence, cues and repeat structure; bands become their midpoint). Workouts with an
+open-ended or free-ride step can't be exported.
 
 ## Data
 

@@ -280,6 +280,22 @@ fn lap_and_free_ride_steps_cant_be_written_as_mrc() {
         write_mrc(&free, 200).unwrap_err(),
         "step 2 is a free ride, which .mrc can't hold"
     );
+    let after_a_repeat = Workout::new(
+        "R",
+        vec![
+            Block {
+                name: None,
+                repeat: 3,
+                steps: vec![Step::seconds(60, pct(60.0))],
+            },
+            Block::once(None, vec![Step::seconds(60, Target::FreeRide)]),
+        ],
+    );
+    assert_eq!(
+        write_mrc(&after_a_repeat, 200).unwrap_err(),
+        "step 2 is a free ride, which .mrc can't hold",
+        "numbered as written, not as ridden"
+    );
 }
 
 #[test]

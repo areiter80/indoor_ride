@@ -22,7 +22,9 @@ use rustride::storage::data_folder::DataFolder;
 use rustride::storage::local::{first_settings, suggested_data_folder, LocalConfig, LOCAL_FILE};
 use rustride::storage::ride_files::save_ride_file;
 use rustride::storage::settings::Settings;
-use rustride::storage::workout_files::{load_library, ImportJob, ImportTask};
+use rustride::storage::workout_files::{
+    export_file_name, export_workout, load_library, ImportJob, ImportTask,
+};
 use rustride::trainer::{NoTrainer, Trainer};
 use rustride::ui::screens::{
     DataFolderAction, DataFolderScreen, HomeScreen, RideAction, RideScreen, RideSetupAction,
@@ -31,6 +33,8 @@ use rustride::ui::screens::{
 };
 use rustride::ui::screens::{ImportStatus, LibraryAction};
 use rustride::ui::theme::Theme;
+use rustride::workouts::course::write_mrc;
+use rustride::workouts::Workout;
 
 /// How long `on_exit` waits for sensors to disconnect.
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(3);
@@ -370,6 +374,7 @@ impl RustRideApp {
                     self.workout_library_screen.error = Some(message);
                 }
             }
+            LibraryAction::ExportMrc(workout) => self.export_mrc(&workout),
             LibraryAction::ChooseFiles => {
                 let files = rfd::FileDialog::new()
                     .set_title("Import workouts")
@@ -408,6 +413,40 @@ impl RustRideApp {
                 }
             }
             LibraryAction::Navigate(next) => self.navigate(next),
+        }
+    }
+
+    /// Save `workout` as an `.mrc` where the rider chooses, saying what `.mrc` left out.
+    fn export_mrc(&mut self, workout: &Workout) {
+        let screen = &mut self.workout_library_screen;
+        screen.error = None;
+        screen.notice = None;
+        let (text, notes) = match write_mrc(workout, self.settings.rider.ftp_watts) {
+            Ok(written) => written,
+            Err(e) => {
+                screen.error = Some(format!("{} can't be exported as .mrc: {e}", workout.name));
+                return;
+            }
+        };
+        let Some(path) = rfd::FileDialog::new()
+            .set_title("Export as .mrc")
+            .set_file_name(export_file_name(&workout.name, "mrc"))
+            .add_filter("TrainerRoad workout", &["mrc"])
+            .save_file()
+        else {
+            return;
+        };
+        match export_workout(&path, &text) {
+            Ok(()) => {
+                tracing::info!("Exported {} to {}", workout.name, path.display());
+                screen.notice = Some(
+                    std::iter::once(format!("Exported to {}.", path.display()))
+                        .chain(notes)
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                );
+            }
+            Err(e) => screen.error = Some(format!("Could not write {}: {e}", path.display())),
         }
     }
 

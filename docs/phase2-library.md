@@ -32,7 +32,10 @@ cargo run --release
    two or three workouts' steps against TrainerRoad. Workouts with steps above your
    steady max (150% FTP unless you changed it) show in amber, with the step named on the
    right; that's expected for sprint workouts.
-5. **Private test files (optional):** copy 10–20 of the TrainerRoad `.mrc` files into
+5. **Export:** choose `ERG check`, press **Export .mrc…** and save it to the Desktop.
+   The screen says where it went and that cues and cadence are left out if the workout
+   had any. Exporting `Library check` says it can't, because of its open-ended step.
+6. **Private test files (optional):** copy 10–20 of the TrainerRoad `.mrc` files into
    `tests/fixtures/private/` in the repo folder (git ignores it, so they're never
    committed), then run this; it should pass and print how many it imported:
 
@@ -40,7 +43,7 @@ cargo run --release
    cargo test --lib the_private_fixtures -- --nocapture
    ```
 
-6. **Ride `Library check` in ERG (13 minutes plus the open-ended step):** connect the
+7. **Ride `Library check` in ERG (13 minutes plus the open-ended step):** connect the
    KICKR in Sensors, then Workouts → `Library check` → **Ride in ERG**.
    - The warm-up ramps from 45% to 65% of your FTP over 4 minutes.
    - At 4:00 the cue "Settle in just under threshold" shows, and the KICKR holds the

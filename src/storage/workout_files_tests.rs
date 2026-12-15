@@ -375,6 +375,19 @@ fn watts_steps_from_a_fit_file_stay_watts() {
 }
 
 #[test]
+fn an_export_is_written_where_chosen_under_a_safe_name() {
+    let (dir, _, _) = data_folder();
+    assert_eq!(
+        export_file_name("Over/unders: 3x", "mrc"),
+        "Over-unders- 3x.mrc"
+    );
+    assert_eq!(export_file_name(" . ", "mrc"), "Workout.mrc");
+    let path = dir.path().join("out.mrc");
+    export_workout(&path, "text").unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), "text");
+}
+
+#[test]
 fn the_example_workouts_import() {
     let (_dir, folder, _) = data_folder();
     let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/workouts");

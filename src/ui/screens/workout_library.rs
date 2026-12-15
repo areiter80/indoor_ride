@@ -20,6 +20,8 @@ pub enum LibraryAction {
     None,
     /// Ride this workout in ERG.
     Ride(Workout),
+    /// Save this workout as an `.mrc` file for other apps.
+    ExportMrc(Workout),
     /// Choose files to import.
     ChooseFiles,
     /// Choose a folder to import.
@@ -67,6 +69,8 @@ pub struct WorkoutLibraryScreen {
     pub ftp_for_watts: u16,
     /// Why the last action failed.
     pub error: Option<String>,
+    /// What the last action did, e.g. where an export went.
+    pub notice: Option<String>,
     /// The workout shown, by its path in `workouts/`.
     selected: Option<String>,
     filter: String,
@@ -83,6 +87,7 @@ impl Default for WorkoutLibraryScreen {
             import: ImportStatus::Idle,
             ftp_for_watts: 200,
             error: None,
+            notice: None,
             selected: None,
             filter: String::new(),
         }
@@ -147,6 +152,9 @@ impl WorkoutLibraryScreen {
 
         if let Some(error) = &self.error {
             ui.label(RichText::new(error).color(ERROR_RED));
+        }
+        if let Some(notice) = &self.notice {
+            ui.label(notice);
         }
         if let Some(next) = self.import_status(ui) {
             action = next;
@@ -369,6 +377,9 @@ impl WorkoutLibraryScreen {
             if ride.clicked() {
                 action = Some(LibraryAction::Ride(workout.clone()));
             }
+            if ui.button("Export .mrc…").clicked() {
+                action = Some(LibraryAction::ExportMrc(workout.clone()));
+            }
             if !self.trainer_connected {
                 ui.label(RichText::new("Connect the trainer first.").color(ERROR_RED));
                 if ui.button("Sensors").clicked() {
@@ -556,6 +567,7 @@ mod tests {
             "  2. 30s 200%",
             "  4. lap freeride",
             "Ride in ERG",
+            "Export .mrc…",
             "Only one app can control the KICKR",
         ] {
             assert_shows(&texts, needle);

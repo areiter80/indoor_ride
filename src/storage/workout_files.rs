@@ -432,6 +432,16 @@ fn canonical(path: &Path) -> PathBuf {
     fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
+/// A file name for exporting a workout: its name made safe, with `extension`.
+pub fn export_file_name(workout_name: &str, extension: &str) -> String {
+    format!("{}.{extension}", safe_file_stem(workout_name, "Workout"))
+}
+
+/// Write an exported workout where the rider chose, which may be outside the data folder.
+pub fn export_workout(path: &Path, text: &str) -> io::Result<()> {
+    write_atomically(path, text.as_bytes())
+}
+
 /// What to import.
 #[derive(Debug, Clone)]
 pub enum ImportJob {

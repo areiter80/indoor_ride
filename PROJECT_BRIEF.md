@@ -301,7 +301,7 @@ on Windows, macOS and Linux.
   (with a writer and round-trip tests), `.mrc`/`.erg` (adapted from Fiets' `erg.rs`;
   `[COURSE TEXT]` is left out with a note, since files disagree on its time units) and
   `.fit` workouts (`fitparser`; watts stay watts; zones, heart-rate and distance steps
-  are errors). `.mrc` writer done; nothing calls it yet. The library is
+  are errors). `.mrc` export from the Workouts screen, listing what `.mrc` left out. The library is
   `workouts/**/*.txt`. Import keeps originals in `workouts/originals/`, moves files
   dropped into `workouts/` there once imported, never overwrites (an identical file
   counts as unchanged, a different one gets a number), asks for an FTP for watts files

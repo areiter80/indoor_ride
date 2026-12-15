@@ -260,6 +260,20 @@ fn course_texts(lines: &[&str]) -> usize {
 /// Lap and free-ride steps have no `.mrc` form, so a workout with one is an error.
 pub fn write_mrc(workout: &Workout, ftp_watts: u16) -> Result<(String, Vec<String>), String> {
     workout.check().map_err(|e| e.to_string())?;
+    // Steps are numbered as written, as in every other message about a step.
+    for (index, step) in workout.blocks.iter().flat_map(|b| &b.steps).enumerate() {
+        let number = index + 1;
+        if step.length == Length::Lap {
+            return Err(format!(
+                "step {number} is open-ended (lap), which .mrc can't hold"
+            ));
+        }
+        if step.target == Target::FreeRide {
+            return Err(format!(
+                "step {number} is a free ride, which .mrc can't hold"
+            ));
+        }
+    }
     let mut notes = Vec::new();
     let mut data = String::new();
     let mut at = 0u32;
@@ -279,12 +293,9 @@ pub fn write_mrc(workout: &Workout, ftp_watts: u16) -> Result<(String, Vec<Strin
         Power::Watts(w) => f64::from(w) / f64::from(ftp_watts.max(1)) * 100.0,
     };
     let (mut bands, mut cadences, mut cues) = (false, false, false);
-    for (index, step) in workout.steps().enumerate() {
+    for step in workout.steps() {
         let Length::Seconds(seconds) = step.length else {
-            return Err(format!(
-                "step {} is open-ended (lap), which .mrc can't hold",
-                index + 1
-            ));
+            return Err("a step is open-ended (lap), which .mrc can't hold".to_string());
         };
         let (from, to) = match step.target {
             Target::Steady(power) => (as_percent(power), as_percent(power)),
@@ -299,10 +310,7 @@ pub fn write_mrc(workout: &Workout, ftp_watts: u16) -> Result<(String, Vec<Strin
                 (as_percent(from), as_percent(to))
             }
             Target::FreeRide => {
-                return Err(format!(
-                    "step {} is a free ride, which .mrc can't hold",
-                    index + 1
-                ))
+                return Err("a step is a free ride, which .mrc can't hold".to_string())
             }
         };
         cadences |= step.cadence.is_some();
