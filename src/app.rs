@@ -11,6 +11,7 @@ use crossbeam::channel::Receiver;
 use eframe::egui;
 use tokio::sync::Mutex as TokioMutex;
 
+use rustride::platform::{Beeper, KeepAwake};
 use rustride::ride::driver::{self, RideHandle};
 use rustride::ride::plan::{power_limits, ride_settings, step_limits, RideChoice};
 use rustride::ride::{FinishedRide, RideController, RideRequest};
@@ -48,6 +49,8 @@ struct ActiveRide {
     handle: RideHandle,
     screen: RideScreen,
     save: SaveStatus,
+    /// Keeps the computer and display awake until the ride ends.
+    awake: Option<KeepAwake>,
 }
 
 /// Main application state.
@@ -77,6 +80,8 @@ pub struct RustRideApp {
     ride: Option<ActiveRide>,
     /// The last ERG ride's trainer task, kept until it has released the trainer.
     trainer_task: Option<TrainerTask>,
+    /// Started with the first ride.
+    beeper: Option<Beeper>,
 }
 
 impl RustRideApp {
@@ -142,6 +147,7 @@ impl RustRideApp {
             import_task: None,
             ride: None,
             trainer_task: None,
+            beeper: None,
         }
     }
 
@@ -555,8 +561,8 @@ impl RustRideApp {
         let controller =
             RideController::new(trainer, ride_settings(&self.settings), choice.workout())
                 .map_err(|e| e.to_string())?;
-        let handle =
-            driver::start(controller, readings, Box::new(|_| {})).map_err(|e| e.to_string())?;
+        let sounds = self.beeper.get_or_insert_with(Beeper::start).sink();
+        let handle = driver::start(controller, readings, sounds).map_err(|e| e.to_string())?;
         Ok(ActiveRide {
             title: choice.title(),
             handle,
@@ -566,6 +572,7 @@ impl RustRideApp {
                 self.settings.keys.clone(),
             ),
             save: SaveStatus::NotYet,
+            awake: Some(KeepAwake::start()),
         })
     }
 
@@ -577,6 +584,8 @@ impl RustRideApp {
         if ride.save == SaveStatus::NotYet {
             if let Some(finished) = ride.handle.take_finished() {
                 ride.save = save_ride(self.data_folder.as_ref(), &ride.title, finished);
+                // The ride is over: the computer may sleep again.
+                ride.awake = None;
             }
         }
         let view = ride.handle.view();

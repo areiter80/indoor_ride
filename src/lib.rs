@@ -4,6 +4,7 @@
 //! recording.
 
 pub mod metrics;
+pub mod platform;
 pub mod recording;
 pub mod ride;
 pub mod sensors;

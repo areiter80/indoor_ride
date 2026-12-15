@@ -66,12 +66,19 @@ dark-light = "1.1"
 # File picker for importing workouts (native on macOS and Windows; Linux is CI only)
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
 
+# Keep the computer and display awake during a ride
+keepawake = "0.6"
+
 # Platform-specific disk space checking
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.52", features = ["Win32_Storage_FileSystem"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+# Interval beeps. Not on Linux, which is for CI only (its audio needs ALSA headers).
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+rodio = { version = "0.23", default-features = false, features = ["playback"] }
 
 [dev-dependencies]
 tempfile = "3.0"
