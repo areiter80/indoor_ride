@@ -46,11 +46,19 @@ _Added by this project (2026-12-14). The text above is fuelplan's, unchanged._
 | 2 | Exactly one copy | The app uploads to intervals.icu and Strava, never Garmin Connect. Since 2026-12-14 intervals.icu imports from Garmin Connect only (its Strava import is off), so an app ride reaches intervals.icu once, through the app's own upload. A second copy would come only from a Garmin device also recording the ride, or from uploading the app's `.fit` to Garmin Connect by hand: don't do either. |
 | 3 | Cycling sport type | Done: session and laps are `cycling` / `indoor_cycling`. |
 | 4 | Power every second | Done: one record a second with the KICKR's power. A second with no fresh reading (none for 3 s) has no power value, not 0. |
-| 5 | UTC timestamps | Done; the activity's local time uses the Mac's time zone. |
+| 5 | UTC timestamps | Done; the activity's local time uses the Mac's time zone. Checked 2026-12-14: `start_date` 23:47:41Z for a ride started at 17:47 local. |
 | 6 | Upload within 5 minutes | Phase 7: upload when the ride is saved, with a retry queue. |
 | 7 | No duplicates on retry | Phase 7: `external_id` from the start time; list the day's activities before a retry. |
-| 8 | Pause the timer | Done 2026-12-14: pauses and lost links are timer stop/start events, and no records are written while paused. |
+| 8 | Pause the timer | Done 2026-12-14: pauses and lost links are timer stop/start events, and no records are written while paused. Checked: the pause shows as elapsed 978 s against 932 s recording. |
 | 9 | Heart rate | Done. |
-| 10 | Name the app | Done 2026-12-14: "Indoor Ride" as the File ID's and the creator Device Info's product name (manufacturer `development`). Not yet checked in intervals.icu's `device_name`. |
+| 10 | Name the app | Done 2026-12-14: "Indoor Ride" as the File ID's and the creator Device Info's product name (manufacturer `development`). Checked: intervals.icu's `device_name` is "Indoor Ride", taken from the file. |
 | 11 | Activity name | Phase 7: the ride's title (workout name, or "ERG 150 W"). The file name already carries it. |
 | 12 | Link to the planned workout | Optional, Phase 7. |
+
+**fuelplan's acceptance check (2026-12-14),** run from the fuelplan project on the
+manual upload of the 17:47 "ERG check" ride: exactly one activity; `VirtualRide`,
+`trainer` true; `source` `UPLOAD` with no `_note`; `icu_joules` 92,594 and
+`icu_intensity` 65.1 at intervals.icu's FTP of 175 W; `start_date` 23:47:41Z, matching
+17:47 local; elapsed 978 s against 932 s recording (the pause); `device_name` "Indoor
+Ride". Everything a manual upload can meet passes. The activity name, `external_id` and
+the upload within 5 minutes wait for Phase 7.

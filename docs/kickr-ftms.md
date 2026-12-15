@@ -32,7 +32,7 @@ FTMS control and have no feature bit; the app sends them whenever it rides in ER
 | Operation (Control Point opcode) | Feature bit | Supported | Used for |
 |---|---|---|---|
 | Set Target Power (0x05) | power target | yes | ERG (Phase 1) |
-| Set Target Resistance Level (0x04) | resistance target | yes | Resistance mode (Phase 8) |
+| Set Target Resistance Level (0x04) | resistance target | yes | Resistance mode and spiral protection (Phase 4) |
 | Set Indoor Bike Simulation Parameters (0x11) | indoor bike simulation parameters | yes | Grade mode, shifting alternative (Phase 8) |
 | Set Wheel Circumference (0x12) | wheel circumference | yes | Speed and distance (not planned) |
 | Spin Down Control (0x13) | spin down control | yes | Calibration (not planned) |
@@ -50,7 +50,8 @@ default) is lower.
 
 The resistance range is 0 to 100 in the characteristic's raw units (0.1 each), so a Set
 Target Resistance Level value fits the one-byte (uint8, 0.1 steps) field FTMS 1.0
-defines for it.
+defines for it. The app's resistance level is a percent of that range: 20% is 2.0 on the
+KICKR, sent as 20.
 
 For Phase 8, both shifting approaches are open: the KICKR accepts power targets (the
 leading option, power computed from gear, cadence and grade) and simulation parameters
@@ -68,3 +69,5 @@ leading option, power computed from gear, cadence and grade) and simulation para
 | Force Quit at 300 W in ERG (the app sends nothing) | Passed (2026-12-15); what it did on its own is still to note |
 | How long after a Force Quit the Wahoo app could connect | _ |
 | KICKR power cut mid-ride, then back on (the app reconnects and ramps up) | Failed at first (2026-12-15): unplugged 10 s, then never reconnected, because macOS forgets the KICKR once the link drops. With the app scanning until it finds it again: passed the same day, reconnected and the clock started again |
+| Resistance mode at 20% (2.0), and a 5% shift: how heavy it feels | _ |
+| Spiral protection (under 60 rpm for 3 s): time to let go to 10%, and to ramp back | _ |

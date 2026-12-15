@@ -355,6 +355,41 @@ on Windows, macOS and Linux.
 - **Interval beeps:** a short countdown before each interval change, on/off in settings.
   Simple tones only; RustRide's audio engine was deleted in Phase 0.
 - Wire Ride Summary and a simple Ride History list (from `rides/`).
+- **Status (2026-12-15):** built; waiting for the Mac ride in `docs/phase4-ride.md`,
+  which also rides `Library check` (Phase 2's step 7). What was built:
+  - **Resistance mode** (Set Target Resistance Level, through the command filter like
+    every other write) holds a level in % of the trainer's reported range (the KICKR's
+    is 0.0–10.0). It's used for free-ride steps, for the rider's own switch out of ERG
+    (M), and by spiral protection. Shift up/down changes the level by
+    `[resistance] step_percent` (5%); in ERG shifting does nothing. Phase 8 replaces
+    this with virtual gears. Back in ERG after any resistance, the target ramps up from
+    the rider's current power over `[spiral] ramp_seconds` (10 s).
+  - **Spiral protection** counts riding seconds: under `cadence_rpm` (60) for `seconds`
+    (3) lets ERG go to `resistance_percent` (10%) with a message on screen; at or above
+    `recover_rpm` (70) for `recover_seconds` (2) brings ERG back with the ramp. It only
+    watches ERG workout targets, starts once a cadence reading has arrived, and counts a
+    stale cadence as 0.
+  - **Intensity** scales the workout's targets, 50–150%. Above 100% it's capped at the
+    steady max (it never lowers a workout target).
+  - **Fail-safe in any mode:** pause sends the low ERG target; end sends the low target
+    and then Reset.
+  - **Keys** live in `[keys]` (egui key names); `src/ui/keys.rs` maps presses to ride
+    actions, ignoring repeats and keys held with ⌘, Ctrl or Alt. End takes two presses.
+    **Print key map** writes `key-map.html` to the data folder and opens it. Upstream's
+    unused `src/input/` was deleted.
+  - **Ride screen:** big tiles (power, target, step time left, heart rate, cadence),
+    the cue and the next step, a mode line, and the background in the target's zone
+    colour (neutral when paused or in resistance mode).
+  - **Beeps** (`[sound] interval_beeps`): three short tones before a step changes and a
+    longer one on the change (not on a skip), played with `rodio` on its own thread.
+    Linux (CI only) is silent.
+  - **Keep awake:** a `keepawake` guard (display and idle sleep) from the start of a
+    ride until its file is saved.
+  - **Ride Summary and History:** `recording::fit_summary` reads a saved ride's session
+    back from its `.fit` (IF and TSS from its NP, timer time and recorded FTP);
+    `storage::ride_history` lists `rides/*.fit` newest first, with unreadable files
+    listed and the reason. The ride screen shows the summary when a ride ends.
+    Upstream's unused summary, history and detail screens were replaced.
 
 ### Phase 5 — Workout builder (no AI)
 - Shorthand editor with a live chart preview, live TSS/IF/duration, and parse errors

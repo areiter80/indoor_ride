@@ -14,14 +14,17 @@ working on the code.
 Done: Phase 1 (ERG control, fixed power and structured workouts, `.fit` ride files,
 ridden on the KICKR), Phase 2 (a workout library of shorthand `.txt` files, with import
 from `.mrc`, `.erg` and `.fit`) and Phase 3 (library search: TSS, IF, NP, time in zones
-and tags, with filters and sorting), both checked on the Mac. Next: Phase 4 (the ride
-screen and trainer control). Virtual shifting, the workout builder and sync come in later phases. Rides
-are tested on macOS; Windows builds but is deferred.
+and tags, with filters and sorting), both checked on the Mac. Phase 4 (the big-numbers
+ride screen, ride keys for BikeControl, resistance mode, ERG spiral protection, interval
+beeps, Ride Summary and Ride History) is built and waiting for its Mac ride
+(`docs/phase4-ride.md`). The workout builder, sync and virtual shifting come in later
+phases. Rides are tested on macOS; Windows builds but is deferred.
 
 ## Before you ride
 
 Only one app can control the trainer. Close the Wahoo app and Zwift, and turn off
-BikeControl's own trainer connection, before connecting from this app.
+BikeControl's own trainer connection (it can stay connected as a keyboard), before
+connecting from this app.
 
 ## Build and run
 
@@ -47,12 +50,47 @@ Linux is used only for CI. It needs `libdbus-1-dev` and `pkg-config` to build.
 1. **Sensors:** scan, connect the KICKR (and a heart-rate strap if you use one).
 2. **Start a ride:** pick a fixed power in ERG or a free ride (no ERG), or **Workouts**
    to choose a workout, see its steps and ride it in ERG.
-3. Space pauses and resumes. **End ride** ends it and saves it to `rides/`.
+3. **End ride** (or E twice) ends it and saves it to `rides/`; the screen then shows the
+   ride's totals.
 
-Pausing sends a low target. Ending the ride or quitting the app sends a low target and
-then releases the trainer, so another app can take it. A failed control write is shown on
-the ride screen. If the Bluetooth link
-drops, the workout clock stops until the app reconnects, then ramps back up.
+The ride screen shows power, target, the time left in the step, heart rate and cadence in
+big numbers, with the current cue and the next step. Its background is the colour of the
+target's power zone. The computer and display stay awake while a ride is on.
+
+Keys during a ride (BikeControl can send them as a Bluetooth keyboard; the window must be
+in front):
+
+| Key | Does |
+|---|---|
+| Space | Pause or resume |
+| S | Skip to the next step |
+| Up / Down arrow | Intensity +1% / −1% (50% to 150%; above 100% capped at the steady max) |
+| Page Up / Page Down | Intensity +5% / −5% |
+| M | ERG or resistance mode |
+| Right / Left arrow | Shift: resistance +5% / −5%, in resistance mode |
+| E, twice | End the ride and save it |
+| D | Dismiss messages |
+
+They're in `settings.toml` under `[keys]`. **Settings → Print key map** opens a page
+listing them, for setting up BikeControl.
+
+- **Resistance mode** (M, and every free-ride step of a workout) holds a resistance
+  level, 20% of the trainer's range to start, so power follows how hard you pedal. Back
+  in ERG, the target ramps up from the power you were making over 10 seconds.
+- **Spiral protection:** in ERG, if cadence stays under 60 rpm for 3 seconds, ERG lets
+  go and the trainer drops to a light resistance (10%) until you pedal at 70 rpm or more
+  for 2 seconds; then ERG ramps back up.
+- **Beeps:** three short beeps before each workout step changes, and a longer one on the
+  change.
+
+Pausing sends a low target, in any mode. Ending the ride or quitting the app sends a low
+target and then releases the trainer, so another app can take it. A failed control write
+is shown on the ride screen. If the Bluetooth link drops, the workout clock stops until
+the app reconnects, then ramps back up.
+
+**History** lists the rides in `rides/`, newest first, with riding time, average power,
+NP, IF and TSS; click one for its summary. IF and TSS are at the FTP the ride was
+recorded with.
 
 `examples/workouts/` has two short workouts to try: `ERG check.mrc` (15 minutes) and
 `Library check.txt` (13 minutes plus an open-ended step).
@@ -101,8 +139,12 @@ VO2 or Anaerobic). The zones and the sweet spot are in `settings.toml` under `[z
 On first start the app asks for a data folder (suggested: `Documents/Indoor Ride`). It
 holds plain files, so it can live in a synced folder:
 
-- `settings.toml`: FTP, heart rate, weight, power limits, power zones, theme. The
-  Settings screen edits the rider part; edit the rest by hand. Every key has a comment.
+- `settings.toml`: FTP, heart rate, weight, power limits, power zones, spiral
+  protection, resistance mode, ride keys, interval beeps, theme. The Settings screen
+  edits the rider part; edit the rest by hand. The app reads the file again when you
+  open **Start a ride** or **Workouts**, and a ride uses the settings it started with.
+  Every key has a comment.
+- `key-map.html`: the ride keys, written by **Settings → Print key map**.
 - `workouts/`: the workout library, as shorthand `.txt` files (see "Workouts"). A file
   that can't be read is listed with the reason. `workouts/originals/` keeps imported
   files as received.
