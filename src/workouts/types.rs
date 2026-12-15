@@ -143,6 +143,9 @@ impl Step {
     }
 }
 
+/// The most times a block can be repeated.
+pub const MAX_REPEAT: u32 = 100;
+
 /// Steps ridden together, `repeat` times.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Block {
@@ -225,15 +228,30 @@ impl Workout {
                 let name = block.name.as_deref().unwrap_or("a block");
                 return Err(WorkoutError::new(None, format!("{name} has no steps")));
             }
-            if block.repeat == 0 {
-                return Err(WorkoutError::new(None, "a block is repeated 0 times"));
+            if block.repeat == 0 || block.repeat > MAX_REPEAT {
+                return Err(WorkoutError::new(
+                    None,
+                    format!(
+                        "a block is repeated {} times; it can be 1 to {MAX_REPEAT}",
+                        block.repeat
+                    ),
+                ));
             }
             for step in &block.steps {
                 number += 1;
-                check_step(step).map_err(|message| WorkoutError::new(Some(number), message))?;
+                step.check()
+                    .map_err(|message| WorkoutError::new(Some(number), message))?;
             }
         }
         Ok(())
+    }
+}
+
+impl Step {
+    /// Checks that the step can be ridden: it has a length, its powers and cadence make
+    /// sense, and a ramp has an end.
+    pub fn check(&self) -> Result<(), String> {
+        check_step(self)
     }
 }
 
