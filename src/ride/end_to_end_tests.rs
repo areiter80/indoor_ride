@@ -18,6 +18,7 @@ use uuid::Uuid;
 use super::driver;
 use super::plan::{power_limits, ride_settings, RideChoice};
 use super::RideController;
+use crate::ride::plan::step_limits;
 use crate::sensors::follow::testing::FakeSource;
 use crate::sensors::follow::FollowedPeripheral;
 use crate::sensors::trainer::{spawn, TrainerSetup};
@@ -25,7 +26,7 @@ use crate::sensors::types::SensorReading;
 use crate::storage::data_folder::DataFolder;
 use crate::storage::ride_files::save_ride_file;
 use crate::storage::settings::Settings;
-use crate::storage::workout_files::load_workouts;
+use crate::storage::workout_files::{import_files, load_library, plan_import, ImportReport};
 use crate::trainer::TrainerRanges;
 
 /// One minute at 50% FTP, then one at 100%.
@@ -89,9 +90,17 @@ async fn a_workout_file_is_ridden_in_erg_saved_as_fit_and_the_trainer_released()
     let dir = tempfile::tempdir().unwrap();
     let (folder, settings) = DataFolder::open(dir.path(), Settings::default).unwrap();
     assert_eq!(settings.rider.ftp_watts, 200);
+    // Dropped into workouts/ in Finder, then imported as the library screen does.
+    let limits = step_limits(&settings);
     std::fs::write(folder.workouts_dir().join("Two steps.mrc"), TWO_STEPS).unwrap();
-    let loaded = load_workouts(&folder).unwrap();
-    let choice = RideChoice::Workout(loaded[0].workout.clone().expect("the file parses"));
+    let mut report = ImportReport::default();
+    let files = plan_import(&folder, &[folder.workouts_dir()], &mut report);
+    import_files(&folder, files, None, limits, &mut report, |_| {});
+    assert_eq!(report.imported.len(), 1, "{report:?}");
+    let library = load_library(&folder, limits).unwrap();
+    let loaded = &library.workouts[0];
+    assert_eq!(loaded.relative, "Two steps.txt");
+    let choice = RideChoice::Workout(loaded.workout.clone().expect("the file parses"));
 
     // A KICKR that accepts every write.
     let peripheral = FakePeripheral::new().with_control_point_responder();

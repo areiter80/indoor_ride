@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Local};
 use thiserror::Error;
 
+use crate::workouts::import::FileKind;
+
 use super::safe_write::write_atomically;
 use super::settings::{Settings, SettingsError};
 
@@ -17,6 +19,11 @@ use super::settings::{Settings, SettingsError};
 pub const SETTINGS_FILE: &str = "settings.toml";
 /// Where workouts live (subfolders allowed).
 pub const WORKOUTS_DIR: &str = "workouts";
+/// Inside `workouts/`: imported files as received.
+pub const ORIGINALS_DIR: &str = "originals";
+/// Folders inside `workouts/` that hold no library workouts: the originals, and the raw
+/// downloads `tools/garmin_pull.py` keeps beside the shorthand it writes.
+pub(crate) const NOT_LIBRARY: [&str; 2] = [ORIGINALS_DIR, "garmin/raw"];
 /// Where finished rides are saved as `.fit` files.
 pub const RIDES_DIR: &str = "rides";
 
@@ -104,6 +111,11 @@ impl DataFolder {
         self.root.join(WORKOUTS_DIR)
     }
 
+    /// `workouts/originals/`
+    pub fn originals_dir(&self) -> PathBuf {
+        self.workouts_dir().join(ORIGINALS_DIR)
+    }
+
     /// `rides/`
     pub fn rides_dir(&self) -> PathBuf {
         self.root.join(RIDES_DIR)
@@ -154,7 +166,7 @@ impl DataFolder {
         let stem = format!(
             "{} {}",
             started_at.format("%Y-%m-%d %H%M"),
-            safe_file_stem(title)
+            safe_file_stem(title, "Ride")
         );
         let dir = self.rides_dir();
         let path = (1..)
@@ -172,7 +184,9 @@ impl DataFolder {
         Ok(path)
     }
 
-    /// Every `.mrc` file under `workouts/`, sorted by relative path.
+    /// Every workout file under `workouts/` (any format this app reads, and `.zwo` files
+    /// so it can say it doesn't), sorted by relative path. `originals/`, `garmin/raw/`
+    /// and hidden files are left out.
     pub fn list_workouts(&self) -> Result<Vec<WorkoutFile>, DataFolderError> {
         let root = self.workouts_dir();
         let mut found = Vec::new();
@@ -189,17 +203,19 @@ impl DataFolder {
                 if name.starts_with('.') {
                     continue;
                 }
-                if path.is_dir() {
-                    pending.push(path);
-                } else if path
-                    .extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("mrc"))
+                let relative = relative_to(&path, &root);
+                let Ok(file_type) = entry.file_type() else {
+                    continue;
+                };
+                if file_type.is_dir() {
+                    if !NOT_LIBRARY
+                        .iter()
+                        .any(|skip| relative.eq_ignore_ascii_case(skip))
+                    {
+                        pending.push(path);
+                    }
+                } else if file_type.is_file() && FileKind::of(&extension(&path)) != FileKind::Other
                 {
-                    let relative = path
-                        .strip_prefix(&root)
-                        .unwrap_or(&path)
-                        .to_string_lossy()
-                        .replace('\\', "/");
                     found.push(WorkoutFile { path, relative });
                 }
             }
@@ -208,18 +224,49 @@ impl DataFolder {
         Ok(found)
     }
 
-    /// Read a workout file as text.
-    pub fn read_workout(&self, file: &WorkoutFile) -> Result<String, DataFolderError> {
-        fs::read_to_string(&file.path).map_err(|source| DataFolderError::Io {
-            action: "Could not read",
-            path: file.path.clone(),
-            source,
-        })
+    /// Read a workout file. Files bigger than any workout are refused.
+    pub fn read_workout(&self, file: &WorkoutFile) -> Result<Vec<u8>, DataFolderError> {
+        read_limited(&file.path)
     }
 }
 
-/// A title made safe for a file name on Windows and macOS.
-fn safe_file_stem(title: &str) -> String {
+/// The most a workout file may hold; TrainerRoad's longest are a few kilobytes.
+pub const MAX_WORKOUT_BYTES: u64 = 2 * 1024 * 1024;
+
+/// Read a file of at most `MAX_WORKOUT_BYTES`.
+pub(crate) fn read_limited(path: &Path) -> Result<Vec<u8>, DataFolderError> {
+    let error = |source| DataFolderError::Io {
+        action: "Could not read",
+        path: path.to_path_buf(),
+        source,
+    };
+    let size = fs::metadata(path).map_err(error)?.len();
+    if size > MAX_WORKOUT_BYTES {
+        return Err(error(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("{size} bytes is too big for a workout file"),
+        )));
+    }
+    fs::read(path).map_err(error)
+}
+
+/// `path` relative to `root`, with `/` between folders, for display.
+pub(crate) fn relative_to(path: &Path, root: &Path) -> String {
+    path.strip_prefix(root)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
+/// A path's extension, or "" if it has none.
+pub(crate) fn extension(path: &Path) -> String {
+    path.extension()
+        .map(|ext| ext.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// A title made safe for a file name on Windows and macOS; `fallback` if nothing is left.
+pub(crate) fn safe_file_stem(title: &str, fallback: &str) -> String {
     let cleaned: String = title
         .chars()
         .map(|c| match c {
@@ -231,7 +278,7 @@ fn safe_file_stem(title: &str) -> String {
     let trimmed = cleaned.trim().trim_matches('.').trim();
     let short: String = trimmed.chars().take(60).collect();
     if short.is_empty() {
-        "Ride".to_string()
+        fallback.to_string()
     } else {
         short
     }
@@ -328,24 +375,45 @@ mod tests {
 
     #[test]
     fn an_empty_title_still_gives_a_name() {
-        assert_eq!(safe_file_stem(" ... "), "Ride");
-        assert_eq!(safe_file_stem("a/b\\c"), "a-b-c");
+        assert_eq!(safe_file_stem(" ... ", "Ride"), "Ride");
+        assert_eq!(safe_file_stem("a/b\\c", "Ride"), "a-b-c");
     }
 
     #[test]
-    fn workouts_are_listed_from_subfolders() {
+    fn workout_files_are_listed_from_subfolders_but_not_originals_or_garmin_raw() {
         let dir = tempfile::tempdir().unwrap();
         let (folder, _) = open(dir.path());
         let workouts = folder.workouts_dir();
-        fs::create_dir_all(workouts.join("trainerroad")).unwrap();
-        fs::write(workouts.join("b.mrc"), "x").unwrap();
-        fs::write(workouts.join("trainerroad").join("A.MRC"), "x").unwrap();
-        fs::write(workouts.join("notes.txt"), "x").unwrap();
-        fs::write(workouts.join(".hidden.mrc"), "x").unwrap();
+        for sub in ["trainerroad", "originals", "garmin/raw"] {
+            fs::create_dir_all(workouts.join(sub)).unwrap();
+        }
+        for file in [
+            "b.txt",
+            "trainerroad/A.MRC",
+            "trainerroad/c.erg",
+            "d.fit",
+            "e.zwo",
+            "notes.pdf",
+            ".hidden.txt",
+            "originals/b.mrc",
+            "garmin/raw/1.txt",
+        ] {
+            fs::write(workouts.join(file), "x").unwrap();
+        }
 
         let list = folder.list_workouts().unwrap();
         let names: Vec<&str> = list.iter().map(|w| w.relative.as_str()).collect();
-        assert_eq!(names, ["b.mrc", "trainerroad/A.MRC"]);
-        assert_eq!(folder.read_workout(&list[0]).unwrap(), "x");
+        assert_eq!(
+            names,
+            [
+                "b.txt",
+                "d.fit",
+                "e.zwo",
+                "trainerroad/A.MRC",
+                "trainerroad/c.erg"
+            ]
+        );
+        assert_eq!(folder.read_workout(&list[0]).unwrap(), b"x");
+        assert_eq!(list[3].name(), "A");
     }
 }

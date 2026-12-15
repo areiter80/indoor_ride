@@ -477,4 +477,4 @@ fn target_name(target_type: u32) -> String {
 
 #[cfg(test)]
 #[path = "fit_workout_tests.rs"]
-mod tests;
+pub(crate) mod tests;

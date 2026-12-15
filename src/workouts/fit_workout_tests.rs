@@ -350,7 +350,7 @@ fn any_bytes_after_a_fit_header_are_read_or_an_error_never_a_panic() {
 }
 
 /// A workout file: file_id, the workout message (if named) and the steps, indexed.
-fn workout_file(name: Option<&str>, steps: &[TestStep]) -> Vec<u8> {
+pub(crate) fn workout_file(name: Option<&str>, steps: &[TestStep]) -> Vec<u8> {
     let mut writer = FitTestWriter::default();
     writer.message(mesg::FILE_ID, &[Field::enumeration(0, 5)]);
     if let Some(name) = name {
@@ -364,9 +364,9 @@ fn workout_file(name: Option<&str>, steps: &[TestStep]) -> Vec<u8> {
     writer.finish()
 }
 
-struct TestStep(Vec<Field>);
+pub(crate) struct TestStep(Vec<Field>);
 
-fn timed(duration_ms: u32, target: &[Field]) -> TestStep {
+pub(crate) fn timed(duration_ms: u32, target: &[Field]) -> TestStep {
     let mut fields = vec![
         Field::enumeration(field::DURATION_TYPE, 0),
         Field::u32(field::DURATION_VALUE, duration_ms),
@@ -389,7 +389,7 @@ fn repeat(from: u32, count: u32) -> TestStep {
     ])
 }
 
-fn power(low: u32, high: u32) -> Field {
+pub(crate) fn power(low: u32, high: u32) -> Field {
     Field::Range {
         target_type: 4,
         low,
@@ -416,7 +416,7 @@ fn secondary_cadence(low: u32, high: u32) -> Field {
     }
 }
 
-fn open() -> Field {
+pub(crate) fn open() -> Field {
     Field::enumeration(field::TARGET_TYPE, 2)
 }
 
@@ -426,7 +426,7 @@ fn notes(text: &str) -> Field {
 
 /// A field as the test writer writes it.
 #[derive(Debug, Clone)]
-enum Field {
+pub(crate) enum Field {
     Number {
         number: u8,
         size: u8,

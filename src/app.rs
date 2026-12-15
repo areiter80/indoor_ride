@@ -12,7 +12,7 @@ use eframe::egui;
 use tokio::sync::Mutex as TokioMutex;
 
 use rustride::ride::driver::{self, RideHandle};
-use rustride::ride::plan::{power_limits, ride_settings, RideChoice};
+use rustride::ride::plan::{power_limits, ride_settings, step_limits, RideChoice};
 use rustride::ride::{FinishedRide, RideController, RideRequest};
 use rustride::sensors::trainer::TrainerTask;
 use rustride::sensors::types::{ConnectionState, SensorEvent};
@@ -22,7 +22,7 @@ use rustride::storage::data_folder::DataFolder;
 use rustride::storage::local::{first_settings, suggested_data_folder, LocalConfig, LOCAL_FILE};
 use rustride::storage::ride_files::save_ride_file;
 use rustride::storage::settings::Settings;
-use rustride::storage::workout_files::load_workouts;
+use rustride::storage::workout_files::load_library;
 use rustride::trainer::{NoTrainer, Trainer};
 use rustride::ui::screens::{
     DataFolderAction, DataFolderScreen, HomeScreen, RideAction, RideScreen, RideSetupAction,
@@ -309,8 +309,8 @@ impl RustRideApp {
         screen.max_watts = self.settings.steady_max_watts();
         screen.fixed_watts = screen.fixed_watts.min(screen.max_watts);
         screen.workouts_folder = folder.workouts_dir().display().to_string();
-        match load_workouts(folder) {
-            Ok(workouts) => screen.workouts = workouts,
+        match load_library(folder, step_limits(&self.settings)) {
+            Ok(library) => screen.workouts = library.workouts,
             Err(e) => {
                 screen.workouts.clear();
                 screen.error = Some(e.to_string());

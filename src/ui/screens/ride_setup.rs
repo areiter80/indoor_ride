@@ -170,10 +170,14 @@ mod tests {
                 LoadedWorkout {
                     relative: "sweet spot.mrc".into(),
                     workout: Ok(workout()),
+                    high_steps: Vec::new(),
+                    notes: Vec::new(),
                 },
                 LoadedWorkout {
                     relative: "broken.mrc".into(),
                     workout: Err("Missing required field: COURSE DATA".into()),
+                    high_steps: Vec::new(),
+                    notes: Vec::new(),
                 },
             ],
             trainer_connected: true,

@@ -4,6 +4,7 @@
 pub mod course;
 pub mod engine;
 pub mod fit_workout;
+pub mod import;
 pub mod limits;
 pub mod shorthand;
 pub mod types;
