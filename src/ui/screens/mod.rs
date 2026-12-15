@@ -8,7 +8,6 @@ pub mod ride_setup;
 pub mod ride_summary;
 pub mod sensor_setup;
 pub mod settings;
-pub mod workout_library;
 
 pub use crate::recording::types::ExportFormat;
 pub use data_folder::{DataFolderAction, DataFolderScreen};
@@ -22,7 +21,6 @@ pub use ride_setup::{RideSetupAction, RideSetupScreen};
 pub use ride_summary::{RideSummaryAction, RideSummaryScreen};
 pub use sensor_setup::{SensorSetupAction, SensorSetupScreen};
 pub use settings::{SettingsAction, SettingsScreen};
-pub use workout_library::{WorkoutImportError, WorkoutLibraryScreen};
 
 /// Screen navigation state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

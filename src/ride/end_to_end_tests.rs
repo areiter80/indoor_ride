@@ -89,7 +89,7 @@ async fn a_workout_file_is_ridden_in_erg_saved_as_fit_and_the_trainer_released()
     let dir = tempfile::tempdir().unwrap();
     let (folder, settings) = DataFolder::open(dir.path(), Settings::default).unwrap();
     assert_eq!(settings.rider.ftp_watts, 200);
-    std::fs::write(folder.workouts_dir().join("two steps.mrc"), TWO_STEPS).unwrap();
+    std::fs::write(folder.workouts_dir().join("Two steps.mrc"), TWO_STEPS).unwrap();
     let loaded = load_workouts(&folder).unwrap();
     let choice = RideChoice::Workout(loaded[0].workout.clone().expect("the file parses"));
 

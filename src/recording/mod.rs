@@ -4,8 +4,7 @@ pub mod recorder;
 pub mod types;
 
 pub use exporter_fit::{
-    export_fit, export_fit_with_laps, export_fit_with_segments, export_fit_with_workout,
-    export_ride_fit, extract_workout_segment_durations, LapData,
+    export_fit, export_fit_with_laps, export_fit_with_segments, export_ride_fit, LapData,
 };
 pub use recorder::{LapMarker, RecoverableRide, RideRecorder, StorageStatus};
 pub use types::{

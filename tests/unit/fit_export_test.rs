@@ -9,11 +9,9 @@
 
 use chrono::{TimeZone, Utc};
 use rustride::recording::exporter_fit::{
-    export_fit, export_fit_with_laps, export_fit_with_segments, export_fit_with_workout,
-    extract_workout_segment_durations, LapData,
+    export_fit, export_fit_with_laps, export_fit_with_segments, LapData,
 };
 use rustride::recording::types::{Ride, RideSample};
-use rustride::workouts::{PowerTarget, SegmentType, Workout, WorkoutSegment};
 use uuid::Uuid;
 
 /// FIT file header size (14 bytes for header with CRC)
@@ -81,40 +79,9 @@ fn create_test_samples(count: usize) -> Vec<RideSample> {
         .collect()
 }
 
-/// Create a test workout with multiple segments.
-fn create_test_workout() -> Workout {
-    let segments = vec![
-        WorkoutSegment {
-            segment_type: SegmentType::Warmup,
-            duration_seconds: 30,
-            power_target: PowerTarget::percent_ftp(50),
-            cadence_target: None,
-            text_event: Some("Warm up!".to_string()),
-        },
-        WorkoutSegment {
-            segment_type: SegmentType::SteadyState,
-            duration_seconds: 60,
-            power_target: PowerTarget::percent_ftp(90),
-            cadence_target: None,
-            text_event: None,
-        },
-        WorkoutSegment {
-            segment_type: SegmentType::Intervals,
-            duration_seconds: 30,
-            power_target: PowerTarget::percent_ftp(120),
-            cadence_target: None,
-            text_event: Some("Push!".to_string()),
-        },
-        WorkoutSegment {
-            segment_type: SegmentType::Cooldown,
-            duration_seconds: 30,
-            power_target: PowerTarget::percent_ftp(40),
-            cadence_target: None,
-            text_event: None,
-        },
-    ];
-
-    Workout::new("Test Workout".to_string(), segments)
+/// The step lengths of a test workout: warm-up, steady, interval, cool-down.
+fn create_test_workout() -> Vec<u32> {
+    vec![30, 60, 30, 30]
 }
 
 // ============================================================================
@@ -638,32 +605,12 @@ fn test_export_fit_with_segments_empty_falls_back() {
 // ============================================================================
 
 #[test]
-fn test_extract_workout_segment_durations() {
-    let workout = create_test_workout();
-    let durations = extract_workout_segment_durations(&workout);
-
-    assert_eq!(durations.len(), 4);
-    assert_eq!(durations[0], 30); // Warmup
-    assert_eq!(durations[1], 60); // Steady state
-    assert_eq!(durations[2], 30); // Intervals
-    assert_eq!(durations[3], 30); // Cooldown
-}
-
-#[test]
-fn test_extract_workout_segment_durations_empty() {
-    let workout = Workout::new("Empty".to_string(), vec![]);
-    let durations = extract_workout_segment_durations(&workout);
-
-    assert!(durations.is_empty());
-}
-
-#[test]
 fn test_export_fit_with_workout() {
     let ride = create_test_ride();
     let samples = create_test_samples(150);
     let workout = create_test_workout();
 
-    let result = export_fit_with_workout(&ride, &samples, Some(&workout));
+    let result = export_fit_with_segments(&ride, &samples, &workout);
     assert!(result.is_ok());
 
     let data = result.unwrap();
@@ -672,35 +619,12 @@ fn test_export_fit_with_workout() {
 }
 
 #[test]
-fn test_export_fit_with_workout_none_falls_back() {
-    let ride = create_test_ride();
-    let samples = create_test_samples(60);
-
-    let with_workout = export_fit_with_workout(&ride, &samples, None).unwrap();
-    let single_lap = export_fit(&ride, &samples).unwrap();
-
-    assert_eq!(with_workout.len(), single_lap.len());
-}
-
-#[test]
-fn test_export_fit_with_workout_empty_segments_falls_back() {
-    let ride = create_test_ride();
-    let samples = create_test_samples(60);
-    let workout = Workout::new("Empty".to_string(), vec![]);
-
-    let with_workout = export_fit_with_workout(&ride, &samples, Some(&workout)).unwrap();
-    let single_lap = export_fit(&ride, &samples).unwrap();
-
-    assert_eq!(with_workout.len(), single_lap.len());
-}
-
-#[test]
 fn test_export_fit_with_workout_larger_than_single_lap() {
     let ride = create_test_ride();
     let samples = create_test_samples(150);
     let workout = create_test_workout();
 
-    let with_workout = export_fit_with_workout(&ride, &samples, Some(&workout)).unwrap();
+    let with_workout = export_fit_with_segments(&ride, &samples, &workout).unwrap();
     let single_lap = export_fit(&ride, &samples).unwrap();
 
     assert!(
@@ -1060,7 +984,7 @@ fn test_roundtrip_workout_export() {
     let samples = create_test_samples(150);
     let workout = create_test_workout();
 
-    let data = export_fit_with_workout(&ride, &samples, Some(&workout)).unwrap();
+    let data = export_fit_with_segments(&ride, &samples, &workout).unwrap();
     let records = parse_exported_fit(&data);
 
     // Count Lap messages - workout has 4 segments + potential remainder
@@ -1168,51 +1092,18 @@ fn test_roundtrip_file_creator_message() {
 // MULTI-INTERVAL WORKOUT LAP MARKER TESTS
 // ============================================================================
 
-/// Create a workout with a specific number of intervals for testing.
-fn create_multi_interval_workout(interval_count: usize, interval_duration: u32) -> Workout {
-    let mut segments = Vec::new();
-
-    // Add warmup
-    segments.push(WorkoutSegment {
-        segment_type: SegmentType::Warmup,
-        duration_seconds: 60,
-        power_target: PowerTarget::percent_ftp(50),
-        cadence_target: None,
-        text_event: Some("Warmup".to_string()),
-    });
-
-    // Add intervals
+/// The step lengths of a workout with `interval_count` intervals: a 60 s warm-up, the
+/// intervals with half-length recoveries between them, and a 60 s cool-down.
+fn create_multi_interval_workout(interval_count: usize, interval_duration: u32) -> Vec<u32> {
+    let mut steps = vec![60];
     for i in 0..interval_count {
-        segments.push(WorkoutSegment {
-            segment_type: SegmentType::Intervals,
-            duration_seconds: interval_duration,
-            power_target: PowerTarget::percent_ftp(100 + (i * 5) as u8),
-            cadence_target: None,
-            text_event: Some(format!("Interval {}", i + 1)),
-        });
-
-        // Add recovery between intervals (except after last) - use SteadyState for recovery
+        steps.push(interval_duration);
         if i < interval_count - 1 {
-            segments.push(WorkoutSegment {
-                segment_type: SegmentType::SteadyState,
-                duration_seconds: interval_duration / 2,
-                power_target: PowerTarget::percent_ftp(50),
-                cadence_target: None,
-                text_event: None,
-            });
+            steps.push(interval_duration / 2);
         }
     }
-
-    // Add cooldown
-    segments.push(WorkoutSegment {
-        segment_type: SegmentType::Cooldown,
-        duration_seconds: 60,
-        power_target: PowerTarget::percent_ftp(40),
-        cadence_target: None,
-        text_event: Some("Cooldown".to_string()),
-    });
-
-    Workout::new("Multi-Interval Test".to_string(), segments)
+    steps.push(60);
+    steps
 }
 
 /// Create samples with varying power for different intervals.
@@ -1253,7 +1144,7 @@ fn test_roundtrip_workout_two_intervals_lap_count() {
     let workout = create_multi_interval_workout(2, 30);
     let samples = create_test_samples(200);
 
-    let data = export_fit_with_workout(&ride, &samples, Some(&workout)).unwrap();
+    let data = export_fit_with_segments(&ride, &samples, &workout).unwrap();
     let records = parse_exported_fit(&data);
 
     let lap_count = records
@@ -1277,7 +1168,7 @@ fn test_roundtrip_workout_five_intervals_lap_count() {
     let workout = create_multi_interval_workout(5, 20);
     let samples = create_test_samples(300);
 
-    let data = export_fit_with_workout(&ride, &samples, Some(&workout)).unwrap();
+    let data = export_fit_with_segments(&ride, &samples, &workout).unwrap();
     let records = parse_exported_fit(&data);
 
     let lap_count = records
@@ -1299,7 +1190,7 @@ fn test_roundtrip_workout_lap_timestamps_sequential() {
     let workout = create_test_workout();
     let samples = create_test_samples(150);
 
-    let data = export_fit_with_workout(&ride, &samples, Some(&workout)).unwrap();
+    let data = export_fit_with_segments(&ride, &samples, &workout).unwrap();
     let records = parse_exported_fit(&data);
 
     let lap_messages: Vec<_> = records
@@ -1334,7 +1225,7 @@ fn test_roundtrip_workout_session_num_laps_field() {
     let workout = create_test_workout();
     let samples = create_test_samples(150);
 
-    let data = export_fit_with_workout(&ride, &samples, Some(&workout)).unwrap();
+    let data = export_fit_with_segments(&ride, &samples, &workout).unwrap();
     let records = parse_exported_fit(&data);
 
     // Count actual lap messages
@@ -1367,7 +1258,7 @@ fn test_roundtrip_workout_lap_contains_avg_power() {
     let workout = create_test_workout();
     let samples = create_test_samples(150);
 
-    let data = export_fit_with_workout(&ride, &samples, Some(&workout)).unwrap();
+    let data = export_fit_with_segments(&ride, &samples, &workout).unwrap();
     let records = parse_exported_fit(&data);
 
     let lap_messages: Vec<_> = records
@@ -1392,7 +1283,7 @@ fn test_roundtrip_workout_lap_contains_avg_heart_rate() {
     let workout = create_test_workout();
     let samples = create_test_samples(150);
 
-    let data = export_fit_with_workout(&ride, &samples, Some(&workout)).unwrap();
+    let data = export_fit_with_segments(&ride, &samples, &workout).unwrap();
     let records = parse_exported_fit(&data);
 
     let lap_messages: Vec<_> = records
@@ -1417,7 +1308,7 @@ fn test_roundtrip_workout_lap_contains_total_elapsed_time() {
     let workout = create_test_workout();
     let samples = create_test_samples(150);
 
-    let data = export_fit_with_workout(&ride, &samples, Some(&workout)).unwrap();
+    let data = export_fit_with_segments(&ride, &samples, &workout).unwrap();
     let records = parse_exported_fit(&data);
 
     let lap_messages: Vec<_> = records
@@ -1445,7 +1336,7 @@ fn test_roundtrip_workout_lap_event_type() {
     let workout = create_test_workout();
     let samples = create_test_samples(150);
 
-    let data = export_fit_with_workout(&ride, &samples, Some(&workout)).unwrap();
+    let data = export_fit_with_segments(&ride, &samples, &workout).unwrap();
     let records = parse_exported_fit(&data);
 
     let lap_messages: Vec<_> = records
@@ -1477,47 +1368,10 @@ fn test_roundtrip_workout_lap_event_type() {
 fn test_roundtrip_short_intervals_lap_boundaries() {
     let ride = create_test_ride();
     // Create workout with very short intervals (10 seconds each)
-    let segments = vec![
-        WorkoutSegment {
-            segment_type: SegmentType::Warmup,
-            duration_seconds: 10,
-            power_target: PowerTarget::percent_ftp(50),
-            cadence_target: None,
-            text_event: None,
-        },
-        WorkoutSegment {
-            segment_type: SegmentType::Intervals,
-            duration_seconds: 10,
-            power_target: PowerTarget::percent_ftp(150),
-            cadence_target: None,
-            text_event: None,
-        },
-        WorkoutSegment {
-            segment_type: SegmentType::SteadyState,
-            duration_seconds: 10,
-            power_target: PowerTarget::percent_ftp(50),
-            cadence_target: None,
-            text_event: None,
-        },
-        WorkoutSegment {
-            segment_type: SegmentType::Intervals,
-            duration_seconds: 10,
-            power_target: PowerTarget::percent_ftp(150),
-            cadence_target: None,
-            text_event: None,
-        },
-        WorkoutSegment {
-            segment_type: SegmentType::Cooldown,
-            duration_seconds: 10,
-            power_target: PowerTarget::percent_ftp(40),
-            cadence_target: None,
-            text_event: None,
-        },
-    ];
-    let workout = Workout::new("Short Intervals".to_string(), segments);
+    let workout = vec![10, 10, 10, 10, 10];
     let samples = create_test_samples(50);
 
-    let data = export_fit_with_workout(&ride, &samples, Some(&workout)).unwrap();
+    let data = export_fit_with_segments(&ride, &samples, &workout).unwrap();
     let records = parse_exported_fit(&data);
 
     let lap_count = records
@@ -1536,33 +1390,10 @@ fn test_roundtrip_short_intervals_lap_boundaries() {
 fn test_roundtrip_long_intervals_lap_boundaries() {
     let ride = create_test_ride();
     // Create workout with long intervals (120 seconds each)
-    let segments = vec![
-        WorkoutSegment {
-            segment_type: SegmentType::Warmup,
-            duration_seconds: 120,
-            power_target: PowerTarget::percent_ftp(50),
-            cadence_target: None,
-            text_event: None,
-        },
-        WorkoutSegment {
-            segment_type: SegmentType::Intervals,
-            duration_seconds: 120,
-            power_target: PowerTarget::percent_ftp(100),
-            cadence_target: None,
-            text_event: None,
-        },
-        WorkoutSegment {
-            segment_type: SegmentType::Cooldown,
-            duration_seconds: 120,
-            power_target: PowerTarget::percent_ftp(40),
-            cadence_target: None,
-            text_event: None,
-        },
-    ];
-    let workout = Workout::new("Long Intervals".to_string(), segments);
+    let workout = vec![120, 120, 120];
     let samples = create_test_samples(360);
 
-    let data = export_fit_with_workout(&ride, &samples, Some(&workout)).unwrap();
+    let data = export_fit_with_segments(&ride, &samples, &workout).unwrap();
     let records = parse_exported_fit(&data);
 
     let lap_count = records
@@ -1581,17 +1412,10 @@ fn test_roundtrip_long_intervals_lap_boundaries() {
 fn test_roundtrip_single_long_interval() {
     let ride = create_test_ride();
     // Create workout with single long interval
-    let segments = vec![WorkoutSegment {
-        segment_type: SegmentType::SteadyState,
-        duration_seconds: 300,
-        power_target: PowerTarget::percent_ftp(75),
-        cadence_target: None,
-        text_event: None,
-    }];
-    let workout = Workout::new("Single Interval".to_string(), segments);
+    let workout = vec![300];
     let samples = create_test_samples(300);
 
-    let data = export_fit_with_workout(&ride, &samples, Some(&workout)).unwrap();
+    let data = export_fit_with_segments(&ride, &samples, &workout).unwrap();
     let records = parse_exported_fit(&data);
 
     let lap_count = records
@@ -1613,7 +1437,7 @@ fn test_roundtrip_intervals_samples_shorter_than_workout() {
     let workout = create_test_workout();
     let samples = create_test_samples(100);
 
-    let data = export_fit_with_workout(&ride, &samples, Some(&workout)).unwrap();
+    let data = export_fit_with_segments(&ride, &samples, &workout).unwrap();
     let records = parse_exported_fit(&data);
 
     // Export should succeed even if samples end before workout does
@@ -1643,7 +1467,7 @@ fn test_roundtrip_intervals_samples_longer_than_workout() {
     let workout = create_test_workout();
     let samples = create_test_samples(250);
 
-    let data = export_fit_with_workout(&ride, &samples, Some(&workout)).unwrap();
+    let data = export_fit_with_segments(&ride, &samples, &workout).unwrap();
     let records = parse_exported_fit(&data);
 
     let lap_count = records
@@ -1731,24 +1555,10 @@ fn test_roundtrip_explicit_laps_preserve_boundaries() {
 fn test_roundtrip_many_intervals_stress_test() {
     let ride = create_test_ride();
     // Create workout with 20 short intervals
-    let mut segments = Vec::new();
-    for i in 0..20 {
-        segments.push(WorkoutSegment {
-            segment_type: if i % 2 == 0 {
-                SegmentType::Intervals
-            } else {
-                SegmentType::SteadyState
-            },
-            duration_seconds: 15,
-            power_target: PowerTarget::percent_ftp(if i % 2 == 0 { 120 } else { 50 }),
-            cadence_target: None,
-            text_event: None,
-        });
-    }
-    let workout = Workout::new("Many Intervals".to_string(), segments);
+    let workout = vec![15; 20];
     let samples = create_test_samples(300);
 
-    let data = export_fit_with_workout(&ride, &samples, Some(&workout)).unwrap();
+    let data = export_fit_with_segments(&ride, &samples, &workout).unwrap();
     let records = parse_exported_fit(&data);
 
     let lap_count = records

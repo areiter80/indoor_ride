@@ -3,7 +3,7 @@
 //! A file that can't be read or parsed is listed with its error rather than left out, so
 //! the rider sees why a workout is missing.
 
-use crate::workouts::parse_mrc;
+use crate::workouts::course::read_course;
 use crate::workouts::types::Workout;
 
 use super::data_folder::{DataFolder, DataFolderError};
@@ -25,10 +25,10 @@ pub fn load_workouts(folder: &DataFolder) -> Result<Vec<LoadedWorkout>, DataFold
             let workout = folder
                 .read_workout(&file)
                 .map_err(|e| e.to_string())
-                .and_then(|text| parse_mrc(&text).map_err(|e| e.to_string()))
-                .map(|mut workout| {
-                    workout.source_file = Some(file.relative.clone());
-                    workout
+                .and_then(|text| {
+                    read_course(&text, &file.name(), None)
+                        .map(|imported| imported.workout)
+                        .map_err(|e| e.to_string())
                 });
             if let Err(e) = &workout {
                 tracing::warn!("Workout {} can't be used: {e}", file.relative);
@@ -76,18 +76,11 @@ MINUTES PERCENT
         assert!(loaded[0].workout.is_err());
         assert_eq!(loaded[1].relative, "sweet spot.mrc");
         let workout = loaded[1].workout.as_ref().unwrap();
-        assert_eq!(workout.total_duration_seconds, 15 * 60);
-        assert_eq!(workout.source_file.as_deref(), Some("sweet spot.mrc"));
-    }
-
-    #[test]
-    fn the_example_workouts_parse() {
-        let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/workouts");
-        let text = fs::read_to_string(examples.join("ERG check.mrc")).unwrap();
-        let workout = parse_mrc(&text).expect("the example parses");
-        assert_eq!(workout.name, "ERG check");
-        assert_eq!(workout.total_duration_seconds, 15 * 60);
-        assert_eq!(workout.segments.len(), 6);
+        assert_eq!(workout.seconds(), 15 * 60);
+        assert_eq!(
+            workout.name, "sweet spot",
+            "the file name is the workout's name"
+        );
     }
 
     #[test]

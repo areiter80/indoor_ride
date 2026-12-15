@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::trainer::FakeTrainer;
-use crate::workouts::types::{PowerTarget, SegmentType, WorkoutSegment};
+use crate::workouts::types::{Power, Step, Target};
 use chrono::TimeZone;
 
 const LOW: u16 = 50;
@@ -15,19 +15,13 @@ fn settings() -> RideSettings {
     }
 }
 
-fn step(seconds: u32, watts: u16) -> WorkoutSegment {
-    WorkoutSegment {
-        segment_type: SegmentType::SteadyState,
-        duration_seconds: seconds,
-        power_target: PowerTarget::absolute(watts),
-        cadence_target: None,
-        text_event: None,
-    }
+fn step(seconds: u32, watts: u16) -> Step {
+    Step::seconds(seconds, Target::Steady(Power::Watts(watts)))
 }
 
 /// 10 s at 100 W, then 20 s at 200 W.
 fn workout() -> Workout {
-    Workout::new("Test".to_string(), vec![step(10, 100), step(20, 200)])
+    Workout::from_steps("Test", vec![step(10, 100), step(20, 200)])
 }
 
 fn at(seconds: u64) -> Duration {
@@ -525,7 +519,7 @@ fn commands_in_the_wrong_phase_are_refused() {
 
 #[test]
 fn a_step_down_ramps_down_without_a_bounce() {
-    let down = Workout::new("Down".to_string(), vec![step(10, 200), step(10, 100)]);
+    let down = Workout::from_steps("Down", vec![step(10, 200), step(10, 100)]);
     let mut ride = RideController::new(FakeTrainer::new(), settings(), Some(down)).unwrap();
     ride.start(at(0), wall(0)).unwrap();
     ride_for(&mut ride, 1, 16);
@@ -534,4 +528,63 @@ fn a_step_down_ramps_down_without_a_bounce() {
     assert_eq!(targets.first(), Some(&200));
     assert_eq!(targets.last(), Some(&100));
     assert!(targets.windows(2).all(|w| w[0] > w[1]), "{targets:?}");
+}
+
+#[test]
+fn a_lap_step_holds_its_target_until_the_rider_skips_it() {
+    let lap = Workout::from_steps(
+        "Lap",
+        vec![Step::lap(Target::Steady(Power::Watts(120))), step(10, 180)],
+    );
+    let mut ride = RideController::new(FakeTrainer::new(), settings(), Some(lap)).unwrap();
+    ride.start(at(0), wall(0)).unwrap();
+    ride_for(&mut ride, 1, 300);
+
+    let progress = ride.view(at(300)).workout.unwrap();
+    assert_eq!(progress.step, 1);
+    assert_eq!(progress.step_remaining_seconds, None);
+    assert_eq!(progress.step_elapsed_seconds, 300);
+    assert_eq!(progress.remaining_seconds, 10);
+    assert_eq!(ride.trainer().sent_targets(), [120]);
+
+    ride.skip_step().unwrap();
+    ride_for(&mut ride, 301, 305);
+    assert_eq!(ride.trainer().sent_targets().last(), Some(&180));
+    let finished = ride.end(wall(305)).unwrap();
+    assert_eq!(finished.lap_ends, [300]);
+}
+
+#[test]
+fn a_free_ride_step_holds_the_low_target_then_the_next_step_takes_over() {
+    let free = Workout::from_steps(
+        "Free",
+        vec![Step::seconds(5, Target::FreeRide), step(10, 180)],
+    );
+    let mut ride = RideController::new(FakeTrainer::new(), settings(), Some(free)).unwrap();
+    ride.start(at(0), wall(0)).unwrap();
+    assert_eq!(
+        ride.trainer().sent.last(),
+        Some(&target(LOW, TargetSource::Generated)),
+        "until resistance mode exists, a free ride holds the low target"
+    );
+    assert!(ride.view(at(0)).workout.unwrap().free_ride);
+
+    ride_for(&mut ride, 1, 6);
+    assert_eq!(
+        ride.trainer().sent.last(),
+        Some(&target(180, TargetSource::Workout))
+    );
+    assert!(!ride.view(at(6)).workout.unwrap().free_ride);
+}
+
+#[test]
+fn the_steps_cues_are_shown_with_it() {
+    let mut first = step(5, 100);
+    first.cues = vec!["Spin easy".to_string()];
+    let cued = Workout::from_steps("Cued", vec![first, step(5, 150)]);
+    let mut ride = RideController::new(FakeTrainer::new(), settings(), Some(cued)).unwrap();
+    ride.start(at(0), wall(0)).unwrap();
+    assert_eq!(ride.view(at(0)).workout.unwrap().cues, ["Spin easy"]);
+    ride_for(&mut ride, 1, 5);
+    assert!(ride.view(at(5)).workout.unwrap().cues.is_empty());
 }

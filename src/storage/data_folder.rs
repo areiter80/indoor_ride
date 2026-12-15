@@ -45,6 +45,16 @@ pub struct WorkoutFile {
     pub relative: String,
 }
 
+impl WorkoutFile {
+    /// The file name without its extension: the workout's name.
+    pub fn name(&self) -> String {
+        self.path
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_else(|| self.relative.clone())
+    }
+}
+
 /// An open data folder.
 #[derive(Debug, Clone)]
 pub struct DataFolder {

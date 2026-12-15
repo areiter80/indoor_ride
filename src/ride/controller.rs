@@ -24,8 +24,8 @@ use uuid::Uuid;
 use crate::recording::recorder::RideRecorder;
 use crate::recording::types::{ClockStop, Ride, RideSample};
 use crate::trainer::{ControlWrite, TargetSource, Trainer, TrainerCommand, TrainerEvent};
-use crate::workouts::engine::WorkoutEngine;
-use crate::workouts::types::{Workout, WorkoutEvent, WorkoutStatus};
+use crate::workouts::engine::{WorkoutEngine, WorkoutEvent};
+use crate::workouts::types::Workout;
 
 /// A reading older than this isn't shown or recorded.
 const STALE_AFTER: Duration = Duration::from_secs(3);
@@ -101,8 +101,17 @@ pub struct WorkoutProgress {
     /// 1-based
     pub step: usize,
     pub steps: usize,
-    pub step_remaining_seconds: u32,
+    pub step_elapsed_seconds: u32,
+    /// None for a lap step, which lasts until the rider skips it.
+    pub step_remaining_seconds: Option<u32>,
+    /// None during a free-ride step.
     pub step_target_watts: Option<u16>,
+    /// The step has no ERG target: the trainer holds the low target until resistance
+    /// mode arrives.
+    pub free_ride: bool,
+    /// Shown at the start of the step.
+    pub cues: Vec<String>,
+    /// What's left of the fixed-length steps (lap steps count none).
     pub remaining_seconds: u32,
     pub complete: bool,
 }
@@ -170,7 +179,8 @@ struct Latest {
 /// Runs one ride.
 pub struct RideController<T: Trainer> {
     trainer: T,
-    engine: WorkoutEngine,
+    /// None for a ride without ERG.
+    engine: Option<WorkoutEngine>,
     recorder: RideRecorder,
     settings: RideSettings,
     workout_name: Option<String>,
@@ -206,13 +216,12 @@ impl<T: Trainer> RideController<T> {
         settings: RideSettings,
         workout: Option<Workout>,
     ) -> Result<Self, RideError> {
-        let mut engine = WorkoutEngine::new();
-        let workout_name = workout.as_ref().map(|w| w.name.clone());
-        if let Some(workout) = workout {
-            engine
-                .load(workout, settings.ftp_watts)
-                .map_err(|e| RideError::Workout(e.to_string()))?;
-        }
+        let engine = workout
+            .as_ref()
+            .map(|w| WorkoutEngine::new(w, settings.ftp_watts))
+            .transpose()
+            .map_err(|e| RideError::Workout(e.to_string()))?;
+        let workout_name = workout.map(|w| w.name);
         Ok(Self {
             trainer,
             engine,
@@ -240,7 +249,7 @@ impl<T: Trainer> RideController<T> {
 
     /// Whether this ride controls the trainer in ERG.
     pub fn is_erg(&self) -> bool {
-        self.engine.has_workout()
+        self.engine.is_some()
     }
 
     pub fn phase(&self) -> RidePhase {
@@ -264,10 +273,8 @@ impl<T: Trainer> RideController<T> {
         self.recorder
             .start(Uuid::nil(), self.settings.ftp_watts, started_at)
             .map_err(|e| RideError::Workout(e.to_string()))?;
-        if self.is_erg() {
-            self.engine
-                .start()
-                .map_err(|e| RideError::Workout(e.to_string()))?;
+        if let Some(engine) = self.engine.as_mut() {
+            engine.start();
             self.trainer.send(TrainerCommand::RequestControl);
             self.trainer.send(TrainerCommand::Start);
         }
@@ -300,8 +307,13 @@ impl<T: Trainer> RideController<T> {
             self.last_second_at = now;
         }
 
-        for event in self.engine.take_events() {
-            if let WorkoutEvent::Completed { .. } = event {
+        let events = self
+            .engine
+            .as_mut()
+            .map(WorkoutEngine::take_events)
+            .unwrap_or_default();
+        for event in events {
+            if event == WorkoutEvent::Completed {
                 self.say(
                     About::Note,
                     "Workout complete. Keep riding at an easy target, or press End to save.",
@@ -360,11 +372,14 @@ impl<T: Trainer> RideController<T> {
 
     /// Skip to the next workout step.
     pub fn skip_step(&mut self) -> Result<(), RideError> {
-        if !matches!(self.phase, RidePhase::Riding | RidePhase::Paused) || !self.is_erg() {
+        if !matches!(self.phase, RidePhase::Riding | RidePhase::Paused) {
             return Err(RideError::WrongPhase("skip a step"));
         }
-        self.engine
-            .skip_segment()
+        let Some(engine) = self.engine.as_mut() else {
+            return Err(RideError::WrongPhase("skip a step"));
+        };
+        engine
+            .skip()
             .map_err(|e| RideError::Workout(e.to_string()))?;
         // The next sample is the new step's.
         self.note_step_change();
@@ -379,8 +394,8 @@ impl<T: Trainer> RideController<T> {
             return None;
         }
         self.release_trainer();
-        if self.engine.is_active() {
-            let _ = self.engine.stop();
+        if let Some(engine) = self.engine.as_mut() {
+            engine.pause();
         }
         self.phase = RidePhase::Ended;
         self.ramp = None;
@@ -439,28 +454,31 @@ impl<T: Trainer> RideController<T> {
     }
 
     fn workout_progress(&self) -> Option<WorkoutProgress> {
-        let state = self.engine.state()?;
-        let steps = state.workout.segments.len();
-        let complete = state.status == WorkoutStatus::Completed;
-        let progress = state.segment_progress.as_ref();
-        let step_index = progress.map_or(if complete { steps } else { 0 }, |p| p.segment_index + 1);
+        let engine = self.engine.as_ref()?;
+        let progress = engine.progress();
         Some(WorkoutProgress {
-            name: state.workout.name.clone(),
-            step: step_index,
-            steps,
-            step_remaining_seconds: progress.map_or(0, |p| p.remaining_seconds),
-            step_target_watts: progress.map(|p| p.target_power),
-            remaining_seconds: state
-                .workout
-                .total_duration_seconds
-                .saturating_sub(state.total_elapsed_seconds),
-            complete,
+            name: self.workout_name.clone().unwrap_or_default(),
+            step: if progress.complete {
+                progress.steps
+            } else {
+                progress.step_index + 1
+            },
+            steps: progress.steps,
+            step_elapsed_seconds: progress.step_elapsed_seconds,
+            step_remaining_seconds: progress.step_remaining_seconds,
+            step_target_watts: engine.target_watts(),
+            free_ride: engine.in_free_ride(),
+            cues: engine.step().map(|s| s.cues.clone()).unwrap_or_default(),
+            remaining_seconds: progress.remaining_seconds,
+            complete: progress.complete,
         })
     }
 
     /// One second of riding: advance the workout and record a sample.
     fn one_second(&mut self, now: Duration) {
-        self.engine.tick();
+        if let Some(engine) = self.engine.as_mut() {
+            engine.tick();
+        }
         if let Some(ramp) = self.ramp.as_mut() {
             ramp.elapsed += 1;
         }
@@ -520,12 +538,7 @@ impl<T: Trainer> RideController<T> {
                 }
                 self.paused_before_link_lost = self.phase == RidePhase::Paused;
                 if self.phase == RidePhase::Riding {
-                    // Not `stop_clock`: the engine has its own disconnected state, which
-                    // `on_trainer_reconnect` leaves.
-                    let _ = self.engine.on_trainer_disconnect();
-                    if let Err(e) = self.recorder.pause() {
-                        tracing::debug!("Recorder not paused: {e}");
-                    }
+                    self.stop_clock();
                 }
                 self.phase = RidePhase::LinkLost;
                 self.last_target = None;
@@ -553,10 +566,7 @@ impl<T: Trainer> RideController<T> {
                     return;
                 }
                 // The engine and recorder were paused by the link loss.
-                let _ = self.engine.on_trainer_reconnect();
-                if let Err(e) = self.recorder.resume() {
-                    tracing::warn!("Could not resume recording: {e}");
-                }
+                self.start_clock();
                 self.phase = RidePhase::Riding;
                 self.last_second_at = now;
                 if self.is_erg() {
@@ -590,9 +600,7 @@ impl<T: Trainer> RideController<T> {
 
     /// The target the trainer should hold now, and where it comes from.
     fn desired_target(&mut self) -> Option<(u16, TargetSource)> {
-        if !self.is_erg() {
-            return None;
-        }
+        let engine = self.engine.as_ref()?;
         let low = (self.settings.low_target_watts, TargetSource::Generated);
         match self.phase {
             RidePhase::Ready | RidePhase::LinkLost | RidePhase::Ended => None,
@@ -600,16 +608,12 @@ impl<T: Trainer> RideController<T> {
             RidePhase::Paused if self.control_lost => None,
             RidePhase::Paused => Some(low),
             RidePhase::Riding => {
-                if self.engine.is_complete() {
+                // Once the workout is complete, and during a free-ride step until
+                // resistance mode arrives, the trainer holds the low target.
+                let Some(target) = engine.target_watts() else {
                     return Some(low);
-                }
-                let target = self.engine.current_target_power()?;
-                let offset = self.engine.state().map_or(0, |s| s.power_offset);
-                let source = if offset == 0 {
-                    TargetSource::Workout
-                } else {
-                    TargetSource::Generated
                 };
+                let source = TargetSource::Workout;
                 match self.ramp {
                     Some(ramp) if ramp.elapsed < ramp.seconds && target > ramp.from => {
                         let span = u32::from(target - ramp.from);
@@ -676,16 +680,7 @@ impl<T: Trainer> RideController<T> {
 
     /// The workout step being ridden, or the step count once the workout is complete.
     fn current_step(&self) -> Option<usize> {
-        let state = self.engine.state()?;
-        if self.engine.is_complete() {
-            return Some(state.workout.segments.len());
-        }
-        Some(
-            state
-                .segment_progress
-                .as_ref()
-                .map_or(0, |p| p.segment_index),
-        )
+        Some(self.engine.as_ref()?.progress().step_index)
     }
 
     /// If the step changed, the lap so far ends with the last sample recorded.
@@ -701,8 +696,8 @@ impl<T: Trainer> RideController<T> {
     }
 
     fn stop_clock(&mut self) {
-        if self.engine.state().map(|s| s.status) == Some(WorkoutStatus::InProgress) {
-            let _ = self.engine.pause();
+        if let Some(engine) = self.engine.as_mut() {
+            engine.pause();
         }
         if let Err(e) = self.recorder.pause() {
             tracing::debug!("Recorder not paused: {e}");
@@ -710,8 +705,8 @@ impl<T: Trainer> RideController<T> {
     }
 
     fn start_clock(&mut self) {
-        if self.engine.state().map(|s| s.status) == Some(WorkoutStatus::Paused) {
-            let _ = self.engine.resume();
+        if let Some(engine) = self.engine.as_mut() {
+            engine.resume();
         }
         if let Err(e) = self.recorder.resume() {
             tracing::debug!("Recorder not resumed: {e}");

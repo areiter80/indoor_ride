@@ -3,7 +3,7 @@
 
 use egui::{Color32, RichText, Ui};
 
-use crate::ride::{RidePhase, RideView};
+use crate::ride::{RidePhase, RideView, WorkoutProgress};
 use crate::ui::widgets::{MetricDisplay, MetricSize};
 
 /// What the rider asked for this frame.
@@ -97,18 +97,19 @@ impl RideScreen {
 
         if let Some(workout) = &view.workout {
             ui.add_space(8.0);
-            let text = if workout.complete {
-                "Workout complete".to_string()
-            } else {
-                format!(
-                    "Step {} of {}: {} left in this step, {} left in the workout",
-                    workout.step,
-                    workout.steps,
-                    clock(workout.step_remaining_seconds),
-                    clock(workout.remaining_seconds),
-                )
-            };
-            ui.label(RichText::new(text).size(18.0));
+            ui.label(RichText::new(workout_line(workout)).size(18.0));
+            if workout.free_ride && !workout.complete {
+                ui.label(
+                    RichText::new(
+                        "Free ride: the trainer holds the easy low target until resistance \
+                         mode is added.",
+                    )
+                    .size(16.0),
+                );
+            }
+            for cue in &workout.cues {
+                ui.label(RichText::new(cue).size(18.0).strong());
+            }
         }
 
         if !view.messages.is_empty() {
@@ -154,11 +155,9 @@ impl RideScreen {
                     }
                     _ => {}
                 }
-                let can_skip = view
-                    .workout
-                    .as_ref()
-                    .is_some_and(|w| !w.complete && w.steps > 1)
-                    && matches!(view.phase, RidePhase::Riding | RidePhase::Paused);
+                let can_skip = view.workout.as_ref().is_some_and(|w| {
+                    !w.complete && (w.steps > 1 || w.step_remaining_seconds.is_none())
+                }) && matches!(view.phase, RidePhase::Riding | RidePhase::Paused);
                 if can_skip && ui.button("Skip step").clicked() {
                     action = RideAction::SkipStep;
                 }
@@ -201,6 +200,26 @@ fn save_line(save: &SaveStatus) -> String {
     }
 }
 
+/// Where the rider is in the workout, in words.
+fn workout_line(workout: &WorkoutProgress) -> String {
+    if workout.complete {
+        return "Workout complete".to_string();
+    }
+    let step = format!("Step {} of {}", workout.step, workout.steps);
+    match workout.step_remaining_seconds {
+        Some(left) => format!(
+            "{step}: {} left in this step, {} left in the workout",
+            clock(left),
+            clock(workout.remaining_seconds),
+        ),
+        None => format!(
+            "{step}: open-ended, {} so far; press Skip step to move on. {} left after it",
+            clock(workout.step_elapsed_seconds),
+            clock(workout.remaining_seconds),
+        ),
+    }
+}
+
 /// `m:ss`, or `h:mm:ss` from an hour.
 fn clock(seconds: u32) -> String {
     let (h, m, s) = (seconds / 3600, (seconds % 3600) / 60, seconds % 60);
@@ -214,7 +233,7 @@ fn clock(seconds: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ride::{Measurement, RideMessage, WorkoutProgress};
+    use crate::ride::{Measurement, RideMessage};
     use crate::ui::render_check::{assert_shows, painted_text};
 
     fn view(phase: RidePhase) -> RideView {
@@ -229,8 +248,11 @@ mod tests {
                 name: "Sweet spot".into(),
                 step: 2,
                 steps: 4,
-                step_remaining_seconds: 125,
+                step_elapsed_seconds: 60,
+                step_remaining_seconds: Some(125),
                 step_target_watts: Some(200),
+                free_ride: false,
+                cues: vec!["Stay seated".into()],
                 remaining_seconds: 3600,
                 complete: false,
             }),
@@ -263,6 +285,7 @@ mod tests {
             "12:34",
             "ERG: holding 200 W",
             "Step 2 of 4: 2:05 left in this step, 1:00:00 left in the workout",
+            "Stay seated",
             "didn't take the 200 W target",
             "Pause (Space)",
             "Skip step",
@@ -300,6 +323,26 @@ mod tests {
             screen.show(ui, "Free ride", &free, &SaveStatus::NotYet);
         });
         assert_shows(&texts, "Free ride: the trainer isn't controlled.");
+    }
+
+    #[test]
+    fn a_lap_step_and_a_free_ride_step_say_so() {
+        let mut screen = RideScreen::new();
+        let mut lap = view(RidePhase::Riding);
+        if let Some(workout) = lap.workout.as_mut() {
+            workout.step_remaining_seconds = None;
+            workout.free_ride = true;
+        }
+        let texts = painted_text(|ui| {
+            screen.show(ui, "Sweet spot", &lap, &SaveStatus::NotYet);
+        });
+        assert_shows(
+            &texts,
+            "Step 2 of 4: open-ended, 1:00 so far; press Skip step to move on. 1:00:00 left \
+             after it",
+        );
+        assert_shows(&texts, "Free ride: the trainer holds the easy low target");
+        assert_shows(&texts, "Skip step");
     }
 
     #[test]

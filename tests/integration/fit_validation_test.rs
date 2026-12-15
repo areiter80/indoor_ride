@@ -13,10 +13,9 @@
 use chrono::{TimeZone, Utc};
 use fitparser::profile::MesgNum;
 use rustride::recording::exporter_fit::{
-    export_fit, export_fit_with_laps, export_fit_with_segments, export_fit_with_workout, LapData,
+    export_fit, export_fit_with_laps, export_fit_with_segments, LapData,
 };
 use rustride::recording::types::{Ride, RideSample};
-use rustride::workouts::{PowerTarget, SegmentType, Workout, WorkoutSegment};
 use std::fs;
 use std::io::Write;
 use tempfile::NamedTempFile;
@@ -87,40 +86,9 @@ fn create_test_samples(count: usize) -> Vec<RideSample> {
         .collect()
 }
 
-/// Create a test workout with multiple segments.
-fn create_test_workout() -> Workout {
-    let segments = vec![
-        WorkoutSegment {
-            segment_type: SegmentType::Warmup,
-            duration_seconds: 30,
-            power_target: PowerTarget::percent_ftp(50),
-            cadence_target: None,
-            text_event: Some("Warm up!".to_string()),
-        },
-        WorkoutSegment {
-            segment_type: SegmentType::SteadyState,
-            duration_seconds: 60,
-            power_target: PowerTarget::percent_ftp(90),
-            cadence_target: None,
-            text_event: None,
-        },
-        WorkoutSegment {
-            segment_type: SegmentType::Intervals,
-            duration_seconds: 30,
-            power_target: PowerTarget::percent_ftp(120),
-            cadence_target: None,
-            text_event: Some("Push!".to_string()),
-        },
-        WorkoutSegment {
-            segment_type: SegmentType::Cooldown,
-            duration_seconds: 30,
-            power_target: PowerTarget::percent_ftp(40),
-            cadence_target: None,
-            text_event: None,
-        },
-    ];
-
-    Workout::new("Test Workout".to_string(), segments)
+/// The step lengths of a test workout: warm-up, steady, interval, cool-down.
+fn create_test_workout() -> Vec<u32> {
+    vec![30, 60, 30, 30]
 }
 
 /// Parse a FIT byte buffer using fitparser.
@@ -529,7 +497,7 @@ fn test_validate_fit_workout_based_laps() {
     let samples = create_test_samples(150);
     let workout = create_test_workout();
 
-    let data = export_fit_with_workout(&ride, &samples, Some(&workout)).unwrap();
+    let data = export_fit_with_segments(&ride, &samples, &workout).unwrap();
     let records = parse_fit(&data);
 
     // Count lap messages - should match workout segments
@@ -547,7 +515,7 @@ fn test_validate_fit_session_num_laps_field() {
     let samples = create_test_samples(150);
     let workout = create_test_workout();
 
-    let data = export_fit_with_workout(&ride, &samples, Some(&workout)).unwrap();
+    let data = export_fit_with_segments(&ride, &samples, &workout).unwrap();
     let records = parse_fit(&data);
 
     let session = records

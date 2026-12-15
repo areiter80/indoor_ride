@@ -128,9 +128,10 @@ impl RideSetupScreen {
                         }
                         ui.label(RichText::new(&workout.name).strong());
                         ui.label(format!(
-                            "{} min, {} steps",
-                            workout.total_duration_seconds.div_ceil(60),
-                            workout.segments.len()
+                            "{} min{}, {} steps",
+                            workout.seconds().div_ceil(60),
+                            if workout.has_laps() { " + laps" } else { "" },
+                            workout.step_count()
                         ));
                         ui.label(RichText::new(&loaded.relative).weak());
                     }
@@ -155,17 +156,11 @@ impl RideSetupScreen {
 mod tests {
     use super::*;
     use crate::ui::render_check::{assert_shows, painted_text};
-    use crate::workouts::types::{PowerTarget, SegmentType, Workout, WorkoutSegment};
+    use crate::workouts::types::{Power, Step, Target, Workout};
 
     fn workout() -> Workout {
-        let step = WorkoutSegment {
-            segment_type: SegmentType::SteadyState,
-            duration_seconds: 600,
-            power_target: PowerTarget::percent_ftp(90),
-            cadence_target: None,
-            text_event: None,
-        };
-        Workout::new("Sweet spot".into(), vec![step.clone(), step])
+        let step = Step::seconds(600, Target::Steady(Power::PercentFtp(90.0)));
+        Workout::from_steps("Sweet spot", vec![step.clone(), step])
     }
 
     #[test]

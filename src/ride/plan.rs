@@ -2,7 +2,8 @@
 
 use crate::storage::settings::Settings;
 use crate::trainer::PowerLimits;
-use crate::workouts::types::{PowerTarget, SegmentType, Workout, WorkoutSegment};
+use crate::workouts::limits::StepLimits;
+use crate::workouts::types::{Power, Step, Target, Workout};
 
 use super::controller::RideSettings;
 
@@ -34,15 +35,12 @@ impl RideChoice {
     pub fn workout(&self) -> Option<Workout> {
         match self {
             RideChoice::Workout(workout) => Some(workout.clone()),
-            RideChoice::FixedPower(watts) => Some(Workout::new(
+            RideChoice::FixedPower(watts) => Some(Workout::from_steps(
                 self.title(),
-                vec![WorkoutSegment {
-                    segment_type: SegmentType::SteadyState,
-                    duration_seconds: FIXED_POWER_SECONDS,
-                    power_target: PowerTarget::absolute(*watts),
-                    cadence_target: None,
-                    text_event: None,
-                }],
+                vec![Step::seconds(
+                    FIXED_POWER_SECONDS,
+                    Target::Steady(Power::Watts(*watts)),
+                )],
             )),
             RideChoice::Free => None,
         }
@@ -60,6 +58,16 @@ pub fn ride_settings(settings: &Settings) -> RideSettings {
         ftp_watts: settings.rider.ftp_watts,
         low_target_watts: settings.power_limits.low_target_watts,
         reconnect_ramp_seconds: settings.power_limits.reconnect_ramp_seconds,
+    }
+}
+
+/// The limits a workout's steps are checked against before it can be ridden.
+pub fn step_limits(settings: &Settings) -> StepLimits {
+    StepLimits {
+        ftp_watts: settings.rider.ftp_watts,
+        steady_max_watts: settings.steady_max_watts(),
+        ceiling_watts: settings.power_limits.ceiling_watts,
+        long_step_seconds: settings.power_limits.long_step_seconds,
     }
 }
 
@@ -81,11 +89,11 @@ mod tests {
         let workout = choice.workout().unwrap();
         assert_eq!(choice.title(), "ERG 150 W");
         assert_eq!(workout.name, "ERG 150 W");
-        assert_eq!(workout.segments.len(), 1);
-        assert_eq!(workout.total_duration_seconds, FIXED_POWER_SECONDS);
+        assert_eq!(workout.step_count(), 1);
+        assert_eq!(workout.seconds(), FIXED_POWER_SECONDS);
         assert_eq!(
-            workout.segments[0].power_target,
-            PowerTarget::Absolute { watts: 150 }
+            workout.steps().next().unwrap().target,
+            Target::Steady(Power::Watts(150))
         );
         assert!(choice.is_erg());
     }
@@ -115,5 +123,15 @@ mod tests {
         let ride = ride_settings(&settings);
         assert_eq!(ride.ftp_watts, 250);
         assert_eq!(ride.low_target_watts, 60);
+        settings.power_limits.long_step_seconds = 30;
+        assert_eq!(
+            step_limits(&settings),
+            StepLimits {
+                ftp_watts: 250,
+                steady_max_watts: 300,
+                ceiling_watts: 700,
+                long_step_seconds: 30,
+            }
+        );
     }
 }

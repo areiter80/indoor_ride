@@ -43,6 +43,9 @@ pub struct PowerLimitSettings {
     /// How long the ramp from the low target back to the workout's target takes after a
     /// reconnect.
     pub reconnect_ramp_seconds: u32,
+    /// A workout step may stay above the steady max for at most this long; a longer one
+    /// is an import error. Shorter ones are flagged.
+    pub long_step_seconds: u32,
 }
 
 /// How the app looks.
@@ -72,6 +75,7 @@ impl Default for PowerLimitSettings {
             steady_max_percent_ftp: 150,
             low_target_watts: 50,
             reconnect_ramp_seconds: 10,
+            long_step_seconds: 60,
         }
     }
 }
@@ -149,6 +153,12 @@ impl Settings {
                 limits.reconnect_ramp_seconds
             ));
         }
+        if limits.long_step_seconds > 600 {
+            return invalid(format!(
+                "power_limits.long_step_seconds is {}; it must be at most 600",
+                limits.long_step_seconds
+            ));
+        }
         Ok(())
     }
 
@@ -202,6 +212,14 @@ impl Settings {
         text.push_str(&format!(
             "reconnect_ramp_seconds = {}\n",
             limits.reconnect_ramp_seconds
+        ));
+        text.push_str(
+            "# A workout step may stay above the steady max for at most this many seconds;\n\
+             # a longer one can't be ridden. Shorter ones are flagged before the ride.\n",
+        );
+        text.push_str(&format!(
+            "long_step_seconds = {}\n",
+            limits.long_step_seconds
         ));
         text.push_str("\n[display]\n");
         text.push_str("# \"dark\" or \"light\"\n");
@@ -305,6 +323,7 @@ mod tests {
             "[power_limits]\nsteady_max_percent_ftp = 90\n",
             "[power_limits]\nlow_target_watts = 500\n",
             "[power_limits]\nreconnect_ramp_seconds = 600\n",
+            "[power_limits]\nlong_step_seconds = 3600\n",
         ] {
             let err = Settings::from_toml(text).unwrap_err();
             assert!(matches!(err, SettingsError::Invalid(_)), "{text}: {err}");

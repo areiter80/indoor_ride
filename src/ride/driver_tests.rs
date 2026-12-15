@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use super::*;
 use crate::ride::controller::{RidePhase, RideSettings};
 use crate::trainer::{FakeTrainer, TargetSource, TrainerCommand, TrainerEvent};
-use crate::workouts::types::{PowerTarget, SegmentType, Workout, WorkoutSegment};
+use crate::workouts::types::{Power, Step, Target, Workout};
 
 const LOW: u16 = 50;
 
@@ -30,14 +30,8 @@ impl Trainer for SharedTrainer {
 }
 
 fn workout() -> Workout {
-    let step = |seconds, watts| WorkoutSegment {
-        segment_type: SegmentType::SteadyState,
-        duration_seconds: seconds,
-        power_target: PowerTarget::absolute(watts),
-        cadence_target: None,
-        text_event: None,
-    };
-    Workout::new("Test".to_string(), vec![step(60, 150), step(60, 200)])
+    let step = |seconds, watts| Step::seconds(seconds, Target::Steady(Power::Watts(watts)));
+    Workout::from_steps("Test", vec![step(60, 150), step(60, 200)])
 }
 
 fn ride(trainer: &SharedTrainer) -> (RideHandle, broadcast::Sender<SensorReading>) {
