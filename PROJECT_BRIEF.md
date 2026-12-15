@@ -323,8 +323,8 @@ on Windows, macOS and Linux.
   Anaerobic).
 - Search and filter by duration range, TSS range, IF and tag. Sort by any column.
 - Calculated in memory at startup and again when FTP changes.
-- **Status (2026-12-15):** built; waiting for the check on the Mac
-  (`docs/phase3-search.md`). The zones are in `settings.toml` under `[zones]` (the tops
+- **Status (2026-12-15):** done. All steps of `docs/phase3-search.md` passed on the
+  Mac, and TSS and IF matched TrainerRoad's for the workouts compared. The zones are in `settings.toml` under `[zones]` (the tops
   of zones 1–6 and the sweet spot, in % FTP; Coggan's by default).
   `metrics::workout_stats` works out each workout's numbers when the library is read
   (opening Workouts, Refresh, after an import), so a new FTP from the Settings screen or

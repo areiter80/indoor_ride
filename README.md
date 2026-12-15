@@ -11,11 +11,11 @@ working on the code.
 
 ## Status
 
-Phase 3 (library search: TSS, IF, NP, time in zones and tags, with filters and sorting)
-is built and waiting for its check on the Mac (`docs/phase3-search.md`). Done: Phase 1
-(ERG control, fixed power and structured workouts, `.fit` ride files, ridden on the
-KICKR) and Phase 2 (a workout library of shorthand `.txt` files, with import from
-`.mrc`, `.erg` and `.fit`, checked on the Mac). Virtual shifting, the workout builder and sync come in later phases. Rides
+Done: Phase 1 (ERG control, fixed power and structured workouts, `.fit` ride files,
+ridden on the KICKR), Phase 2 (a workout library of shorthand `.txt` files, with import
+from `.mrc`, `.erg` and `.fit`) and Phase 3 (library search: TSS, IF, NP, time in zones
+and tags, with filters and sorting), both checked on the Mac. Next: Phase 4 (the ride
+screen and trainer control). Virtual shifting, the workout builder and sync come in later phases. Rides
 are tested on macOS; Windows builds but is deferred.
 
 ## Before you ride

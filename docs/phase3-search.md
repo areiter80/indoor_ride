@@ -4,6 +4,9 @@ The check that ends Phase 3: each workout's numbers (time, TSS, IF, NP, time in 
 tag), sorting, and filters. Nothing here changes how the trainer is controlled, so no
 ride or trainer is needed. Note what happens under each step.
 
+**Result (2026-12-15):** all eight steps passed on the Mac, and the TSS and IF of the
+TrainerRoad workouts compared matched TrainerRoad's.
+
 Pull and run:
 
 ```bash
