@@ -50,7 +50,7 @@ const HELP: [(&str, &str); 12] = [
         "- 30s 250w",
         "watts, which don't change with FTP (or 240-260w)",
     ),
-    ("- 5m freeride", "no ERG: resistance mode"),
+    ("- 5m freeride", "no ERG: ride in virtual gears"),
     ("- lap 60%", "lasts until you skip it"),
     ("- 4m 95% 90rpm", "a cadence target (or 85-95rpm)"),
     (

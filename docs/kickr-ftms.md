@@ -32,8 +32,8 @@ FTMS control and have no feature bit; the app sends them whenever it rides in ER
 | Operation (Control Point opcode) | Feature bit | Supported | Used for |
 |---|---|---|---|
 | Set Target Power (0x05) | power target | yes | ERG (Phase 1) |
-| Set Target Resistance Level (0x04) | resistance target | yes | Resistance mode and spiral protection (Phase 4) |
-| Set Indoor Bike Simulation Parameters (0x11) | indoor bike simulation parameters | yes | Grade mode, shifting alternative (Phase 8) |
+| Set Target Resistance Level (0x04) | resistance target | yes | Spiral protection (Phase 4; Phase 4's resistance mode was replaced by gears in Phase 8) |
+| Set Indoor Bike Simulation Parameters (0x11) | indoor bike simulation parameters | yes | Not used: the gears send power targets (Phase 8) |
 | Set Wheel Circumference (0x12) | wheel circumference | yes | Speed and distance (not planned) |
 | Spin Down Control (0x13) | spin down control | yes | Calibration (not planned) |
 
@@ -53,9 +53,11 @@ Target Resistance Level value fits the one-byte (uint8, 0.1 steps) field FTMS 1.
 defines for it. The app's resistance level is a percent of that range: 20% is 2.0 on the
 KICKR, sent as 20.
 
-For Phase 8, both shifting approaches are open: the KICKR accepts power targets (the
-leading option, power computed from gear, cadence and grade) and simulation parameters
-(the alternative, a scaled grade).
+The KICKR accepts both ways of doing virtual gears: power targets (power computed from
+gear, cadence and grade) and simulation parameters (a scaled grade). Phase 8 uses power
+targets: every one passes the command filter's power limits like any other target, and
+the app's own physics decides how a gear feels, so it doesn't depend on how the KICKR
+models a grade or on the physical gear on the Zwift Cog.
 
 ## Behavior
 
@@ -71,3 +73,6 @@ leading option, power computed from gear, cadence and grade) and simulation para
 | KICKR power cut mid-ride, then back on (the app reconnects and ramps up) | Failed at first (2026-12-15): unplugged 10 s, then never reconnected, because macOS forgets the KICKR once the link drops. With the app scanning until it finds it again: passed the same day, reconnected and the clock started again |
 | Resistance mode at 20% (2.0), and a 5% shift | Worked (2026-12-15); how heavy it feels not noted |
 | Spiral protection (under 60 rpm for 3 s): let go to 10%, then ramp back | Worked (2026-12-15); timings not noted |
+| Gears: a shift at 90 rpm (a new power target at once) | _ |
+| Gears: stop pedalling (the target falls to 0 W at 100 W/s) | _ |
+| Heart-rate ride: a 5 W step every 20 s | _ |

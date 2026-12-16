@@ -4,7 +4,9 @@ use std::sync::{Arc, Mutex};
 
 use super::*;
 use crate::ride::controller::{RidePhase, RideSettings, SpiralRules, TrainerHold};
+use crate::ride::plan::{gear_rules, heart_rate_rules};
 use crate::ride::RideSound;
+use crate::storage::settings::Settings;
 use crate::trainer::{FakeTrainer, TargetSource, TrainerCommand, TrainerEvent};
 use crate::workouts::types::{Power, Step, Target, Workout};
 
@@ -57,8 +59,8 @@ fn ride_with_sounds(
             recover_seconds: 2,
             resistance_percent: 10,
         },
-        resistance_start_percent: 20,
-        resistance_step_percent: 5,
+        gears: gear_rules(&Settings::default()),
+        heart_rate: heart_rate_rules(&Settings::default()),
         interval_beeps: true,
     };
     let controller = RideController::new(trainer.clone(), settings, Some(workout())).unwrap();
@@ -153,10 +155,15 @@ async fn intensity_shifting_and_mode_switches_reach_the_controller() {
     handle.request(RideRequest::ShiftUp);
     handle.request(RideRequest::ShiftUp);
     handle.request(RideRequest::ShiftDown);
+    handle.request(RideRequest::GradeUp);
+    handle.request(RideRequest::GradeUp);
+    handle.request(RideRequest::GradeDown);
     time::sleep(Duration::from_millis(300)).await;
     let view = handle.view();
-    assert!(view.resistance_mode);
-    assert_eq!(view.hold, Some(TrainerHold::Resistance(25)));
+    assert!(view.gears_mode);
+    let gears = view.gears.expect("riding in gears");
+    assert_eq!((gears.gear, gears.gears), (11, 22));
+    assert_eq!(gears.grade_percent, 0.5);
 }
 
 #[tokio::test(start_paused = true)]

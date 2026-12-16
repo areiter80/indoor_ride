@@ -35,11 +35,14 @@ pub enum RideRequest {
     Resume,
     SkipStep,
     DismissMessages,
-    /// Scale the workout's targets by this many percent more (or less).
+    /// Scale the workout's targets by this many percent more (or less); in a heart-rate
+    /// ride, move the target heart rate by this many bpm.
     ChangeIntensity(i16),
     ShiftUp,
     ShiftDown,
-    /// ERG to resistance mode, or back.
+    GradeUp,
+    GradeDown,
+    /// ERG to gears mode, or back.
     SwitchMode,
 }
 
@@ -181,6 +184,10 @@ async fn drive<T: Trainer>(
                     }
                     Some(Request::Rider(RideRequest::ShiftUp)) => controller.shift(true),
                     Some(Request::Rider(RideRequest::ShiftDown)) => controller.shift(false),
+                    Some(Request::Rider(RideRequest::GradeUp)) => controller.change_grade(true),
+                    Some(Request::Rider(RideRequest::GradeDown)) => {
+                        controller.change_grade(false)
+                    }
                     Some(Request::Rider(RideRequest::SwitchMode)) => controller.switch_mode(),
                     Some(Request::End) | None => {
                         if request.is_none() {

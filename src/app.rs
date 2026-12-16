@@ -726,6 +726,7 @@ impl RustRideApp {
         let screen = &mut self.ride_setup_screen;
         screen.max_watts = self.settings.steady_max_watts();
         screen.fixed_watts = screen.fixed_watts.min(screen.max_watts);
+        screen.heart_rate_bpm = self.settings.heart_rate_mode.target_bpm;
     }
 
     /// Read the settings and the library again.
@@ -1073,14 +1074,23 @@ impl RustRideApp {
         let readings = manager.readings();
         drop(manager);
 
-        let controller =
-            RideController::new(trainer, ride_settings(&self.settings), choice.workout())
-                .map_err(|e| e.to_string())?;
+        let mut controller = RideController::new(
+            trainer,
+            ride_settings(&self.settings),
+            choice.workout(&self.settings),
+        )
+        .map_err(|e| e.to_string())?;
+        if let Some(bpm) = choice.heart_rate_bpm() {
+            controller = controller.with_heart_rate(bpm);
+        }
         let sounds = self.beeper.get_or_insert_with(Beeper::start).sink();
         let handle = driver::start(controller, readings, sounds).map_err(|e| e.to_string())?;
         let plan = match &choice {
             RideChoice::Workout(workout) => Some(workout.clone()),
-            RideChoice::FixedPower(_) | RideChoice::Free => None,
+            RideChoice::FixedPower(_)
+            | RideChoice::Gears
+            | RideChoice::HeartRate(_)
+            | RideChoice::Free => None,
         };
         Ok(ActiveRide {
             title: choice.title(),
@@ -1161,6 +1171,8 @@ impl RustRideApp {
                 RideAction::ChangeIntensity(by) => RideRequest::ChangeIntensity(by),
                 RideAction::ShiftUp => RideRequest::ShiftUp,
                 RideAction::ShiftDown => RideRequest::ShiftDown,
+                RideAction::GradeUp => RideRequest::GradeUp,
+                RideAction::GradeDown => RideRequest::GradeDown,
                 RideAction::SwitchMode => RideRequest::SwitchMode,
                 RideAction::End => {
                     ride.handle.end();

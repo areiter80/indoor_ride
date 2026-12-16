@@ -4,6 +4,7 @@
 //! recording.
 
 pub mod ai;
+pub mod gearing;
 pub mod metrics;
 pub mod platform;
 pub mod recording;

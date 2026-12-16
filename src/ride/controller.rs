@@ -2,11 +2,17 @@
 //! trainer and the recorder, ticks once a second, sends ERG targets when they change,
 //! records a sample each second, and handles pause, resume, skip and end.
 //!
-//! The trainer holds the workout's power target (ERG), or a resistance level:
-//! - during a free-ride step, and when the rider switches to resistance mode, at the
-//!   rider's level, which shifting moves up and down;
-//! - when spiral protection lets go because the cadence stayed too low, at its own low
+//! The trainer holds the workout's power target (ERG), or:
+//! - during a free-ride step, and when the rider switches to gears mode, the power the
+//!   rider's virtual gear needs at their cadence on a road whose grade they set
+//!   (`crate::gearing`). Shifting moves the gear; the target follows the cadence within a
+//!   limit on how fast it changes, and like every target the app makes up it never goes
+//!   above the steady max;
+//! - when spiral protection lets go because the cadence stayed too low, a low resistance
 //!   level, until the rider spins back up.
+//!
+//! In a heart-rate ride, ERG holds watts that move slowly to hold the rider's heart rate
+//! (`super::heart_rate`), and the intensity keys move the target heart rate.
 //!
 //! Back in ERG, the target ramps up from the power the rider was making. The rider can
 //! also scale the workout's targets (intensity); above 100% they stop at the steady max.
@@ -33,6 +39,8 @@ use chrono::{DateTime, Utc};
 use thiserror::Error;
 use uuid::Uuid;
 
+use super::heart_rate::{HeartRateEvent, HeartRateHold, HeartRateRules};
+use crate::gearing::{Drivetrain, Road, VirtualShifter};
 use crate::recording::recorder::RideRecorder;
 use crate::recording::types::{ClockStop, Ride, RideSample};
 use crate::trainer::{ControlWrite, TargetSource, Trainer, TrainerCommand, TrainerEvent};
@@ -56,7 +64,7 @@ pub const INTENSITY_PERCENT: RangeInclusive<u16> = 50..=150;
 const COUNTDOWN_SECONDS: u32 = 3;
 
 /// The settings a ride needs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RideSettings {
     pub ftp_watts: u16,
     /// Sent on pause and end, and where the ramp starts after a reconnect.
@@ -68,12 +76,28 @@ pub struct RideSettings {
     /// How long the ramp back to the ERG target takes after resistance mode.
     pub return_ramp_seconds: u32,
     pub spiral: SpiralRules,
-    /// The rider's resistance level at the start, in % of the trainer's range.
-    pub resistance_start_percent: u8,
-    /// How much one shift moves it.
-    pub resistance_step_percent: u8,
+    pub gears: GearRules,
+    /// For a heart-rate ride.
+    pub heart_rate: HeartRateRules,
     /// Beep before and at each step change.
     pub interval_beeps: bool,
+}
+
+/// The virtual gears and the road.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GearRules {
+    pub drivetrain: Drivetrain,
+    /// 1 is the easiest.
+    pub start_gear: usize,
+    /// Rider and bike.
+    pub mass_kg: f64,
+    pub rolling_resistance: f64,
+    /// CdA × air density, in kg/m.
+    pub air_drag_kg_per_m: f64,
+    pub grade_step_percent: f64,
+    /// The grade goes from minus this to this.
+    pub max_grade_percent: f64,
+    pub max_change_watts_per_second: f64,
 }
 
 /// ERG spiral protection: when the cadence stays low in ERG, the trainer lets go.
@@ -93,10 +117,22 @@ pub struct SpiralRules {
 /// What the trainer was last told to hold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrainerHold {
-    /// ERG at this power.
+    /// ERG at this power (also in gears, where the gear sets it).
     Power(u16),
     /// Resistance at this % of the trainer's range: the rider's pedaling sets the power.
+    /// Spiral protection uses it.
     Resistance(u8),
+}
+
+/// What sets the trainer's load while riding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Drive {
+    /// ERG at the workout's (or the heart-rate ride's) target.
+    Erg,
+    /// The virtual gear at the rider's cadence.
+    Gears,
+    /// Spiral protection's low resistance.
+    Spiral,
 }
 
 /// A sound for the rider.
@@ -149,6 +185,8 @@ enum About {
     ControlLost,
     /// Spiral protection let go: goes when ERG comes back.
     Spiral,
+    /// No heart rate in a heart-rate ride: goes when it's back.
+    HeartRate,
     /// The workout is complete: goes when the ride ends.
     Complete,
 }
@@ -205,10 +243,13 @@ pub struct RideView {
     pub hold: Option<TrainerHold>,
     /// Ramping back up after a reconnect or resistance mode.
     pub ramping: bool,
-    /// The rider switched to resistance mode.
-    pub resistance_mode: bool,
-    /// The rider's resistance level, in % of the trainer's range.
-    pub resistance_percent: u8,
+    /// The rider switched to gears mode.
+    pub gears_mode: bool,
+    /// The gear and the road, while the gears set the load (gears mode or a free-ride
+    /// step).
+    pub gears: Option<GearView>,
+    /// A heart-rate ride's target.
+    pub heart_rate: Option<HeartRateView>,
     /// Spiral protection let go of ERG.
     pub spiral: bool,
     /// The workout's targets are scaled by this.
@@ -218,6 +259,27 @@ pub struct RideView {
     pub current: Measurement,
     /// Newest last.
     pub messages: Vec<RideMessage>,
+}
+
+/// The virtual gear and the road, for the screen.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GearView {
+    /// 1 is the easiest.
+    pub gear: usize,
+    pub gears: usize,
+    pub grade_percent: f64,
+    /// The virtual bike's speed at the current cadence.
+    pub speed_kmh: f64,
+}
+
+/// A heart-rate ride, for the screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeartRateView {
+    pub target_bpm: u8,
+    /// The watts it holds now.
+    pub watts: u16,
+    /// No heart rate has come for a while: the watts wait.
+    pub lost: bool,
 }
 
 /// A finished ride, ready to export.
@@ -301,8 +363,16 @@ pub struct RideController<T: Trainer> {
     /// What the trainer was last told, as requested (the filter may clamp it).
     last_hold: Option<TrainerHold>,
     ramp: Option<Ramp>,
-    resistance_mode: bool,
-    resistance_percent: u8,
+    /// What set the load at the last update while riding; None when not riding.
+    drive: Option<Drive>,
+    gears_mode: bool,
+    shifter: VirtualShifter,
+    /// The gears' latest power target, at most the steady max.
+    gear_watts: u16,
+    /// After a reconnect the gears start from the low target, like ERG's ramp.
+    gears_from_low: bool,
+    /// For a heart-rate ride.
+    heart_rate: Option<HeartRateHold>,
     intensity_percent: u16,
     spiral: SpiralWatch,
     sounds: Vec<RideSound>,
@@ -322,6 +392,20 @@ impl<T: Trainer> RideController<T> {
             .transpose()
             .map_err(|e| RideError::Workout(e.to_string()))?;
         let workout_name = workout.map(|w| w.name);
+        let gears = &settings.gears;
+        let road = Road {
+            grade_percent: 0.0,
+            crr: gears.rolling_resistance,
+            cw: gears.air_drag_kg_per_m,
+            wind_mps: 0.0,
+        };
+        let shifter = VirtualShifter::new(
+            gears.drivetrain.clone(),
+            gears.mass_kg,
+            road,
+            gears.start_gear,
+            gears.max_change_watts_per_second,
+        );
         Ok(Self {
             trainer,
             engine,
@@ -344,13 +428,24 @@ impl<T: Trainer> RideController<T> {
             now: Duration::ZERO,
             last_hold: None,
             ramp: None,
-            resistance_mode: false,
-            resistance_percent: settings.resistance_start_percent.min(100),
+            drive: None,
+            gears_mode: false,
+            shifter,
+            gear_watts: 0,
+            gears_from_low: false,
+            heart_rate: None,
             intensity_percent: 100,
             spiral: SpiralWatch::default(),
             sounds: Vec::new(),
             messages: Vec::new(),
         })
+    }
+
+    /// Make this a heart-rate ride: ERG holds watts that move to hold `target_bpm`,
+    /// within the settings' heart-rate limits. The workout only gives the ride its length.
+    pub fn with_heart_rate(mut self, target_bpm: u8) -> Self {
+        self.heart_rate = Some(HeartRateHold::new(self.settings.heart_rate, target_bpm));
+        self
     }
 
     /// Whether this ride controls the trainer.
@@ -483,9 +578,14 @@ impl<T: Trainer> RideController<T> {
     }
 
     /// Scale the workout's targets by `by_percent` more (or less), within
-    /// [`INTENSITY_PERCENT`].
+    /// [`INTENSITY_PERCENT`]. In a heart-rate ride, move the target heart rate by that
+    /// many bpm instead.
     pub fn change_intensity(&mut self, by_percent: i16) -> Result<(), RideError> {
         self.check_controls("change the intensity")?;
+        if let Some(hold) = self.heart_rate.as_mut() {
+            hold.change_target(by_percent);
+            return Ok(());
+        }
         let wanted = i32::from(self.intensity_percent) + i32::from(by_percent);
         let wanted = wanted.clamp(
             i32::from(*INTENSITY_PERCENT.start()),
@@ -496,28 +596,44 @@ impl<T: Trainer> RideController<T> {
         Ok(())
     }
 
-    /// One step harder (`up`) or easier in resistance mode or a free-ride step. In ERG
-    /// the workout sets the load, so shifting does nothing.
+    /// One gear harder (`up`) or easier, in gears mode or a free-ride step; the new
+    /// gear's power applies at once. In ERG the workout sets the load, so shifting does
+    /// nothing.
     pub fn shift(&mut self, up: bool) -> Result<(), RideError> {
         self.check_controls("shift")?;
-        if !self.in_rider_resistance() {
+        if !self.in_gears() {
             return Err(RideError::WrongPhase("shift in ERG"));
         }
-        let step = self.settings.resistance_step_percent;
-        self.resistance_percent = if up {
-            self.resistance_percent.saturating_add(step).min(100)
-        } else {
-            self.resistance_percent.saturating_sub(step)
-        };
+        if self.shifter.shift(up) && self.drive == Some(Drive::Gears) {
+            self.gears_second(0.0);
+        }
         self.update_target();
         Ok(())
     }
 
-    /// Switch between ERG and resistance mode. Back in ERG, the target ramps up from the
-    /// power the rider was making.
+    /// The road one step steeper (`up`) or flatter, in gears mode or a free-ride step.
+    /// The power follows within the change limit.
+    pub fn change_grade(&mut self, up: bool) -> Result<(), RideError> {
+        self.check_controls("change the grade")?;
+        if !self.in_gears() {
+            return Err(RideError::WrongPhase("change the grade in ERG"));
+        }
+        let rules = &self.settings.gears;
+        let step = rules.grade_step_percent;
+        let steps =
+            (self.shifter.road().grade_percent / step).round() + if up { 1.0 } else { -1.0 };
+        let grade = (steps * step).clamp(-rules.max_grade_percent, rules.max_grade_percent);
+        // Whole hundredths, and no -0.
+        let grade = (grade * 100.0).round() / 100.0 + 0.0;
+        self.shifter.set_grade(grade);
+        Ok(())
+    }
+
+    /// Switch between ERG and gears mode. Back in ERG, the target ramps up from the power
+    /// the rider was making.
     pub fn switch_mode(&mut self) -> Result<(), RideError> {
         self.check_controls("switch modes")?;
-        self.resistance_mode = !self.resistance_mode;
+        self.gears_mode = !self.gears_mode;
         self.update_target();
         Ok(())
     }
@@ -601,8 +717,22 @@ impl<T: Trainer> RideController<T> {
             controls_trainer: self.is_erg(),
             hold: self.last_hold,
             ramping: self.ramp.is_some(),
-            resistance_mode: self.resistance_mode,
-            resistance_percent: self.resistance_percent,
+            gears_mode: self.gears_mode,
+            gears: (self.is_erg() && self.in_gears() && self.phase != RidePhase::Ended).then(
+                || GearView {
+                    gear: self.shifter.gear().number,
+                    gears: self.shifter.gear_count(),
+                    grade_percent: self.shifter.road().grade_percent,
+                    speed_kmh: self
+                        .shifter
+                        .virtual_speed_kmh(current.cadence_rpm.map_or(0.0, f64::from)),
+                },
+            ),
+            heart_rate: self.heart_rate.as_ref().map(|hold| HeartRateView {
+                target_bpm: hold.target_bpm(),
+                watts: hold.watts(),
+                lost: hold.lost(),
+            }),
             spiral: self.spiral.active,
             intensity_percent: self.intensity_percent,
             workout: self.workout_progress(),
@@ -670,7 +800,21 @@ impl<T: Trainer> RideController<T> {
 
         let current = self.view(now).current;
         self.watch_cadence(current.cadence_rpm);
-        if let Some(speed) = current.speed_kmh {
+        let in_gears = self.drive == Some(Drive::Gears);
+        let cadence = current.cadence_rpm.map(f64::from);
+        if in_gears {
+            self.gears_second(1.0);
+        }
+        if self.drive == Some(Drive::Erg) {
+            self.follow_heart_rate(current.heart_rate_bpm);
+        }
+        // In gears the virtual bike's speed counts, not the trainer's flywheel.
+        let speed_kmh = if in_gears {
+            Some(self.shifter.virtual_speed_kmh(cadence.unwrap_or(0.0)) as f32)
+        } else {
+            current.speed_kmh
+        };
+        if let Some(speed) = speed_kmh {
             self.distance_meters += f64::from(speed) / 3.6;
         }
         if let Some(power) = current.power_watts {
@@ -680,12 +824,13 @@ impl<T: Trainer> RideController<T> {
         sample.power_watts = current.power_watts;
         sample.cadence_rpm = current.cadence_rpm;
         sample.heart_rate_bpm = current.heart_rate_bpm;
-        sample.speed_kmh = current.speed_kmh;
+        sample.speed_kmh = speed_kmh;
         sample.distance_meters = self.distance_meters;
         // About 1 kcal of food energy per kJ of work on the pedals.
         sample.calories = (self.energy_joules / 1000.0) as u32;
+        // Only ERG targets: the gears' power follows the rider.
         sample.target_power = match self.last_hold {
-            Some(TrainerHold::Power(watts)) if self.is_erg() => Some(watts),
+            Some(TrainerHold::Power(watts)) if self.is_erg() && !in_gears => Some(watts),
             _ => None,
         };
         if let Err(e) = self.recorder.record_sample(sample) {
@@ -753,6 +898,7 @@ impl<T: Trainer> RideController<T> {
                 self.phase = RidePhase::Riding;
                 self.last_second_at = now;
                 if self.is_erg() {
+                    self.gears_from_low = true;
                     self.ramp = Some(Ramp {
                         from: self.settings.low_target_watts,
                         elapsed: 0,
@@ -783,37 +929,74 @@ impl<T: Trainer> RideController<T> {
 
     /// What the trainer should hold now (and, for power, where it comes from).
     fn desired_hold(&mut self) -> Option<(TrainerHold, TargetSource)> {
+        if self.phase != RidePhase::Riding {
+            // Whatever drives the load starts afresh when riding does.
+            self.drive = None;
+        }
         let engine = self.engine.as_ref()?;
-        let low = (
-            TrainerHold::Power(self.settings.low_target_watts),
-            TargetSource::Generated,
-        );
+        let low_watts = self.settings.low_target_watts;
+        let low = (TrainerHold::Power(low_watts), TargetSource::Generated);
         match self.phase {
             RidePhase::Ready | RidePhase::LinkLost | RidePhase::Ended => None,
             // Without control a target would take control back from the other app.
             RidePhase::Paused if self.control_lost => None,
             RidePhase::Paused => Some(low),
             RidePhase::Riding => {
-                let resistance = if self.spiral.active {
-                    Some(self.settings.spiral.resistance_percent)
-                } else if self.in_rider_resistance() {
-                    Some(self.resistance_percent)
+                let drive = if self.spiral.active {
+                    Drive::Spiral
+                } else if self.in_gears() {
+                    Drive::Gears
                 } else {
-                    None
+                    Drive::Erg
                 };
-                if let Some(percent) = resistance {
-                    // A ramp starts afresh when ERG comes back.
-                    self.ramp = None;
-                    return Some((TrainerHold::Resistance(percent), TargetSource::Generated));
+                let before = self.drive.replace(drive);
+                let entering = before != Some(drive);
+                match drive {
+                    Drive::Spiral => {
+                        // A ramp starts afresh when ERG comes back.
+                        self.ramp = None;
+                        let percent = self.settings.spiral.resistance_percent;
+                        return Some((TrainerHold::Resistance(percent), TargetSource::Generated));
+                    }
+                    Drive::Gears => {
+                        self.ramp = None;
+                        if entering {
+                            // From the power the rider makes (after a reconnect, the low
+                            // target), within the change limit.
+                            let from = if std::mem::take(&mut self.gears_from_low) {
+                                low_watts
+                            } else {
+                                self.power_now().unwrap_or(low_watts)
+                            }
+                            .min(self.settings.steady_max_watts);
+                            self.shifter.restart(Some(f64::from(from)));
+                            self.gear_watts = from;
+                        }
+                        return Some((
+                            TrainerHold::Power(self.gear_watts),
+                            TargetSource::Generated,
+                        ));
+                    }
+                    Drive::Erg => {}
+                }
+                if entering {
+                    self.gears_from_low = false;
+                    if let Some(hold) = self.heart_rate.as_mut() {
+                        hold.restart();
+                    }
                 }
                 // Once the workout is complete the trainer holds the low target.
                 let Some(step_target) = engine.target_watts() else {
                     return Some(low);
                 };
-                let (target, source) = self.with_intensity(step_target);
-                if matches!(self.last_hold, Some(TrainerHold::Resistance(_))) {
-                    // Back from resistance mode: ramp up from the power the rider makes.
-                    let from = self.power_now().unwrap_or(self.settings.low_target_watts);
+                let (target, source) = match &self.heart_rate {
+                    Some(hold) => (hold.watts(), TargetSource::Generated),
+                    None => self.with_intensity(step_target),
+                };
+                if entering && matches!(before, Some(Drive::Gears | Drive::Spiral)) {
+                    // Back from gears or spiral protection: ramp up from the power the
+                    // rider makes.
+                    let from = self.power_now().unwrap_or(low_watts);
                     self.ramp = Some(Ramp {
                         from,
                         elapsed: 0,
@@ -870,10 +1053,60 @@ impl<T: Trainer> RideController<T> {
         }
     }
 
-    /// Whether the trainer is at the rider's resistance level (unless spiral protection
-    /// holds it): the rider switched to resistance mode, or the step is a free ride.
-    fn in_rider_resistance(&self) -> bool {
-        self.resistance_mode || self.engine.as_ref().is_some_and(|e| e.in_free_ride())
+    /// Whether the gears set the load (unless spiral protection holds it): the rider
+    /// switched to gears mode, or the step is a free ride.
+    fn in_gears(&self) -> bool {
+        self.gears_mode || self.engine.as_ref().is_some_and(|e| e.in_free_ride())
+    }
+
+    /// The gears' power after `dt_s` seconds at the cadence now. Like every target the
+    /// app makes up it stops at the steady max, and so does the change limit's start, so
+    /// an easier gear is felt at once.
+    fn gears_second(&mut self, dt_s: f64) {
+        let max = f64::from(self.settings.steady_max_watts);
+        let cadence = self.cadence_now();
+        let watts = self.shifter.update(cadence, dt_s);
+        if watts > max {
+            self.shifter.restart(Some(max));
+        }
+        self.gear_watts = whole_watts(watts.min(max));
+    }
+
+    /// The cadence now, if the reading is fresh.
+    fn cadence_now(&self) -> Option<f64> {
+        self.latest
+            .cadence
+            .filter(|(_, at)| self.now.saturating_sub(*at) <= STALE_AFTER)
+            .map(|(rpm, _)| f64::from(rpm))
+    }
+
+    /// A riding second of a heart-rate ride while ERG holds its watts.
+    fn follow_heart_rate(&mut self, heart_rate: Option<u8>) {
+        let complete = self
+            .engine
+            .as_ref()
+            .is_none_or(|engine| engine.target_watts().is_none());
+        let Some(hold) = self.heart_rate.as_mut().filter(|_| !complete) else {
+            return;
+        };
+        match hold.second(heart_rate) {
+            Some(HeartRateEvent::Lost(watts)) => {
+                let seconds = self.settings.heart_rate.no_heart_rate_seconds;
+                self.say(
+                    About::HeartRate,
+                    &format!(
+                        "No heart rate for {seconds} s: holding {watts} W until it's back. \
+                         Check the strap."
+                    ),
+                    true,
+                );
+            }
+            Some(HeartRateEvent::Back) => self.forget(About::HeartRate),
+            Some(HeartRateEvent::Raised(watts) | HeartRateEvent::Lowered(watts)) => {
+                tracing::info!("Heart-rate ride: now {watts} W");
+            }
+            None => {}
+        }
     }
 
     /// The rider's controls work while the ride controls the trainer and isn't over.
@@ -903,7 +1136,7 @@ impl<T: Trainer> RideController<T> {
     /// as 0 rpm (the rider stopped).
     fn watch_cadence(&mut self, cadence: Option<u8>) {
         let rules = self.settings.spiral;
-        let in_erg = !self.in_rider_resistance()
+        let in_erg = !self.in_gears()
             && self
                 .engine
                 .as_ref()
@@ -1072,6 +1305,11 @@ impl<T: Trainer> RideController<T> {
     fn forget(&mut self, about: About) {
         self.messages.retain(|said| said.about != about);
     }
+}
+
+/// Watts as the trainer takes them.
+fn whole_watts(watts: f64) -> u16 {
+    watts.round().clamp(0.0, f64::from(u16::MAX)) as u16
 }
 
 /// A control write in words, for the rider.

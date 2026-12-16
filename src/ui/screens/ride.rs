@@ -26,11 +26,16 @@ pub enum RideAction {
     SkipStep,
     End,
     DismissMessages,
-    /// Scale the workout's targets by this many percent more (or less).
+    /// Scale the workout's targets by this many percent more (or less); in a heart-rate
+    /// ride, move the target heart rate by this many bpm.
     ChangeIntensity(i16),
     ShiftUp,
     ShiftDown,
-    /// ERG to resistance mode, or back.
+    /// The virtual road one step steeper.
+    GradeUp,
+    /// The virtual road one step flatter.
+    GradeDown,
+    /// ERG to gears mode, or back.
     SwitchMode,
     /// Leave the screen after the ride ended.
     Done,
@@ -352,20 +357,36 @@ impl RideScreen {
             }
         });
         if view.controls_trainer {
-            let key = |action| key_label(self.keys.key(action));
-            let hint = format!(
-                "Intensity: {} / {} for 1%, {} / {} for 5%.   Shift: {} / {}.   \
-                 ERG or resistance: {}.",
-                key(RideKey::IntensityUp1),
-                key(RideKey::IntensityDown1),
-                key(RideKey::IntensityUp5),
-                key(RideKey::IntensityDown5),
+            ui.label(RichText::new(self.key_hint(view)).size(small * 0.8));
+        }
+    }
+
+    /// The keys that change the ride, as one line.
+    fn key_hint(&self, view: &RideView) -> String {
+        let key = |action| key_label(self.keys.key(action));
+        let (what, unit) = if view.heart_rate.is_some() {
+            ("Target heart rate", " bpm")
+        } else {
+            ("Intensity", "%")
+        };
+        let mut hint = format!(
+            "{what}: {} / {} for 1{unit}, {} / {} for 5{unit}.   ",
+            key(RideKey::IntensityUp1),
+            key(RideKey::IntensityDown1),
+            key(RideKey::IntensityUp5),
+            key(RideKey::IntensityDown5),
+        );
+        if view.gears.is_some() {
+            hint.push_str(&format!(
+                "Shift: {} / {}.   Grade: {} / {}.   ",
                 key(RideKey::ShiftUp),
                 key(RideKey::ShiftDown),
-                key(RideKey::SwitchMode),
-            );
-            ui.label(RichText::new(hint).size(small * 0.8));
+                key(RideKey::GradeUp),
+                key(RideKey::GradeDown),
+            ));
         }
+        hint.push_str(&format!("ERG or gears: {}.", key(RideKey::SwitchMode)));
+        hint
     }
 
     /// A button's text with its key, e.g. "Pause (Space)".
@@ -403,6 +424,8 @@ impl RideScreen {
             RideKey::IntensityDown5 => controls.then_some(RideAction::ChangeIntensity(-5)),
             RideKey::ShiftUp => controls.then_some(RideAction::ShiftUp),
             RideKey::ShiftDown => controls.then_some(RideAction::ShiftDown),
+            RideKey::GradeUp => controls.then_some(RideAction::GradeUp),
+            RideKey::GradeDown => controls.then_some(RideAction::GradeDown),
             RideKey::SwitchMode => controls.then_some(RideAction::SwitchMode),
             RideKey::EndRide => {
                 if self.confirm_end {
@@ -433,11 +456,16 @@ fn tile(ui: &mut Ui, label: &str, value: &str, size: f32, label_size: f32) {
 }
 
 /// The zone (0 is zone 1) of the ERG target being held while riding a workout; None
-/// when paused, outside ERG, or once the workout is complete. The background takes its
-/// colour.
+/// when paused, outside ERG (in gears the rider sets the power), or once the workout is
+/// complete. The background takes its colour.
 fn target_zone(view: &RideView, ftp_watts: u16, zones: &ZoneBounds) -> Option<usize> {
     let complete = view.workout.as_ref().is_some_and(|w| w.complete);
-    if view.phase != RidePhase::Riding || !view.controls_trainer || view.spiral || complete {
+    if view.phase != RidePhase::Riding
+        || !view.controls_trainer
+        || view.spiral
+        || view.gears.is_some()
+        || complete
+    {
         return None;
     }
     match view.hold {
@@ -464,27 +492,41 @@ fn mode_line(view: &RideView, zone: Option<usize>) -> String {
         .workout
         .as_ref()
         .is_some_and(|w| w.free_ride && !w.complete);
-    let mode = match view.hold {
-        Some(TrainerHold::Power(watts)) if view.phase == RidePhase::Paused => {
+    let mode = match (view.hold, view.gears, view.heart_rate) {
+        (Some(TrainerHold::Power(watts)), _, _) if view.phase == RidePhase::Paused => {
             format!("Paused: the trainer holds an easy {watts} W.")
         }
         _ if view.spiral => {
             "Spiral protection: ERG let go until your cadence comes back up.".to_string()
         }
-        Some(TrainerHold::Resistance(percent)) if free_ride_step => {
-            format!("Free-ride step: resistance {percent}%, shift to change it.")
+        (_, Some(gears), _) => {
+            let what = if free_ride_step {
+                "Free-ride step in gears"
+            } else {
+                "Gears"
+            };
+            format!(
+                "{what}: gear {} of {}, grade {:.1}%, {:.1} km/h.",
+                gears.gear, gears.gears, gears.grade_percent, gears.speed_kmh
+            )
         }
-        Some(TrainerHold::Resistance(percent)) => {
-            format!("Resistance mode: {percent}%, shift to change it.")
-        }
-        Some(TrainerHold::Power(watts)) if view.ramping => {
+        (Some(TrainerHold::Power(watts)), _, _) if view.ramping => {
             format!("ERG: ramping up, now {watts} W.")
         }
-        Some(TrainerHold::Power(_)) => match zone {
+        (Some(TrainerHold::Power(watts)), _, Some(hold)) if hold.lost => format!(
+            "Heart rate: target {} bpm, no heart rate, holding {watts} W.",
+            hold.target_bpm
+        ),
+        (Some(TrainerHold::Power(watts)), _, Some(hold)) => format!(
+            "Heart rate: target {} bpm, holding {watts} W.",
+            hold.target_bpm
+        ),
+        (Some(TrainerHold::Power(_)), _, None) => match zone {
             Some(zone) => format!("ERG: zone {}, {}.", zone + 1, ZONE_NAMES[zone]),
             None => "ERG.".to_string(),
         },
-        None => "ERG: no target in force.".to_string(),
+        (Some(TrainerHold::Resistance(percent)), _, _) => format!("Resistance {percent}%."),
+        (None, _, _) => "ERG: no target in force.".to_string(),
     };
     if view.intensity_percent == 100 {
         mode
@@ -496,6 +538,14 @@ fn mode_line(view: &RideView, zone: Option<usize>) -> String {
 fn target_tile(view: &RideView) -> (&'static str, String) {
     if !view.controls_trainer {
         return ("TARGET", "--".to_string());
+    }
+    if let Some(gears) = view
+        .gears
+        .filter(|_| view.phase == RidePhase::Riding && !view.spiral)
+    {
+        // The gear's number alone: "12/22" would be too wide for the tile. The mode line
+        // says how many there are.
+        return ("GEAR", gears.gear.to_string());
     }
     match view.hold {
         Some(TrainerHold::Power(watts)) => (

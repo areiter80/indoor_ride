@@ -93,7 +93,9 @@ mod tests {
         };
         let html = key_map_html(&keys);
         assert!(html.contains("<tr><td>Pause / resume</td><td><kbd>Space</kbd></td></tr>"));
-        assert!(html.contains("<tr><td>Intensity +5%</td><td><kbd>Page Up</kbd></td></tr>"));
+        assert!(html.contains(
+            "<tr><td>Intensity +5% (heart-rate ride: +5 bpm)</td><td><kbd>Page Up</kbd></td></tr>"
+        ));
         assert!(html.contains("<tr><td>End ride (press twice)</td><td><kbd>\\</kbd></td></tr>"));
         assert_eq!(html.matches("<tr>").count(), RideKey::ALL.len());
     }

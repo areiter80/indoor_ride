@@ -15,14 +15,15 @@ Done: Phase 1 (ERG control, fixed power and structured workouts, `.fit` ride fil
 ridden on the KICKR), Phase 2 (a workout library of shorthand `.txt` files, with import
 from `.mrc`, `.erg` and `.fit`), Phase 3 (library search: TSS, IF, NP, time in zones
 and tags, with filters and sorting), Phase 4 (the big-numbers ride screen, ride keys for
-BikeControl, resistance mode, ERG spiral protection, interval beeps, Ride Summary and Ride
+BikeControl, ERG spiral protection, interval beeps, Ride Summary and Ride
 History), Phase 5 (the workout builder: a shorthand editor with a live chart, fit to N
 minutes and intensity ±N%), Phase 6 (optional AI features behind an on/off switch:
 Claude writes or changes a workout in the builder, and sums up a workout ride against its
 plan) and Phase 7 (each saved ride uploaded to intervals.icu and Strava, with a retry
-queue, and today's planned workout from intervals.icu), each checked on the Mac. Next:
-Phase 8, virtual shifting, simulation mode and heart-rate-controlled rides. Rides are
-tested on macOS; Windows builds but is deferred.
+queue, and today's planned workout from intervals.icu), each checked on the Mac. Built,
+to be checked on the KICKR: Phase 8, virtual gears with a grade you set, and rides that
+hold a heart rate (`docs/phase8-gears.md`). Rides are tested on macOS; Windows builds but
+is deferred.
 
 ## Before you ride
 
@@ -52,8 +53,9 @@ Linux is used only for CI. It needs `libdbus-1-dev` and `pkg-config` to build.
 ## Riding
 
 1. **Sensors:** scan, connect the KICKR (and a heart-rate strap if you use one).
-2. **Start a ride:** pick a fixed power in ERG or a free ride (no ERG), or **Workouts**
-   to choose a workout, see its steps and ride it in ERG.
+2. **Start a ride:** pick a fixed power in ERG, a ride in virtual gears, a ride that
+   holds a heart rate, or a free ride (no ERG), or **Workouts** to choose a workout, see
+   its steps and ride it in ERG.
 3. **End ride** (or E twice) ends it and saves it to `rides/`; the screen then shows the
    ride's totals.
 
@@ -68,19 +70,31 @@ in front):
 |---|---|
 | Space | Pause or resume |
 | S | Skip to the next step |
-| Up / Down arrow | Intensity +1% / −1% (50% to 150%; above 100% capped at the steady max) |
-| Page Up / Page Down | Intensity +5% / −5% |
-| M | ERG or resistance mode |
-| Right / Left arrow | Shift: resistance +5% / −5%, in resistance mode |
+| Up / Down arrow | Intensity +1% / −1% (50% to 150%; above 100% capped at the steady max); in a heart-rate ride, the target +1 / −1 bpm |
+| Page Up / Page Down | Intensity +5% / −5%; in a heart-rate ride, the target +5 / −5 bpm |
+| M | ERG or gears |
+| Right / Left arrow | Shift to a harder / easier gear, in gears |
+| = / - | Grade +0.5% / −0.5%, in gears |
 | E, twice | End the ride and save it |
 | D | Dismiss messages |
 
 They're in `settings.toml` under `[keys]`. **Settings → Print key map** opens a page
 listing them, for setting up BikeControl.
 
-- **Resistance mode** (M, and every free-ride step of a workout) holds a resistance
-  level, 20% of the trainer's range to start, so power follows how hard you pedal. Back
-  in ERG, the target ramps up from the power you were making over 10 seconds.
+- **Gears** (a gear ride, M, and every free-ride step of a workout): the app works out
+  the power a real bike would need in the current virtual gear at your cadence on a road
+  of the grade you set, and holds it in ERG. A shift is felt at once; a change of
+  cadence or grade moves the power by at most 100 W a second, and it never goes above
+  the steady max. With 22 gears from 50x52 to 50x11 (a 2105 mm wheel), starting in gear
+  10, 50x25, about 23 km/h at 90 rpm; the speed and distance recorded are the virtual
+  bike's. The physical gear on the Zwift Cog doesn't matter. Back in ERG, the target
+  ramps up from the power you were making over 10 seconds.
+- **Heart-rate rides** hold a target heart rate: the trainer starts at 55% of FTP, and
+  every 20 seconds the app compares your average heart rate with the target and moves
+  the watts up 5 W at most (down 10 W at most), between 40% and 100% of FTP; within
+  2 bpm of the target they stay. With no heart rate for 10 seconds the watts drop back
+  to the start (if they were higher) and the screen says so. It needs a heart-rate
+  strap.
 - **Spiral protection:** in ERG, if cadence stays under 60 rpm for 3 seconds, ERG lets
   go and the trainer drops to a light resistance (10%) until you pedal at 70 rpm or more
   for 2 seconds; then ERG ramps back up.
@@ -185,7 +199,8 @@ On first start the app asks for a data folder (suggested: `Documents/Indoor Ride
 holds plain files, so it can live in a synced folder:
 
 - `settings.toml`: FTP, heart rate, weight, power limits, power zones, spiral
-  protection, resistance mode, ride keys, interval beeps, theme, and whether the AI
+  protection, the virtual gears (`[gears]`), heart-rate rides (`[heart_rate_mode]`),
+  ride keys, interval beeps, theme, and whether the AI
   features are on (`[ai]`). The Settings screen edits the rider part and the AI switch;
   edit the rest by hand. The app reads the file again when you
   open **Start a ride** or **Workouts**, and a ride uses the settings it started with.

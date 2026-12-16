@@ -544,6 +544,46 @@ on Windows, macOS and Linux.
   supports.
 - **Heart-rate-controlled rides:** hold a target HR by adjusting ERG watts slowly (small
   steps, at most one adjustment every 15–20 s, within the steady max).
+- **Decision (2026-12-16): power targets, not FTMS simulation mode.** The KICKR accepts
+  both (`docs/kickr-ftms.md`). Power targets keep every load the gears ask for inside the
+  command filter's power limits (they are the app's own targets, so capped at the steady
+  max), work whatever physical gear the Zwift Cog is in, and use one physics model the
+  app controls and can test, rather than the KICKR's grade model. Simulation mode stays
+  unused.
+- **Status (2026-12-16):** built; the Mac check (`docs/phase8-gears.md`) is next. All
+  checks pass locally. What was built:
+  - **Gearing** (`src/gearing/`): copied from OsmolControl's `crates/bike-gearing`
+    (`lib.rs`, `shifting.rs`) at commit aab7809, with its MIT license
+    (`src/gearing/OSMOLCONTROL-LICENSE`). A drivetrain of chainrings, cassette and wheel
+    gives the gears in order; `VirtualShifter` holds the gear and the road (grade, rolling
+    resistance, air drag), works out the power for a cadence, and limits how fast it
+    changes. Not copied: the cassette tables, templates, serde and FTMS parsing.
+  - **Settings:** `[gears]` (chainrings, cassette, wheel, start gear, bike weight, rolling
+    resistance, air drag, grade step and limit, how fast the power may change; by default
+    one 50 ring and 22 cogs from 11 to 52, start in gear 10, 50x25) and
+    `[heart_rate_mode]` (target, start, least and most watts in % of FTP, how often and
+    how far the watts move, the dead band, how long without a heart rate). The old
+    `[resistance]` section still loads and is dropped the next time the file is written.
+    New keys `grade_up` (=) and `grade_down` (-).
+  - **Controller:** the gears replace Phase 4's resistance mode (M, and every free-ride
+    step). Each riding second in gears the power is the gear's at the current cadence,
+    sent as the app's own ERG target (so the filter caps it at the steady max), moving at
+    most `max_change_watts_per_second`; a shift applies at once. Entering gears starts
+    from the power the rider makes (after a reconnect, from the low target); back in ERG
+    the return ramp runs as before. Spiral protection still uses its resistance level.
+    In gears the recorded speed and distance are the virtual bike's, and no target power
+    is recorded. Pause, end, a lost link and a reconnect fail safe as in ERG.
+  - **Heart-rate rides** (`src/ride/heart_rate.rs`): ERG starts at the start watts;
+    every `adjust_seconds` (20) of readings, the average heart rate against the target
+    moves the watts up by at most `step_watts` (5) or down by at most twice that, within
+    the least and most watts (and the steady max); within the dead band they stay. After
+    `no_heart_rate_seconds` (10) without a reading the watts drop to the start and the
+    rider sees why. The intensity keys move the target heart rate; M switches to gears
+    and back.
+  - **Screens:** Start a ride offers **Ride in gears** and **Ride to heart rate** (the
+    target defaults from settings); the ride screen shows the gear, grade and virtual
+    speed, or the heart-rate target and the watts held, and lists the keys that apply.
+    The builder's help says a free-ride step is ridden in gears.
 
 ### Phase 9 — Planning and fitness
 - **Post-ride debrief (non-AI part):** compliance per interval, HR drift across repeated

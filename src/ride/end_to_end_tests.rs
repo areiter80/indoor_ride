@@ -117,7 +117,7 @@ async fn a_workout_file_is_ridden_in_erg_saved_as_fit_and_the_trainer_released()
     );
 
     // Ride it, sending a reading a second, then end it a little after the workout.
-    let workout = choice.workout();
+    let workout = choice.workout(&settings);
     let controller =
         RideController::new(Box::new(trainer), ride_settings(&settings), workout.clone()).unwrap();
     let (readings, readings_rx) = broadcast::channel(64);
@@ -216,7 +216,7 @@ async fn after_a_lost_link_the_ride_takes_control_again_starts_low_and_ramps_up(
     let controller = RideController::new(
         Box::new(trainer),
         ride_settings(&settings),
-        choice.workout(),
+        choice.workout(&settings),
     )
     .unwrap();
     let (readings, readings_rx) = broadcast::channel(64);

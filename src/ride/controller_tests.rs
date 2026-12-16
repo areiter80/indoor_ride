@@ -1,6 +1,7 @@
 //! Tests for the ride controller, with `FakeTrainer` and time passed in by hand.
 
 use super::*;
+use crate::gearing::Drivetrain;
 use crate::trainer::FakeTrainer;
 use crate::workouts::types::{Power, PowerRange, Step, Target};
 use chrono::TimeZone;
@@ -25,8 +26,26 @@ fn settings() -> RideSettings {
             recover_seconds: 2,
             resistance_percent: 10,
         },
-        resistance_start_percent: 20,
-        resistance_step_percent: 5,
+        gears: GearRules {
+            // Gear 1 is 50x25, 2 is 50x20, 3 is 50x15.
+            drivetrain: Drivetrain::new(&[50], &[15, 20, 25], 2100).unwrap(),
+            start_gear: 1,
+            mass_kg: 80.0,
+            rolling_resistance: 0.004,
+            air_drag_kg_per_m: 0.5,
+            grade_step_percent: 0.5,
+            max_grade_percent: 2.0,
+            max_change_watts_per_second: 20.0,
+        },
+        heart_rate: HeartRateRules {
+            start_watts: 110,
+            min_watts: 80,
+            max_watts: 200,
+            adjust_seconds: 10,
+            step_watts: 5,
+            deadband_bpm: 2,
+            no_heart_rate_seconds: 5,
+        },
         interval_beeps: false,
     }
 }
@@ -579,30 +598,30 @@ fn a_lap_step_holds_its_target_until_the_rider_skips_it() {
 }
 
 #[test]
-fn a_free_ride_step_is_ridden_in_resistance_mode_then_erg_ramps_up_from_the_riders_power() {
+fn a_free_ride_step_is_ridden_in_gears_then_erg_ramps_up_from_the_riders_power() {
     let free = Workout::from_steps(
         "Free",
         vec![Step::seconds(5, Target::FreeRide), step(10, 180)],
     );
     let mut ride = RideController::new(FakeTrainer::new(), settings(), Some(free)).unwrap();
     ride.start(at(0), wall(0)).unwrap();
-    assert_eq!(ride.trainer().resistance(), Some(20));
+    // No power reading yet: the gears start from the low target.
+    assert_eq!(
+        ride.trainer().sent.last(),
+        Some(&target(LOW, TargetSource::Generated))
+    );
     let view = ride.view(at(0));
     assert!(view.workout.unwrap().free_ride);
-    assert_eq!(view.hold, Some(TrainerHold::Resistance(20)));
+    assert_eq!(view.gears.map(|g| (g.gear, g.gears)), Some((1, 3)));
 
-    // Shifting moves the rider's level.
-    ride.shift(true).unwrap();
-    ride.shift(true).unwrap();
-    ride.shift(false).unwrap();
-    assert_eq!(ride.trainer().sent_resistances(), [20, 25, 30, 25]);
-
-    // The rider makes 150 W; ERG ramps from there to 180 W over 4 s.
-    ride.trainer_mut().clear_sent();
+    // Gear 1 at 90 rpm wants 82 W, reached at 20 W/s. The rider makes 150 W when the
+    // step ends; ERG ramps from there to 180 W over 4 s.
     ride_for(&mut ride, 1, 10);
     assert_eq!(
-        ride.trainer().sent,
+        ride.trainer().sent[3..],
         [
+            target(70, TargetSource::Generated),
+            target(82, TargetSource::Generated),
             target(150, TargetSource::Generated),
             target(157, TargetSource::Generated),
             target(165, TargetSource::Generated),
@@ -610,7 +629,173 @@ fn a_free_ride_step_is_ridden_in_resistance_mode_then_erg_ramps_up_from_the_ride
             target(180, TargetSource::Workout),
         ]
     );
-    assert!(!ride.view(at(10)).workout.unwrap().free_ride);
+    let view = ride.view(at(10));
+    assert!(!view.workout.unwrap().free_ride);
+    assert_eq!(view.gears, None);
+    assert!(ride.trainer().sent_resistances().is_empty());
+}
+
+/// A one-hour free-ride step, as a gear ride has, ridden at 90 rpm until the gears hold
+/// gear 1's 82 W.
+fn riding_in_gears() -> RideController<FakeTrainer> {
+    let gears = Workout::from_steps("Gears", vec![Step::seconds(3600, Target::FreeRide)]);
+    let mut ride = RideController::new(FakeTrainer::new(), settings(), Some(gears)).unwrap();
+    ride.start(at(0), wall(0)).unwrap();
+    ride_at(&mut ride, 1, 3, 80, Some(90));
+    assert_eq!(ride.trainer().target(), Some(82));
+    ride.trainer_mut().clear_sent();
+    ride
+}
+
+#[test]
+fn a_shift_applies_at_once_and_stops_at_the_steady_max() {
+    let mut ride = riding_in_gears();
+    ride.shift(true).unwrap();
+    assert_eq!(ride.trainer().target(), Some(147), "50x20 at 90 rpm");
+    let view = ride.view(at(3));
+    let gears = view.gears.unwrap();
+    assert_eq!((gears.gear, gears.gears), (2, 3));
+    assert!(
+        (gears.speed_kmh - 28.35).abs() < 0.01,
+        "{}",
+        gears.speed_kmh
+    );
+    assert_eq!(view.hold, Some(TrainerHold::Power(147)));
+
+    // 50x15 at 90 rpm wants 322 W: the steady max is the limit.
+    ride.shift(true).unwrap();
+    assert_eq!(ride.trainer().target(), Some(STEADY_MAX));
+    ride.shift(true).unwrap();
+    assert_eq!(
+        ride.view(at(3)).gears.unwrap().gear,
+        3,
+        "no gear above the top"
+    );
+    // An easier gear is felt at once, not after the limit counts down from 322 W.
+    ride_at(&mut ride, 4, 5, 300, Some(90));
+    ride.shift(false).unwrap();
+    assert_eq!(ride.trainer().target(), Some(147));
+    ride.shift(false).unwrap();
+    ride.shift(false).unwrap();
+    assert_eq!(
+        ride.view(at(5)).gears.unwrap().gear,
+        1,
+        "no gear below the bottom"
+    );
+    assert_eq!(
+        ride.trainer().sent,
+        [
+            target(147, TargetSource::Generated),
+            target(STEADY_MAX, TargetSource::Generated),
+            target(147, TargetSource::Generated),
+            target(82, TargetSource::Generated),
+        ],
+        "every gear target is the app's, so the filter caps it at the steady max"
+    );
+}
+
+#[test]
+fn cadence_changes_and_the_grade_move_the_power_within_the_change_limit() {
+    let mut ride = riding_in_gears();
+    // A surge to 120 rpm wants 175 W; the power climbs 20 W a second.
+    ride_at(&mut ride, 4, 9, 100, Some(120));
+    assert_eq!(ride.trainer().sent_targets(), [102, 122, 142, 162, 175]);
+
+    // Coasting: no cadence wants nothing, so the power falls to the trainer's least.
+    ride.trainer_mut().clear_sent();
+    ride_at(&mut ride, 10, 20, 0, Some(0));
+    assert_eq!(ride.trainer().target(), Some(0));
+    let view = ride.view(at(20));
+    assert_eq!(view.gears.unwrap().speed_kmh, 0.0);
+
+    // Two grade steps up: 1% at 90 rpm in gear 1 wants 132 W.
+    ride.trainer_mut().clear_sent();
+    ride.change_grade(true).unwrap();
+    ride.change_grade(true).unwrap();
+    assert_eq!(ride.view(at(20)).gears.unwrap().grade_percent, 1.0);
+    assert!(
+        ride.trainer().sent.is_empty(),
+        "the grade waits for the next second"
+    );
+    ride_at(&mut ride, 21, 28, 100, Some(90));
+    assert_eq!(
+        ride.trainer().sent_targets(),
+        [20, 40, 60, 80, 100, 120, 132]
+    );
+
+    // The grade stops at the limit either way.
+    for _ in 0..10 {
+        ride.change_grade(true).unwrap();
+    }
+    assert_eq!(ride.view(at(28)).gears.unwrap().grade_percent, 2.0);
+    for _ in 0..10 {
+        ride.change_grade(false).unwrap();
+    }
+    assert_eq!(ride.view(at(28)).gears.unwrap().grade_percent, -2.0);
+    for _ in 0..4 {
+        ride.change_grade(true).unwrap();
+    }
+    assert_eq!(ride.view(at(28)).gears.unwrap().grade_percent, 0.0);
+}
+
+#[test]
+fn in_gears_the_virtual_speed_is_recorded_and_no_target() {
+    let mut ride = riding_in_gears();
+    ride_at(&mut ride, 4, 13, 82, Some(90));
+    let finished = ride.end(wall(13)).unwrap();
+    let last = finished.samples.last().unwrap();
+    // 22.68 km/h, not the 30 km/h the trainer reports.
+    assert!(
+        (last.speed_kmh.unwrap() - 22.68).abs() < 0.01,
+        "{:?}",
+        last.speed_kmh
+    );
+    assert_eq!(last.target_power, None);
+    // Ten seconds at 6.3 m/s since the 3 seconds that brought the gears up to speed.
+    let first = &finished.samples[2];
+    let ridden = last.distance_meters - first.distance_meters;
+    assert!((ridden - 10.0 * 22.68 / 3.6).abs() < 0.1, "{ridden}");
+}
+
+#[test]
+fn pause_end_and_a_reconnect_in_gears_fail_safe() {
+    let mut ride = riding_in_gears();
+    ride.pause().unwrap();
+    assert_eq!(ride.trainer().target(), Some(LOW));
+    assert!(
+        ride.shift(true).is_ok(),
+        "the rider can pick the gear to start in"
+    );
+    ride.resume(at(4)).unwrap();
+    // From the power the rider made, then on to gear 2's power.
+    assert_eq!(ride.trainer().target(), Some(80));
+    ride_at(&mut ride, 5, 9, 100, Some(90));
+    assert_eq!(ride.trainer().target(), Some(147));
+
+    // A reconnect starts from the low target, as ERG does.
+    ride.trainer_mut().drop_link();
+    ride_at(&mut ride, 10, 11, 0, Some(90));
+    ride.trainer_mut().restore_link();
+    ride.trainer_mut().clear_sent();
+    ride_at(&mut ride, 12, 15, 150, Some(90));
+    assert_eq!(
+        ride.trainer().sent,
+        [
+            TrainerCommand::RequestControl,
+            TrainerCommand::Start,
+            target(LOW, TargetSource::Generated),
+            target(70, TargetSource::Generated),
+            target(90, TargetSource::Generated),
+            target(110, TargetSource::Generated),
+        ]
+    );
+
+    ride.trainer_mut().clear_sent();
+    ride.end(wall(15)).unwrap();
+    assert_eq!(
+        ride.trainer().sent,
+        [target(LOW, TargetSource::Generated), TrainerCommand::Reset]
+    );
 }
 
 /// Ride from `from` to `to` (inclusive) making `watts` at `cadence` (None: no cadence
@@ -716,11 +901,11 @@ fn spiral_protection_does_nothing_when_off_or_outside_erg() {
     ride_at(&mut off, 1, 20, 50, Some(0));
     assert_eq!(off.trainer().resistance(), None);
 
-    let mut resistance = started_at_200(spiral_settings());
-    resistance.switch_mode().unwrap();
-    ride_at(&mut resistance, 1, 20, 50, Some(0));
-    assert_eq!(resistance.trainer().sent_resistances(), [20]);
-    assert!(!resistance.view(at(20)).spiral);
+    let mut gears = started_at_200(spiral_settings());
+    gears.switch_mode().unwrap();
+    ride_at(&mut gears, 1, 20, 50, Some(0));
+    assert!(gears.trainer().sent_resistances().is_empty());
+    assert!(!gears.view(at(20)).spiral);
 }
 
 #[test]
@@ -792,27 +977,29 @@ fn intensity_above_100_stops_at_the_steady_max_but_never_below_the_workout() {
 }
 
 #[test]
-fn switching_to_resistance_mode_and_back_ramps_up_from_the_riders_power() {
+fn switching_to_gears_and_back_ramps_up_from_the_riders_power() {
     let mut ride = started_at_200(settings());
     assert_eq!(ride.shift(true), Err(RideError::WrongPhase("shift in ERG")));
-    ride.switch_mode().unwrap();
-    assert_eq!(ride.trainer().resistance(), Some(20));
-    assert!(ride.view(at(0)).resistance_mode);
-
-    for _ in 0..30 {
-        ride.shift(true).unwrap();
-    }
-    assert_eq!(ride.trainer().resistance(), Some(100));
-    for _ in 0..30 {
-        ride.shift(false).unwrap();
-    }
-    assert_eq!(ride.trainer().resistance(), Some(0));
-    ride.shift(true).unwrap();
-
+    assert_eq!(
+        ride.change_grade(true),
+        Err(RideError::WrongPhase("change the grade in ERG"))
+    );
+    assert_eq!(ride.view(at(0)).gears, None);
     ride_at(&mut ride, 1, 3, 150, Some(90));
     ride.trainer_mut().clear_sent();
+
+    // Into gears from the 150 W the rider makes, down to gear 1's 82 W.
     ride.switch_mode().unwrap();
+    let view = ride.view(at(3));
+    assert!(view.gears_mode);
+    assert!(view.gears.is_some());
     ride_at(&mut ride, 4, 8, 150, Some(90));
+    assert_eq!(ride.trainer().sent_targets(), [150, 130, 110, 90, 82]);
+    ride.shift(true).unwrap();
+
+    ride.trainer_mut().clear_sent();
+    ride.switch_mode().unwrap();
+    ride_at(&mut ride, 9, 13, 150, Some(90));
     assert_eq!(
         ride.trainer().sent,
         [
@@ -823,38 +1010,23 @@ fn switching_to_resistance_mode_and_back_ramps_up_from_the_riders_power() {
             target(200, TargetSource::Workout),
         ]
     );
-    assert!(!ride.view(at(8)).resistance_mode);
-}
-
-#[test]
-fn pause_and_end_in_resistance_mode_still_send_the_low_target() {
-    let mut ride = started_at_200(settings());
-    ride.switch_mode().unwrap();
-    ride_for(&mut ride, 1, 3);
-    ride.pause().unwrap();
-    assert_eq!(ride.trainer().target(), Some(LOW));
-    assert_eq!(ride.trainer().resistance(), None);
-    ride.resume(at(4)).unwrap();
-    assert_eq!(ride.trainer().resistance(), Some(20));
-
-    ride.trainer_mut().clear_sent();
-    ride.end(wall(5)).unwrap();
-    assert_eq!(
-        ride.trainer().sent,
-        [target(LOW, TargetSource::Generated), TrainerCommand::Reset]
-    );
+    let view = ride.view(at(13));
+    assert!(!view.gears_mode);
+    assert_eq!(view.gears, None);
+    assert_eq!(ride.shift(true), Err(RideError::WrongPhase("shift in ERG")));
 }
 
 #[test]
 fn a_failed_resistance_level_is_shown_and_sent_again() {
-    let mut ride = started_at_200(settings());
+    let mut ride = started_at_200(spiral_settings());
+    ride_at(&mut ride, 1, 2, 50, Some(30));
     ride.trainer_mut().fail_next("the trainer did not answer");
-    ride.switch_mode().unwrap();
-    ride.tick(at(1));
+    ride_at(&mut ride, 3, 3, 50, Some(30));
+    assert_eq!(ride.trainer().sent_resistances(), [10]);
+    ride_at(&mut ride, 4, 4, 50, Some(30));
     assert!(last_error(&ride).contains("the resistance level"));
-    ride.tick(at(2));
-    assert_eq!(ride.trainer().sent_resistances(), [20, 20]);
-    assert_eq!(ride.trainer().resistance(), Some(20));
+    assert_eq!(ride.trainer().sent_resistances(), [10, 10]);
+    assert_eq!(ride.trainer().resistance(), Some(10));
 }
 
 #[test]
@@ -863,6 +1035,7 @@ fn a_free_ride_has_no_intensity_shifting_or_modes() {
     ride.start(at(0), wall(0)).unwrap();
     assert!(ride.change_intensity(5).is_err());
     assert!(ride.shift(true).is_err());
+    assert!(ride.change_grade(true).is_err());
     assert!(ride.switch_mode().is_err());
     assert!(ride.trainer().sent.is_empty());
 }
@@ -871,7 +1044,8 @@ fn a_free_ride_has_no_intensity_shifting_or_modes() {
 fn beeps_count_down_the_last_3_seconds_and_mark_the_change() {
     let mut beeping = settings();
     beeping.interval_beeps = true;
-    let mut ride = RideController::new(FakeTrainer::new(), beeping, Some(workout())).unwrap();
+    let mut ride =
+        RideController::new(FakeTrainer::new(), beeping.clone(), Some(workout())).unwrap();
     ride.start(at(0), wall(0)).unwrap();
 
     let mut heard = Vec::new();
@@ -969,4 +1143,139 @@ fn the_next_step_is_previewed_at_the_current_intensity() {
     );
     ride.skip_step().unwrap();
     assert_eq!(next(&ride), None);
+}
+
+/// A heart-rate ride of an hour.
+fn heart_rate_ride(target_bpm: u8) -> RideController<FakeTrainer> {
+    let hour = Workout::from_steps("Heart rate", vec![step(3600, 110)]);
+    let mut ride = RideController::new(FakeTrainer::new(), settings(), Some(hour))
+        .unwrap()
+        .with_heart_rate(target_bpm);
+    ride.start(at(0), wall(0)).unwrap();
+    ride
+}
+
+/// Ride from `from` to `to` (inclusive) at this heart rate (None: none comes).
+fn ride_with_heart_rate(
+    ride: &mut RideController<FakeTrainer>,
+    from: u64,
+    to: u64,
+    bpm: Option<u8>,
+) {
+    for s in from..=to {
+        ride.on_measurement(
+            at(s),
+            Measurement {
+                power_watts: ride.trainer().target(),
+                cadence_rpm: Some(90),
+                heart_rate_bpm: bpm,
+                speed_kmh: Some(30.0),
+            },
+        );
+        ride.tick(at(s));
+    }
+}
+
+#[test]
+fn a_heart_rate_ride_moves_the_watts_slowly_to_hold_the_target() {
+    let mut ride = heart_rate_ride(130);
+    assert_eq!(
+        ride.trainer().sent.last(),
+        Some(&target(110, TargetSource::Generated)),
+        "the start watts, the app's own target"
+    );
+    // A low heart rate: up a step after every 10 seconds, not before.
+    ride_with_heart_rate(&mut ride, 1, 9, Some(120));
+    assert_eq!(ride.trainer().target(), Some(110));
+    ride_with_heart_rate(&mut ride, 10, 30, Some(120));
+    assert_eq!(ride.trainer().sent_targets(), [110, 115, 120, 125]);
+    let view = ride.view(at(30));
+    assert_eq!(
+        view.heart_rate,
+        Some(HeartRateView {
+            target_bpm: 130,
+            watts: 125,
+            lost: false
+        })
+    );
+
+    // Within 2 bpm of the target nothing changes; well above it, down.
+    ride_with_heart_rate(&mut ride, 31, 50, Some(131));
+    assert_eq!(ride.trainer().target(), Some(125));
+    ride_with_heart_rate(&mut ride, 51, 60, Some(150));
+    assert!(ride.trainer().target().unwrap() < 125);
+}
+
+#[test]
+fn in_a_heart_rate_ride_the_intensity_keys_move_the_target_heart_rate() {
+    let mut ride = heart_rate_ride(130);
+    ride.change_intensity(5).unwrap();
+    ride.change_intensity(-1).unwrap();
+    let view = ride.view(at(0));
+    assert_eq!(view.heart_rate.unwrap().target_bpm, 134);
+    assert_eq!(view.intensity_percent, 100, "the watts aren't scaled");
+    assert_eq!(ride.trainer().target(), Some(110));
+}
+
+#[test]
+fn without_a_heart_rate_the_watts_drop_to_the_start_and_the_rider_is_told() {
+    let mut ride = heart_rate_ride(150);
+    ride_with_heart_rate(&mut ride, 1, 40, Some(120));
+    assert!(ride.trainer().target().unwrap() > 110);
+
+    // The last reading counts for 3 s; then 5 s without one.
+    ride_with_heart_rate(&mut ride, 41, 47, None);
+    assert!(ride.trainer().target().unwrap() > 110);
+    ride_with_heart_rate(&mut ride, 48, 48, None);
+    assert_eq!(ride.trainer().target(), Some(110));
+    assert!(ride.view(at(48)).heart_rate.unwrap().lost);
+    assert!(
+        last_error(&ride).contains("No heart rate for 5 s: holding 110 W"),
+        "{}",
+        last_error(&ride)
+    );
+
+    // Back: the message goes and the count starts afresh.
+    ride_with_heart_rate(&mut ride, 49, 49, Some(120));
+    assert!(!ride.view(at(49)).heart_rate.unwrap().lost);
+    assert!(!last_error(&ride).contains("No heart rate"));
+    // The second it comes back isn't counted: the strap may still be settling.
+    ride_with_heart_rate(&mut ride, 50, 58, Some(120));
+    assert_eq!(ride.trainer().target(), Some(110));
+    ride_with_heart_rate(&mut ride, 59, 59, Some(120));
+    assert_eq!(ride.trainer().target(), Some(115));
+}
+
+#[test]
+fn a_heart_rate_ride_pauses_and_hands_over_to_gears_and_back() {
+    let mut ride = heart_rate_ride(150);
+    ride_with_heart_rate(&mut ride, 1, 5, Some(120));
+    ride.pause().unwrap();
+    assert_eq!(ride.trainer().target(), Some(LOW));
+    ride.resume(at(6)).unwrap();
+    // The count starts afresh after the pause.
+    ride_with_heart_rate(&mut ride, 7, 15, Some(120));
+    assert_eq!(ride.trainer().target(), Some(110));
+    ride_with_heart_rate(&mut ride, 16, 16, Some(120));
+    assert_eq!(ride.trainer().target(), Some(115));
+
+    // In gears the heart rate doesn't move anything; back in ERG it ramps to the watts
+    // it held.
+    ride.switch_mode().unwrap();
+    ride_with_heart_rate(&mut ride, 17, 40, Some(120));
+    assert_eq!(ride.view(at(40)).heart_rate.unwrap().watts, 115);
+    ride.switch_mode().unwrap();
+    ride_with_heart_rate(&mut ride, 41, 45, Some(120));
+    assert_eq!(ride.trainer().target(), Some(115));
+    assert!(!ride.view(at(45)).ramping);
+}
+
+#[test]
+fn heart_rate_watts_stop_at_the_rides_limits() {
+    let mut ride = heart_rate_ride(200);
+    ride_with_heart_rate(&mut ride, 1, 400, Some(100));
+    assert_eq!(ride.trainer().target(), Some(200), "the most it may hold");
+    let mut ride = heart_rate_ride(60);
+    ride_with_heart_rate(&mut ride, 1, 400, Some(180));
+    assert_eq!(ride.trainer().target(), Some(80), "the least it may hold");
 }

@@ -1,7 +1,7 @@
 //! Tests for the ride screen: what it shows, its colours and its keys.
 
 use super::*;
-use crate::ride::{Measurement, RideMessage};
+use crate::ride::{GearView, HeartRateView, Measurement, RideMessage};
 use crate::storage::settings::ZoneSettings;
 use crate::ui::render_check::{assert_shows, painted_text};
 
@@ -20,8 +20,9 @@ fn view(phase: RidePhase) -> RideView {
         distance_meters: 5000.0,
         controls_trainer: true,
         hold: Some(TrainerHold::Power(200)),
-        resistance_mode: false,
-        resistance_percent: 20,
+        gears_mode: false,
+        gears: None,
+        heart_rate: None,
         spiral: false,
         intensity_percent: 100,
         ramping: false,
@@ -89,26 +90,87 @@ fn a_ride_shows_its_numbers_step_cue_next_step_messages_and_controls() {
         "Skip step (S)",
         "End ride (E)",
         "Intensity: Up arrow / Down arrow for 1%, Page Up / Page Down for 5%.",
-        "Shift: Right arrow / Left arrow.",
-        "ERG or resistance: M.",
+        "ERG or gears: M.",
     ] {
         assert_shows(&texts, needle);
+    }
+    assert!(
+        !texts.iter().any(|t| t.contains("Shift:")),
+        "no shifting in ERG: {texts:?}"
+    );
+}
+
+fn gears() -> GearView {
+    GearView {
+        gear: 12,
+        gears: 22,
+        grade_percent: 2.5,
+        speed_kmh: 28.44,
     }
 }
 
 #[test]
-fn resistance_spiral_ramp_and_intensity_say_so() {
-    let mut resistance = view(RidePhase::Riding);
-    resistance.hold = Some(TrainerHold::Resistance(25));
-    resistance.resistance_mode = true;
-    resistance.intensity_percent = 95;
-    let texts = painted(&mut screen(), &resistance, &SaveStatus::NotYet);
+fn in_gears_the_gear_grade_and_speed_show_and_shifting_keys_are_listed() {
+    let mut riding = view(RidePhase::Riding);
+    riding.gears_mode = true;
+    riding.gears = Some(gears());
+    riding.hold = Some(TrainerHold::Power(185));
+    let texts = painted(&mut screen(), &riding, &SaveStatus::NotYet);
+    for needle in [
+        "Gears: gear 12 of 22, grade 2.5%, 28.4 km/h.",
+        "GEAR",
+        "12",
+        "Shift: Right arrow / Left arrow.",
+        "Grade: = / -.",
+        "ERG or gears: M.",
+    ] {
+        assert_shows(&texts, needle);
+    }
+
+    let mut paused = riding.clone();
+    paused.phase = RidePhase::Paused;
+    paused.hold = Some(TrainerHold::Power(50));
+    let texts = painted(&mut screen(), &paused, &SaveStatus::NotYet);
+    assert_shows(&texts, "Paused: the trainer holds an easy 50 W.");
+    assert_shows(&texts, "TARGET");
+}
+
+#[test]
+fn a_heart_rate_ride_shows_its_target_and_the_keys_move_it() {
+    let mut riding = view(RidePhase::Riding);
+    riding.workout = None;
+    riding.hold = Some(TrainerHold::Power(120));
+    riding.heart_rate = Some(HeartRateView {
+        target_bpm: 135,
+        watts: 120,
+        lost: false,
+    });
+    let texts = painted(&mut screen(), &riding, &SaveStatus::NotYet);
+    assert_shows(&texts, "Heart rate: target 135 bpm, holding 120 W.");
     assert_shows(
         &texts,
-        "Resistance mode: 25%, shift to change it.   Intensity 95%.",
+        "Target heart rate: Up arrow / Down arrow for 1 bpm, Page Up / Page Down for 5 bpm.",
     );
-    assert_shows(&texts, "RESISTANCE");
-    assert_shows(&texts, "25%");
+
+    riding.heart_rate = Some(HeartRateView {
+        target_bpm: 135,
+        watts: 96,
+        lost: true,
+    });
+    riding.hold = Some(TrainerHold::Power(96));
+    let texts = painted(&mut screen(), &riding, &SaveStatus::NotYet);
+    assert_shows(
+        &texts,
+        "Heart rate: target 135 bpm, no heart rate, holding 96 W.",
+    );
+}
+
+#[test]
+fn spiral_ramp_and_intensity_say_so() {
+    let mut harder = view(RidePhase::Riding);
+    harder.intensity_percent = 95;
+    let texts = painted(&mut screen(), &harder, &SaveStatus::NotYet);
+    assert_shows(&texts, "ERG: zone 4, Threshold.   Intensity 95%.");
 
     let mut spiral = view(RidePhase::Riding);
     spiral.hold = Some(TrainerHold::Resistance(10));
@@ -157,7 +219,8 @@ fn a_free_ride_says_the_trainer_is_not_controlled() {
 #[test]
 fn an_open_ended_step_a_free_ride_step_and_a_ramp_next_say_so() {
     let mut lap = view(RidePhase::Riding);
-    lap.hold = Some(TrainerHold::Resistance(20));
+    lap.hold = Some(TrainerHold::Power(150));
+    lap.gears = Some(gears());
     if let Some(workout) = lap.workout.as_mut() {
         workout.step_remaining_seconds = None;
         workout.free_ride = true;
@@ -171,7 +234,7 @@ fn an_open_ended_step_a_free_ride_step_and_a_ramp_next_say_so() {
     assert_shows(&texts, "Open-ended step: press S or Skip step to move on.");
     assert_shows(
         &texts,
-        "Free-ride step: resistance 20%, shift to change it.",
+        "Free-ride step in gears: gear 12 of 22, grade 2.5%, 28.4 km/h.",
     );
     assert_shows(&texts, "Next: 5:00 ramp from 150 to 200 W");
     assert_eq!(
@@ -204,15 +267,15 @@ fn the_background_is_the_targets_zone_while_riding_in_erg() {
     riding.hold = Some(TrainerHold::Power(200));
     let mut paused = riding.clone();
     paused.phase = RidePhase::Paused;
-    let mut resistance = riding.clone();
-    resistance.hold = Some(TrainerHold::Resistance(20));
+    let mut in_gears = riding.clone();
+    in_gears.gears = Some(gears());
     let mut spiral = riding.clone();
     spiral.spiral = true;
     let mut free = riding.clone();
     free.controls_trainer = false;
     let mut complete = riding.clone();
     complete.workout.as_mut().unwrap().complete = true;
-    for view in [paused, resistance, spiral, free, complete] {
+    for view in [paused, in_gears, spiral, free, complete] {
         assert_eq!(zone(&view), None);
     }
 }
@@ -239,6 +302,8 @@ fn keys_do_what_the_key_map_says() {
         (RideKey::IntensityDown5, RideAction::ChangeIntensity(-5)),
         (RideKey::ShiftUp, RideAction::ShiftUp),
         (RideKey::ShiftDown, RideAction::ShiftDown),
+        (RideKey::GradeUp, RideAction::GradeUp),
+        (RideKey::GradeDown, RideAction::GradeDown),
         (RideKey::SwitchMode, RideAction::SwitchMode),
         (RideKey::DismissMessages, RideAction::DismissMessages),
     ] {
@@ -277,6 +342,7 @@ fn keys_that_do_not_apply_do_nothing() {
     for key in [
         RideKey::IntensityUp1,
         RideKey::ShiftUp,
+        RideKey::GradeUp,
         RideKey::SwitchMode,
         RideKey::SkipStep,
     ] {

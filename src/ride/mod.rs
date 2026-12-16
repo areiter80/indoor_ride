@@ -3,11 +3,13 @@
 
 pub mod controller;
 pub mod driver;
+pub mod heart_rate;
 pub mod plan;
 
 pub use controller::{
-    FinishedRide, Measurement, NextStep, RideController, RideError, RideMessage, RidePhase,
-    RideSettings, RideSound, RideView, SpiralRules, TrainerHold, WorkoutProgress,
+    FinishedRide, GearRules, GearView, HeartRateView, Measurement, NextStep, RideController,
+    RideError, RideMessage, RidePhase, RideSettings, RideSound, RideView, SpiralRules, TrainerHold,
+    WorkoutProgress,
 };
 pub use driver::{RideHandle, RideRequest, SoundSink};
 

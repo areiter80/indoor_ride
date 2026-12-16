@@ -1,6 +1,6 @@
 //! `settings.toml` in the data folder: the rider's settings, the power limits, the zones,
-//! ERG spiral protection, resistance mode, the ride's keys and sounds, whether the AI
-//! features are on, and where rides are uploaded.
+//! ERG spiral protection, the virtual gears, heart-rate rides, the ride's keys and sounds,
+//! whether the AI features are on, and where rides are uploaded.
 //!
 //! Every default is defined once, in the `Default` impls here. The file is written with
 //! comments so it can be edited by hand. Unknown keys are an error, not ignored, so a typo
@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use super::config::{Theme, Units, UserProfile};
+use crate::gearing::Drivetrain;
 use crate::metrics::workout_stats::ZoneBounds;
 
 /// Everything in `settings.toml`.
@@ -20,13 +21,18 @@ pub struct Settings {
     pub power_limits: PowerLimitSettings,
     pub zones: ZoneSettings,
     pub spiral: SpiralSettings,
-    pub resistance: ResistanceSettings,
+    pub gears: GearSettings,
+    pub heart_rate_mode: HeartRateModeSettings,
     pub keys: KeySettings,
     pub sound: SoundSettings,
     pub display: DisplaySettings,
     pub ai: AiSettings,
     pub intervals: IntervalsSettings,
     pub strava: StravaSettings,
+    /// Phase 4's resistance mode, which the virtual gears replaced: still read, so an
+    /// older file loads, and never written again.
+    #[serde(rename = "resistance", skip_serializing)]
+    pub retired_resistance: Option<toml::Table>,
 }
 
 /// The rider.
@@ -90,14 +96,53 @@ pub struct SpiralSettings {
     pub ramp_seconds: u32,
 }
 
-/// Resistance mode, for free-ride steps and when the rider switches out of ERG.
+/// Virtual gears: free-ride steps, gears mode in a workout, and gear rides. The trainer
+/// holds the power the gear needs at the rider's cadence on a road whose grade the rider
+/// sets.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct ResistanceSettings {
-    /// Where a ride's resistance starts, in % of the trainer's range.
-    pub start_percent: u8,
-    /// How much one shift up or down changes it, in % of the range.
-    pub step_percent: u8,
+pub struct GearSettings {
+    /// Chainring teeth, 1 to 3 of them.
+    pub chainrings: Vec<u16>,
+    /// Cog teeth, 1 to 60 of them. Every chainring and cog together is a gear.
+    pub cassette: Vec<u16>,
+    pub wheel_circumference_mm: u16,
+    /// The gear a ride starts in; 1 is the easiest.
+    pub start_gear: u16,
+    /// Added to the rider's weight for the climbing and rolling sums.
+    pub bike_weight_kg: f32,
+    /// Rolling resistance coefficient.
+    pub rolling_resistance: f64,
+    /// Air drag, CdA × air density, in kg/m.
+    pub air_drag_kg_per_m: f64,
+    /// How much one press of the grade keys changes the grade.
+    pub grade_step_percent: f64,
+    /// The grade goes from minus this to this.
+    pub max_grade_percent: f64,
+    /// How fast the target may follow the cadence, in watts per second. A shift isn't
+    /// held back.
+    pub max_change_watts_per_second: u16,
+}
+
+/// Heart-rate rides: ERG watts move slowly to hold a heart rate.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct HeartRateModeSettings {
+    /// The heart rate the ride setup offers first, in bpm.
+    pub target_bpm: u8,
+    /// Where the watts start, in % of FTP.
+    pub start_percent_ftp: u16,
+    /// The watts stay between these, in % of FTP (and never above the steady max).
+    pub min_percent_ftp: u16,
+    pub max_percent_ftp: u16,
+    /// At most one change this often, in seconds.
+    pub adjust_seconds: u32,
+    /// A change raises the watts by at most this; it may lower them by twice this.
+    pub step_watts: u16,
+    /// Within this many bpm of the target, nothing changes.
+    pub deadband_bpm: u8,
+    /// Without a heart rate for this long, the watts drop back to the start.
+    pub no_heart_rate_seconds: u32,
 }
 
 /// What the rider can do from the keyboard (or BikeControl) during a ride.
@@ -111,13 +156,15 @@ pub enum RideKey {
     IntensityDown5,
     ShiftUp,
     ShiftDown,
+    GradeUp,
+    GradeDown,
     SwitchMode,
     EndRide,
     DismissMessages,
 }
 
 impl RideKey {
-    pub const ALL: [RideKey; 11] = [
+    pub const ALL: [RideKey; 13] = [
         RideKey::PauseResume,
         RideKey::SkipStep,
         RideKey::IntensityUp1,
@@ -126,6 +173,8 @@ impl RideKey {
         RideKey::IntensityDown5,
         RideKey::ShiftUp,
         RideKey::ShiftDown,
+        RideKey::GradeUp,
+        RideKey::GradeDown,
         RideKey::SwitchMode,
         RideKey::EndRide,
         RideKey::DismissMessages,
@@ -142,6 +191,8 @@ impl RideKey {
             RideKey::IntensityDown5 => "intensity_down_5",
             RideKey::ShiftUp => "shift_up",
             RideKey::ShiftDown => "shift_down",
+            RideKey::GradeUp => "grade_up",
+            RideKey::GradeDown => "grade_down",
             RideKey::SwitchMode => "switch_mode",
             RideKey::EndRide => "end_ride",
             RideKey::DismissMessages => "dismiss_messages",
@@ -153,13 +204,15 @@ impl RideKey {
         match self {
             RideKey::PauseResume => "Pause / resume",
             RideKey::SkipStep => "Skip step",
-            RideKey::IntensityUp1 => "Intensity +1%",
-            RideKey::IntensityDown1 => "Intensity -1%",
-            RideKey::IntensityUp5 => "Intensity +5%",
-            RideKey::IntensityDown5 => "Intensity -5%",
-            RideKey::ShiftUp => "Shift up (harder, in resistance mode)",
-            RideKey::ShiftDown => "Shift down (easier, in resistance mode)",
-            RideKey::SwitchMode => "Switch ERG / resistance",
+            RideKey::IntensityUp1 => "Intensity +1% (heart-rate ride: +1 bpm)",
+            RideKey::IntensityDown1 => "Intensity -1% (heart-rate ride: -1 bpm)",
+            RideKey::IntensityUp5 => "Intensity +5% (heart-rate ride: +5 bpm)",
+            RideKey::IntensityDown5 => "Intensity -5% (heart-rate ride: -5 bpm)",
+            RideKey::ShiftUp => "Shift up (harder gear)",
+            RideKey::ShiftDown => "Shift down (easier gear)",
+            RideKey::GradeUp => "Grade up (in gears)",
+            RideKey::GradeDown => "Grade down (in gears)",
+            RideKey::SwitchMode => "Switch ERG / gears",
             RideKey::EndRide => "End ride (press twice)",
             RideKey::DismissMessages => "Dismiss messages",
         }
@@ -179,6 +232,8 @@ pub struct KeySettings {
     pub intensity_down_5: String,
     pub shift_up: String,
     pub shift_down: String,
+    pub grade_up: String,
+    pub grade_down: String,
     pub switch_mode: String,
     pub end_ride: String,
     pub dismiss_messages: String,
@@ -239,6 +294,8 @@ impl KeySettings {
             RideKey::IntensityDown5 => &self.intensity_down_5,
             RideKey::ShiftUp => &self.shift_up,
             RideKey::ShiftDown => &self.shift_down,
+            RideKey::GradeUp => &self.grade_up,
+            RideKey::GradeDown => &self.grade_down,
             RideKey::SwitchMode => &self.switch_mode,
             RideKey::EndRide => &self.end_ride,
             RideKey::DismissMessages => &self.dismiss_messages,
@@ -352,11 +409,51 @@ impl Default for SpiralSettings {
     }
 }
 
-impl Default for ResistanceSettings {
+impl Default for GearSettings {
+    fn default() -> Self {
+        // One chainring and a wide virtual cassette: 22 gears, each 5-10% harder than
+        // the one before, from about 1:1 for steep climbs to 50x11.
+        Self {
+            chainrings: vec![50],
+            cassette: vec![
+                11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 23, 25, 27, 29, 31, 34, 37, 40, 44, 48,
+                52,
+            ],
+            wheel_circumference_mm: 2105,
+            start_gear: 10,
+            bike_weight_kg: 9.0,
+            rolling_resistance: 0.004,
+            air_drag_kg_per_m: 0.51,
+            grade_step_percent: 0.5,
+            max_grade_percent: 15.0,
+            max_change_watts_per_second: 100,
+        }
+    }
+}
+
+impl GearSettings {
+    /// The drivetrain these describe (checked when the settings were read).
+    pub fn drivetrain(&self) -> Result<Drivetrain, String> {
+        Drivetrain::new(
+            &self.chainrings,
+            &self.cassette,
+            self.wheel_circumference_mm,
+        )
+        .map_err(|e| e.to_string())
+    }
+}
+
+impl Default for HeartRateModeSettings {
     fn default() -> Self {
         Self {
-            start_percent: 20,
-            step_percent: 5,
+            target_bpm: 130,
+            start_percent_ftp: 55,
+            min_percent_ftp: 40,
+            max_percent_ftp: 100,
+            adjust_seconds: 20,
+            step_watts: 5,
+            deadband_bpm: 2,
+            no_heart_rate_seconds: 10,
         }
     }
 }
@@ -373,6 +470,8 @@ impl Default for KeySettings {
             intensity_down_5: key("PageDown"),
             shift_up: key("Right"),
             shift_down: key("Left"),
+            grade_up: key("Equals"),
+            grade_down: key("Minus"),
             switch_mode: key("M"),
             end_ride: key("E"),
             dismiss_messages: key("D"),
@@ -526,20 +625,14 @@ impl Settings {
                 spiral.ramp_seconds
             ));
         }
-        for (key, percent) in [
-            ("spiral.resistance_percent", spiral.resistance_percent),
-            ("resistance.start_percent", self.resistance.start_percent),
-        ] {
-            if percent > 100 {
-                return invalid(format!("{key} is {percent}; it must be at most 100"));
-            }
-        }
-        if !(1..=50).contains(&self.resistance.step_percent) {
+        if spiral.resistance_percent > 100 {
             return invalid(format!(
-                "resistance.step_percent is {}; it must be between 1 and 50",
-                self.resistance.step_percent
+                "spiral.resistance_percent is {}; it must be at most 100",
+                spiral.resistance_percent
             ));
         }
+        self.validate_gears()?;
+        self.validate_heart_rate_mode()?;
         let mut used: Vec<(&str, RideKey)> = Vec::new();
         for action in RideKey::ALL {
             let name = self.keys.key(action);
@@ -578,6 +671,103 @@ impl Settings {
             );
         }
         Ok(())
+    }
+
+    /// The virtual gears.
+    fn validate_gears(&self) -> Result<(), SettingsError> {
+        let invalid = |message: String| Err(SettingsError::Invalid(message));
+        let gears = &self.gears;
+        let drivetrain = match gears.drivetrain() {
+            Ok(drivetrain) => drivetrain,
+            Err(e) => {
+                return invalid(format!(
+                    "gears.chainrings, gears.cassette and gears.wheel_circumference_mm don't \
+                     make a bike: {e}"
+                ))
+            }
+        };
+        let count = drivetrain.gear_count();
+        if !(1..=count).contains(&usize::from(gears.start_gear)) {
+            return invalid(format!(
+                "gears.start_gear is {}; it must be between 1 and {count}, the number of gears",
+                gears.start_gear
+            ));
+        }
+        let ranges: [(&str, f64, f64, f64); 5] = [
+            ("bike_weight_kg", f64::from(gears.bike_weight_kg), 0.0, 50.0),
+            ("rolling_resistance", gears.rolling_resistance, 0.001, 0.05),
+            ("air_drag_kg_per_m", gears.air_drag_kg_per_m, 0.1, 2.0),
+            ("grade_step_percent", gears.grade_step_percent, 0.1, 5.0),
+            ("max_grade_percent", gears.max_grade_percent, 1.0, 25.0),
+        ];
+        for (key, value, low, high) in ranges {
+            if !(low..=high).contains(&value) {
+                return invalid(format!(
+                    "gears.{key} is {value}; it must be between {low} and {high}"
+                ));
+            }
+        }
+        if !(10..=1000).contains(&gears.max_change_watts_per_second) {
+            return invalid(format!(
+                "gears.max_change_watts_per_second is {}; it must be between 10 and 1000",
+                gears.max_change_watts_per_second
+            ));
+        }
+        Ok(())
+    }
+
+    /// Heart-rate rides.
+    fn validate_heart_rate_mode(&self) -> Result<(), SettingsError> {
+        let invalid = |message: String| Err(SettingsError::Invalid(message));
+        let hr = &self.heart_rate_mode;
+        if !(60..=220).contains(&hr.target_bpm) {
+            return invalid(format!(
+                "heart_rate_mode.target_bpm is {}; it must be between 60 and 220",
+                hr.target_bpm
+            ));
+        }
+        let steady_max = self.power_limits.steady_max_percent_ftp;
+        if !(10..=steady_max).contains(&hr.max_percent_ftp) {
+            return invalid(format!(
+                "heart_rate_mode.max_percent_ftp is {}; it must be between 10 and the steady \
+                 max ({steady_max})",
+                hr.max_percent_ftp
+            ));
+        }
+        if !(10..=hr.max_percent_ftp).contains(&hr.min_percent_ftp) {
+            return invalid(format!(
+                "heart_rate_mode.min_percent_ftp is {}; it must be between 10 and \
+                 max_percent_ftp ({})",
+                hr.min_percent_ftp, hr.max_percent_ftp
+            ));
+        }
+        if !(hr.min_percent_ftp..=hr.max_percent_ftp).contains(&hr.start_percent_ftp) {
+            return invalid(format!(
+                "heart_rate_mode.start_percent_ftp is {}; it must be from min_percent_ftp ({}) \
+                 to max_percent_ftp ({})",
+                hr.start_percent_ftp, hr.min_percent_ftp, hr.max_percent_ftp
+            ));
+        }
+        let checks: [(&str, u32, u32, u32); 4] = [
+            ("adjust_seconds", hr.adjust_seconds, 10, 120),
+            ("step_watts", u32::from(hr.step_watts), 1, 25),
+            ("deadband_bpm", u32::from(hr.deadband_bpm), 0, 10),
+            ("no_heart_rate_seconds", hr.no_heart_rate_seconds, 3, 60),
+        ];
+        for (key, value, low, high) in checks {
+            if !(low..=high).contains(&value) {
+                return invalid(format!(
+                    "heart_rate_mode.{key} is {value}; it must be between {low} and {high}"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Watts for `percent` of the rider's FTP.
+    pub fn percent_ftp_watts(&self, percent: u16) -> u16 {
+        let watts = (u32::from(self.rider.ftp_watts) * u32::from(percent) + 50) / 100;
+        u16::try_from(watts).unwrap_or(u16::MAX)
     }
 
     /// The steady max in watts for the current FTP.
@@ -674,18 +864,75 @@ impl Settings {
             spiral.resistance_percent
         ));
         text.push_str(&format!("ramp_seconds = {}\n", spiral.ramp_seconds));
-        text.push_str("\n[resistance]\n");
+        let gears = &self.gears;
+        text.push_str("\n[gears]\n");
         text.push_str(
-            "# Resistance mode (free-ride steps, and when you switch out of ERG), in % of the\n\
-             # trainer's resistance range: where it starts, and how much a shift changes it.\n",
+            "# Virtual gears, for free-ride steps, gears mode (switch out of ERG) and gear\n\
+             # rides. The trainer holds the power the gear needs at your cadence on a road\n\
+             # whose grade you set; a shift moves one gear. Like a real bike: every chainring\n\
+             # with every cog is a gear, easiest first.\n",
+        );
+        text.push_str(&format!("chainrings = {:?}\n", gears.chainrings));
+        text.push_str(&format!("cassette = {:?}\n", gears.cassette));
+        text.push_str(&format!(
+            "wheel_circumference_mm = {}\n",
+            gears.wheel_circumference_mm
+        ));
+        text.push_str("# The gear a ride starts in; 1 is the easiest.\n");
+        text.push_str(&format!("start_gear = {}\n", gears.start_gear));
+        text.push_str("# Added to your weight from [rider] for climbing and rolling.\n");
+        text.push_str(&format!("bike_weight_kg = {:?}\n", gears.bike_weight_kg));
+        text.push_str(
+            "# The road: rolling resistance, and air drag (CdA times air density) in kg/m.\n",
         );
         text.push_str(&format!(
-            "start_percent = {}\n",
-            self.resistance.start_percent
+            "rolling_resistance = {:?}\n",
+            gears.rolling_resistance
         ));
         text.push_str(&format!(
-            "step_percent = {}\n",
-            self.resistance.step_percent
+            "air_drag_kg_per_m = {:?}\n",
+            gears.air_drag_kg_per_m
+        ));
+        text.push_str(
+            "# One press of the grade keys changes the grade by this; it goes from minus\n\
+             # max_grade_percent to max_grade_percent.\n",
+        );
+        text.push_str(&format!(
+            "grade_step_percent = {:?}\n",
+            gears.grade_step_percent
+        ));
+        text.push_str(&format!(
+            "max_grade_percent = {:?}\n",
+            gears.max_grade_percent
+        ));
+        text.push_str(
+            "# How fast the target follows your cadence, in watts per second (a shift is\n\
+             # felt at once). Targets made here never go above the steady max.\n",
+        );
+        text.push_str(&format!(
+            "max_change_watts_per_second = {}\n",
+            gears.max_change_watts_per_second
+        ));
+        let hr = &self.heart_rate_mode;
+        text.push_str("\n[heart_rate_mode]\n");
+        text.push_str(
+            "# Heart-rate rides: ERG watts move slowly to hold a heart rate. At most one change\n\
+             # every adjust_seconds: up by at most step_watts, down by at most twice that, and\n\
+             # none within deadband_bpm of the target. Watts stay between min_percent_ftp and\n\
+             # max_percent_ftp, never above the steady max. Without a heart rate for\n\
+             # no_heart_rate_seconds, they drop back to start_percent_ftp.\n",
+        );
+        text.push_str("# The heart rate the ride setup offers first, in bpm.\n");
+        text.push_str(&format!("target_bpm = {}\n", hr.target_bpm));
+        text.push_str(&format!("start_percent_ftp = {}\n", hr.start_percent_ftp));
+        text.push_str(&format!("min_percent_ftp = {}\n", hr.min_percent_ftp));
+        text.push_str(&format!("max_percent_ftp = {}\n", hr.max_percent_ftp));
+        text.push_str(&format!("adjust_seconds = {}\n", hr.adjust_seconds));
+        text.push_str(&format!("step_watts = {}\n", hr.step_watts));
+        text.push_str(&format!("deadband_bpm = {}\n", hr.deadband_bpm));
+        text.push_str(&format!(
+            "no_heart_rate_seconds = {}\n",
+            hr.no_heart_rate_seconds
         ));
         text.push_str("\n[keys]\n");
         text.push_str(&format!(
@@ -811,9 +1058,27 @@ mod tests {
             resistance_percent: 0,
             ramp_seconds: 0,
         };
-        settings.resistance = ResistanceSettings {
-            start_percent: 35,
-            step_percent: 10,
+        settings.gears = GearSettings {
+            chainrings: vec![50, 34],
+            cassette: vec![11, 12, 13, 14, 15, 17, 19, 21, 24, 28],
+            wheel_circumference_mm: 2096,
+            start_gear: 12,
+            bike_weight_kg: 8.5,
+            rolling_resistance: 0.005,
+            air_drag_kg_per_m: 0.45,
+            grade_step_percent: 1.0,
+            max_grade_percent: 12.0,
+            max_change_watts_per_second: 60,
+        };
+        settings.heart_rate_mode = HeartRateModeSettings {
+            target_bpm: 142,
+            start_percent_ftp: 60,
+            min_percent_ftp: 45,
+            max_percent_ftp: 90,
+            adjust_seconds: 15,
+            step_watts: 4,
+            deadband_bpm: 3,
+            no_heart_rate_seconds: 8,
         };
         settings.keys.skip_step = "F13".to_string();
         settings.keys.end_ride = "Backslash".to_string();
@@ -906,6 +1171,53 @@ mod tests {
     }
 
     #[test]
+    fn the_retired_resistance_section_still_loads_and_is_not_written() {
+        let old =
+            "[resistance]\nstart_percent = 20\nstep_percent = 5\n\n[rider]\nftp_watts = 175\n";
+        let settings = Settings::from_toml(old).unwrap();
+        assert_eq!(settings.rider.ftp_watts, 175);
+        assert!(settings.retired_resistance.is_some());
+        let text = settings.to_toml();
+        assert!(!text.contains("[resistance]"), "{text}");
+        assert!(!text.contains("start_percent ="), "{text}");
+        let again = Settings::from_toml(&text).unwrap();
+        assert_eq!(again.retired_resistance, None);
+        assert_eq!(again.rider, settings.rider);
+    }
+
+    #[test]
+    fn the_default_gears_are_22_even_steps_and_start_easy() {
+        let gears = GearSettings::default();
+        let drivetrain = gears.drivetrain().unwrap();
+        let list = drivetrain.gears();
+        assert_eq!(list.len(), 22);
+        for pair in list.windows(2) {
+            let step = pair[1].ratio / pair[0].ratio - 1.0;
+            assert!((0.04..=0.11).contains(&step), "{step} at {:?}", pair[1]);
+        }
+        // Gear 10 is 50x25: about 23 km/h at 90 rpm.
+        let start = list[usize::from(gears.start_gear) - 1];
+        assert_eq!((start.chainring, start.cog), (50, 25));
+        let kmh = drivetrain.speed_kmh(&start, 90.0);
+        assert!((22.0..24.0).contains(&kmh), "{kmh}");
+        let text = Settings::default().to_toml();
+        assert!(text.contains("\n[gears]\n"), "{text}");
+        assert!(text.contains("\nchainrings = [50]\n"), "{text}");
+        assert!(
+            text.contains("\ngrade_up = \"Equals\"\ngrade_down = \"Minus\"\n"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn percent_of_ftp_rounds_to_the_nearest_watt() {
+        let mut settings = Settings::default();
+        settings.rider.ftp_watts = 175;
+        assert_eq!(settings.percent_ftp_watts(55), 96);
+        assert_eq!(settings.percent_ftp_watts(100), 175);
+    }
+
+    #[test]
     fn a_misspelt_key_is_an_error() {
         let err = Settings::from_toml("[power_limits]\nceilling_watts = 400\n").unwrap_err();
         assert!(matches!(err, SettingsError::Parse(_)), "{err}");
@@ -935,8 +1247,26 @@ mod tests {
             "[spiral]\nrecover_seconds = 60\n",
             "[spiral]\nresistance_percent = 101\n",
             "[spiral]\nramp_seconds = 300\n",
-            "[resistance]\nstart_percent = 150\n",
-            "[resistance]\nstep_percent = 0\n",
+            "[gears]\nchainrings = []\n",
+            "[gears]\ncassette = [11, 11]\n",
+            "[gears]\ncassette = [5, 11]\n",
+            "[gears]\nwheel_circumference_mm = 900\n",
+            "[gears]\nstart_gear = 0\n",
+            "[gears]\nstart_gear = 23\n",
+            "[gears]\nbike_weight_kg = 80.0\n",
+            "[gears]\nrolling_resistance = 0.5\n",
+            "[gears]\nair_drag_kg_per_m = 0.0\n",
+            "[gears]\ngrade_step_percent = 0.0\n",
+            "[gears]\nmax_grade_percent = 40.0\n",
+            "[gears]\nmax_change_watts_per_second = 5\n",
+            "[heart_rate_mode]\ntarget_bpm = 40\n",
+            "[heart_rate_mode]\nmax_percent_ftp = 160\n",
+            "[heart_rate_mode]\nmin_percent_ftp = 120\n",
+            "[heart_rate_mode]\nstart_percent_ftp = 30\n",
+            "[heart_rate_mode]\nadjust_seconds = 5\n",
+            "[heart_rate_mode]\nstep_watts = 0\n",
+            "[heart_rate_mode]\ndeadband_bpm = 20\n",
+            "[heart_rate_mode]\nno_heart_rate_seconds = 1\n",
             "[keys]\nskip_step = \"ArrowUp\"\n",
             "[keys]\nskip_step = \"s\"\n",
             "[keys]\nskip_step = \"F0\"\n",
