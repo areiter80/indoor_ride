@@ -17,13 +17,12 @@ from `.mrc`, `.erg` and `.fit`), Phase 3 (library search: TSS, IF, NP, time in z
 and tags, with filters and sorting), Phase 4 (the big-numbers ride screen, ride keys for
 BikeControl, resistance mode, ERG spiral protection, interval beeps, Ride Summary and Ride
 History), Phase 5 (the workout builder: a shorthand editor with a live chart, fit to N
-minutes and intensity ±N%) and Phase 6 (optional AI features behind an on/off switch:
+minutes and intensity ±N%), Phase 6 (optional AI features behind an on/off switch:
 Claude writes or changes a workout in the builder, and sums up a workout ride against its
-plan), each checked on the Mac. Phase 7 is built and waiting for its check on the Mac
-(`docs/phase7-sync.md`): each saved ride is uploaded to intervals.icu and Strava, with a
-retry queue, and today's planned workout comes from intervals.icu. Virtual shifting comes
-in a later phase. Rides are tested on macOS; Windows
-builds but is deferred.
+plan) and Phase 7 (each saved ride uploaded to intervals.icu and Strava, with a retry
+queue, and today's planned workout from intervals.icu), each checked on the Mac. Next:
+Phase 8, virtual shifting, simulation mode and heart-rate-controlled rides. Rides are
+tested on macOS; Windows builds but is deferred.
 
 ## Before you ride
 

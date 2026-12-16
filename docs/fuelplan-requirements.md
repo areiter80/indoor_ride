@@ -42,18 +42,18 @@ _Added by this project (2026-12-14). The text above is fuelplan's, unchanged._
 
 | # | Requirement | Status |
 |---|---|---|
-| 1 | Upload straight to intervals.icu | Built in Phase 7 (2026-12-15), waiting for the Mac check: the `.fit` goes to `POST /api/v1/athlete/0/activities` with the rider's API key, checked against intervals.icu's current API docs. |
+| 1 | Upload straight to intervals.icu | Done 2026-12-16 (Phase 7): the `.fit` goes to `POST /api/v1/athlete/0/activities` with the rider's API key, checked against intervals.icu's current API docs. |
 | 2 | Exactly one copy | The app uploads to intervals.icu and Strava, never Garmin Connect. Since 2026-12-14 intervals.icu imports from Garmin Connect only (its Strava import is off), so an app ride reaches intervals.icu once, through the app's own upload. A second copy would come only from a Garmin device also recording the ride, or from uploading the app's `.fit` to Garmin Connect by hand: don't do either. |
 | 3 | Cycling sport type | Done: session and laps are `cycling` / `indoor_cycling`. |
 | 4 | Power every second | Done: one record a second with the KICKR's power. A second with no fresh reading (none for 3 s) has no power value, not 0. |
 | 5 | UTC timestamps | Done; the activity's local time uses the Mac's time zone. Checked 2026-12-14: `start_date` 23:47:41Z for a ride started at 17:47 local. |
-| 6 | Upload within 5 minutes | Built in Phase 7, waiting for the Mac check: the upload starts when the ride is saved; offline, it's retried after 30 s, 1, 2, 5, 10, then every 15 minutes, also after a restart. |
-| 7 | No duplicates on retry | Built in Phase 7, waiting for the Mac check: `external_id` `indoor-ride-YYYYMMDDTHHMMSSZ` from the start time in UTC; the day's activities are checked for it before every upload. |
+| 6 | Upload within 5 minutes | Done 2026-12-16 (Phase 7): the upload starts when the ride is saved; offline, it's retried after 30 s, 1, 2, 5, 10, then every 15 minutes, also after a restart. |
+| 7 | No duplicates on retry | Done 2026-12-16 (Phase 7): `external_id` `indoor-ride-YYYYMMDDTHHMMSSZ` from the start time in UTC; the day's activities are checked for it before every upload. |
 | 8 | Pause the timer | Done 2026-12-14: pauses and lost links are timer stop/start events, and no records are written while paused. Checked: the pause shows as elapsed 978 s against 932 s recording. |
 | 9 | Heart rate | Done. |
 | 10 | Name the app | Done 2026-12-14: "Indoor Ride" as the File ID's and the creator Device Info's product name (manufacturer `development`). Checked: intervals.icu's `device_name` is "Indoor Ride", taken from the file. |
-| 11 | Activity name | Built in Phase 7, waiting for the Mac check: the ride's title (workout name, or "ERG 150 W") as `name`. |
-| 12 | Link to the planned workout | Built in Phase 7, waiting for the Mac check: a ride of today's planned workout, fetched with **Get it**, is uploaded with its `paired_event_id`. |
+| 11 | Activity name | Done 2026-12-16 (Phase 7): the ride's title (workout name, or "ERG 150 W") as `name`. |
+| 12 | Link to the planned workout | Done 2026-12-16 (Phase 7): a ride of today's planned workout, fetched with **Get it**, is uploaded with its `paired_event_id`. |
 
 **fuelplan's acceptance check (2026-12-14),** run from the fuelplan project on the
 manual upload of the 17:47 "ERG check" ride: exactly one activity; `VirtualRide`,
@@ -62,3 +62,9 @@ manual upload of the 17:47 "ERG check" ride: exactly one activity; `VirtualRide`
 17:47 local; elapsed 978 s against 932 s recording (the pause); `device_name` "Indoor
 Ride". Everything a manual upload can meet passes. The activity name, `external_id` and
 the upload within 5 minutes wait for Phase 7.
+
+**fuelplan's acceptance check after Phase 7 (2026-12-16)** passed on rides uploaded by
+the app itself (`docs/phase7-sync.md`, step 22): each ride once on intervals.icu, typed as
+a ride with `trainer` true, `source` `UPLOAD` with no `_note`, `icu_joules` above 0, the
+right `start_date` and `moving_time`, `external_id` `indoor-ride-…Z`, `device_name`
+"Indoor Ride", and the planned workout's ride linked to its plan.

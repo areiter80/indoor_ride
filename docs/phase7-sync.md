@@ -5,6 +5,9 @@ workout from intervals.icu. About 45 minutes, with two short rides (about 5 and 
 minutes) at low power. **Nothing in this phase changes how the KICKR is controlled.**
 Note what happens under each step, and the text the app shows when something differs.
 
+**Result (2026-12-16):** every step passed on the Mac, with the real intervals.icu and
+Strava accounts, including fuelplan's acceptance check.
+
 Pull and run:
 
 ```bash

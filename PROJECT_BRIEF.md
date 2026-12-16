@@ -496,8 +496,9 @@ on Windows, macOS and Linux.
 - Use the current API docs at intervals.icu and Strava rather than assuming endpoints.
   (Done: the cloud environment was given access to intervals.icu and Strava, and the
   code follows their current docs.)
-- **Status (2026-12-15):** built; waiting for the check on the Mac
-  (`docs/phase7-sync.md`). All checks pass locally. What was built:
+- **Status (2026-12-16):** done. Every step of `docs/phase7-sync.md` passed on the Mac
+  with the real intervals.icu and Strava accounts, fuelplan's acceptance check included;
+  CI is green on Linux, Windows and macOS. What was built:
   - **Settings** (`[intervals] enabled`, `[strava] enabled` and `client_id` in
     `settings.toml`, all off by default) and an **Uploads** screen from Home: the
     switches, the intervals.icu key (checked with intervals.icu when saved; a refused key
