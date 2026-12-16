@@ -597,7 +597,8 @@ on Windows, macOS and Linux.
   planned and completed rides by sport and day, and rides upload as `VirtualRide`). FTP
   suggestions come from intervals.icu's eFTP, when it's at least 2% above the app's FTP;
   the app never writes the FTP to intervals.icu.
-- **Status (2026-12-16):** built; waiting for `docs/phase9-planning.md` on the Mac.
+- **Status (2026-12-16):** done. Every step of `docs/phase9-planning.md` passed on the Mac;
+  CI is green on Linux, Windows and macOS. What was built:
   - **Debrief** (`src/metrics/debrief.rs`, the ride end screen): each step's ridden
     time, target, power, percent of target (power against the recorded target, or the
     planned watts), heart rate and cadence; a step cut short is "skipped", one the ride

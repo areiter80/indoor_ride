@@ -98,4 +98,4 @@ Delete the planned rides on intervals.icu afterwards if you don't want them.
 
 ## Result
 
-(Filled in after the check.)
+**Result (2026-12-16):** every step passed on the Mac.

@@ -20,12 +20,13 @@ History), Phase 5 (the workout builder: a shorthand editor with a live chart, fi
 minutes and intensity ±N%), Phase 6 (optional AI features behind an on/off switch:
 Claude writes or changes a workout in the builder, and sums up a workout ride against its
 plan), Phase 7 (each saved ride uploaded to intervals.icu and Strava, with a retry
-queue, and today's planned workout from intervals.icu) and Phase 8 (virtual gears with a
-grade you set, and rides that hold a heart rate), each checked on the Mac. Phase 9
-(planning and fitness: a plan-against-ride table and chart after each workout ride, an FTP
-history with suggestions from intervals.icu's eFTP, and a weekly planner that sends a
-week to the intervals.icu calendar) is built and waiting for its check on the Mac. Rides
-are tested on macOS; Windows builds but is deferred.
+queue, and today's planned workout from intervals.icu), Phase 8 (virtual gears with a
+grade you set, and rides that hold a heart rate) and Phase 9 (planning and fitness: a
+plan-against-ride table and chart after each workout ride, an FTP history with
+suggestions from intervals.icu's eFTP, and a weekly planner that sends a week to the
+intervals.icu calendar), each checked on the Mac. Next: Phase 10, optional extras
+(OpenBikeControl, packaged builds). Rides are tested on macOS; Windows builds but is
+deferred.
 
 ## Before you ride
 
