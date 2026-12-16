@@ -5,7 +5,7 @@ use crate::trainer::PowerLimits;
 use crate::workouts::limits::StepLimits;
 use crate::workouts::types::{Power, Step, Target, Workout};
 
-use super::controller::{GearRules, RideSettings, SpiralRules};
+use super::controller::{GearRules, PedalRules, RideSettings, SpiralRules};
 use super::heart_rate::HeartRateRules;
 
 /// How long the single step of a fixed-power, gear or heart-rate ride lasts. The rider
@@ -90,6 +90,13 @@ pub fn ride_settings(settings: &Settings) -> RideSettings {
             recover_rpm: spiral.recover_rpm,
             recover_seconds: spiral.recover_seconds,
             resistance_percent: spiral.resistance_percent,
+        },
+        pedaling: PedalRules {
+            wait_to_start: settings.pedaling.wait_to_start,
+            auto_pause: settings.pedaling.auto_pause,
+            start_rpm: settings.pedaling.start_rpm,
+            start_seconds: settings.pedaling.start_seconds,
+            stop_seconds: settings.pedaling.stop_seconds,
         },
         gears: gear_rules(settings),
         heart_rate: heart_rate_rules(settings),

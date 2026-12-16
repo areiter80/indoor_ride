@@ -76,6 +76,7 @@ pub struct RideSettings {
     /// How long the ramp back to the ERG target takes after resistance mode.
     pub return_ramp_seconds: u32,
     pub spiral: SpiralRules,
+    pub pedaling: PedalRules,
     pub gears: GearRules,
     /// For a heart-rate ride.
     pub heart_rate: HeartRateRules,
@@ -112,6 +113,31 @@ pub struct SpiralRules {
     pub recover_seconds: u32,
     /// The resistance meanwhile, in % of the trainer's range.
     pub resistance_percent: u8,
+}
+
+/// Starting and pausing the clock by pedaling.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PedalRules {
+    /// The ride waits, at a light load, until the rider pedals.
+    pub wait_to_start: bool,
+    /// No cadence for `stop_seconds` pauses the clock; pedaling carries on after any pause
+    /// the trainer's control allows.
+    pub auto_pause: bool,
+    /// Pedaling is at least this cadence for `start_seconds`.
+    pub start_rpm: u8,
+    pub start_seconds: u32,
+    pub stop_seconds: u32,
+}
+
+impl PedalRules {
+    /// Neither waiting nor pausing by pedaling.
+    pub const OFF: PedalRules = PedalRules {
+        wait_to_start: false,
+        auto_pause: false,
+        start_rpm: 70,
+        start_seconds: 2,
+        stop_seconds: 5,
+    };
 }
 
 /// What the trainer was last told to hold.
@@ -159,6 +185,9 @@ pub struct Measurement {
 pub enum RidePhase {
     /// Created, not started.
     Ready,
+    /// Started, waiting for the rider to pedal before the clock runs; the trainer holds a
+    /// light load.
+    Waiting,
     Riding,
     Paused,
     /// The trainer's connection is gone; the clock is stopped.
@@ -189,6 +218,8 @@ enum About {
     HeartRate,
     /// The workout is complete: goes when the ride ends.
     Complete,
+    /// The clock stopped because the rider stopped pedaling: goes when it runs again.
+    AutoPause,
 }
 
 #[derive(Debug, Clone)]
@@ -252,6 +283,8 @@ pub struct RideView {
     pub heart_rate: Option<HeartRateView>,
     /// Spiral protection let go of ERG.
     pub spiral: bool,
+    /// Pedaling at this cadence starts the clock (waiting to start, or paused).
+    pub pedal_to_go_rpm: Option<u8>,
     /// The workout's targets are scaled by this.
     pub intensity_percent: u16,
     pub workout: Option<WorkoutProgress>,
@@ -322,6 +355,17 @@ struct SpiralWatch {
     seconds: u32,
 }
 
+/// Pedaling seconds, for starting and pausing the clock.
+#[derive(Debug, Clone, Copy, Default)]
+struct PedalWatch {
+    /// The cadence has been under the start cadence since the clock last stopped, so
+    /// pedaling may start it. A pause by hand while pedaling isn't undone at once.
+    armed: bool,
+    /// Seconds in a row at the start cadence (while stopped), or without cadence (while
+    /// riding).
+    seconds: u32,
+}
+
 /// When each value of the latest measurement arrived.
 #[derive(Debug, Clone, Copy, Default)]
 struct Latest {
@@ -340,8 +384,16 @@ pub struct RideController<T: Trainer> {
     settings: RideSettings,
     workout_name: Option<String>,
     phase: RidePhase,
-    /// The ride was paused when the link was lost.
+    /// The ride was paused (or waiting to start) when the link was lost.
     paused_before_link_lost: bool,
+    waiting_before_link_lost: bool,
+    /// When `start` was called, on the tick clock and the wall clock: the recording starts
+    /// when the clock first runs.
+    start_called_now: Duration,
+    start_called_at: Option<DateTime<Utc>>,
+    /// Counts the pedaling seconds, on its own clock so it runs whatever the phase.
+    pedal: PedalWatch,
+    last_pedal_check: Duration,
     /// The trainer took control away; Resume must request it again.
     control_lost: bool,
     /// When the ride started, on the clock passed to `tick`.
@@ -414,6 +466,11 @@ impl<T: Trainer> RideController<T> {
             workout_name,
             phase: RidePhase::Ready,
             paused_before_link_lost: false,
+            waiting_before_link_lost: false,
+            start_called_now: Duration::ZERO,
+            start_called_at: None,
+            pedal: PedalWatch::default(),
+            last_pedal_check: Duration::ZERO,
             control_lost: false,
             started_now: Duration::ZERO,
             last_second_at: Duration::ZERO,
@@ -466,26 +523,132 @@ impl<T: Trainer> RideController<T> {
         &mut self.trainer
     }
 
-    /// Start riding: take control of the trainer and send the first target.
+    /// Start the ride: take control of the trainer, then either run the clock or, with
+    /// `wait_to_start`, hold a light load until the rider pedals.
     pub fn start(&mut self, now: Duration, started_at: DateTime<Utc>) -> Result<(), RideError> {
         if self.phase != RidePhase::Ready {
             return Err(RideError::WrongPhase("start"));
         }
+        if self.is_erg() {
+            self.trainer.send(TrainerCommand::RequestControl);
+            self.trainer.send(TrainerCommand::Start);
+        }
+        self.start_called_now = now;
+        self.start_called_at = Some(started_at);
+        self.now = now;
+        self.last_pedal_check = now;
+        self.pedal = PedalWatch {
+            armed: true,
+            seconds: 0,
+        };
+        if self.settings.pedaling.wait_to_start {
+            self.phase = RidePhase::Waiting;
+            self.update_target();
+            Ok(())
+        } else {
+            self.run_clock(now)
+        }
+    }
+
+    /// The clock runs for the first time: the recording starts now.
+    fn run_clock(&mut self, now: Duration) -> Result<(), RideError> {
+        let waited = chrono::Duration::from_std(now.saturating_sub(self.start_called_now))
+            .unwrap_or_default();
+        let started_at = self.start_called_at.unwrap_or_default() + waited;
         self.recorder
             .start(Uuid::nil(), self.settings.ftp_watts, started_at)
             .map_err(|e| RideError::Workout(e.to_string()))?;
         if let Some(engine) = self.engine.as_mut() {
             engine.start();
-            self.trainer.send(TrainerCommand::RequestControl);
-            self.trainer.send(TrainerCommand::Start);
         }
+        let waited = self.phase == RidePhase::Waiting;
         self.phase = RidePhase::Riding;
         self.started_now = now;
         self.last_second_at = now;
-        self.now = now;
+        self.now = self.now.max(now);
         self.step = self.current_step();
+        if waited {
+            self.ramp_up_from_rider();
+        }
         self.update_target();
         Ok(())
+    }
+
+    /// After a light load, ERG ramps from the power the rider makes to the target.
+    fn ramp_up_from_rider(&mut self) {
+        if self.is_erg() {
+            self.ramp = Some(Ramp {
+                from: self.power_now().unwrap_or(self.settings.low_target_watts),
+                elapsed: 0,
+                seconds: self.settings.return_ramp_seconds,
+            });
+        }
+    }
+
+    /// Once a second, whatever the phase: pedaling starts or carries on the ride, and no
+    /// cadence pauses it.
+    fn watch_pedaling(&mut self, now: Duration) {
+        let rules = self.settings.pedaling;
+        let current = self.view(now).current;
+        // Until the trainer has sent a cadence nothing counts; after that, no fresh
+        // cadence is 0 rpm.
+        if self.latest.cadence.is_none() {
+            return;
+        }
+        let cadence = current.cadence_rpm.unwrap_or(0);
+        let may_start = match self.phase {
+            RidePhase::Waiting => true,
+            RidePhase::Paused => rules.auto_pause,
+            _ => false,
+        } && !self.control_lost;
+        if may_start {
+            if cadence < rules.start_rpm {
+                self.pedal = PedalWatch {
+                    armed: true,
+                    seconds: 0,
+                };
+                return;
+            }
+            if !self.pedal.armed {
+                return;
+            }
+            self.pedal.seconds += 1;
+            if self.pedal.seconds < rules.start_seconds {
+                return;
+            }
+            self.pedal = PedalWatch::default();
+            let started = if self.phase == RidePhase::Waiting {
+                self.run_clock(now)
+            } else {
+                self.resume(now).map(|()| self.ramp_up_from_rider())
+            };
+            if let Err(e) = started {
+                self.say(About::Note, &format!("The ride couldn't start: {e}"), true);
+            }
+            return;
+        }
+        if self.phase == RidePhase::Riding && rules.auto_pause {
+            if cadence > 0 {
+                self.pedal.seconds = 0;
+                return;
+            }
+            self.pedal.seconds += 1;
+            if self.pedal.seconds >= rules.stop_seconds && self.pause().is_ok() {
+                // Stopped pedaling: pedaling again may carry on.
+                self.pedal = PedalWatch {
+                    armed: true,
+                    seconds: 0,
+                };
+                self.say(
+                    About::AutoPause,
+                    &format!(
+                        "Paused: you stopped pedaling. Pedal at {} rpm or more to carry on.",
+                        rules.start_rpm
+                    ),
+                    false,
+                );
+            }
+        }
     }
 
     /// Handle the trainer's events, advance the clock by every whole second since the
@@ -494,6 +657,21 @@ impl<T: Trainer> RideController<T> {
         self.now = self.now.max(now);
         for event in self.trainer.poll_events() {
             self.handle_event(event, now);
+        }
+
+        if matches!(
+            self.phase,
+            RidePhase::Waiting | RidePhase::Riding | RidePhase::Paused
+        ) {
+            if now.saturating_sub(self.last_pedal_check) > MAX_CATCH_UP {
+                self.last_pedal_check = now;
+            }
+            while now.saturating_sub(self.last_pedal_check) >= Duration::from_secs(1) {
+                self.last_pedal_check += Duration::from_secs(1);
+                self.watch_pedaling(now);
+            }
+        } else {
+            self.last_pedal_check = now;
         }
 
         if self.phase == RidePhase::Riding {
@@ -552,15 +730,28 @@ impl<T: Trainer> RideController<T> {
         self.stop_clock();
         self.phase = RidePhase::Paused;
         self.ramp = None;
+        // Pedaling carries on only once the rider has slowed down.
+        self.pedal = PedalWatch::default();
         self.update_target();
         Ok(())
     }
 
-    /// Resume after a pause.
+    /// Resume after a pause, or start the clock of a ride waiting for pedaling.
     pub fn resume(&mut self, now: Duration) -> Result<(), RideError> {
+        if self.phase == RidePhase::Waiting {
+            if self.control_lost {
+                self.trainer.send(TrainerCommand::RequestControl);
+                self.trainer.send(TrainerCommand::Start);
+                self.last_hold = None;
+                self.control_lost = false;
+            }
+            return self.run_clock(now);
+        }
         if self.phase != RidePhase::Paused {
             return Err(RideError::WrongPhase("resume"));
         }
+        self.forget(About::AutoPause);
+        self.pedal = PedalWatch::default();
         if self.is_erg() && self.control_lost {
             self.trainer.send(TrainerCommand::RequestControl);
             self.trainer.send(TrainerCommand::Start);
@@ -734,6 +925,7 @@ impl<T: Trainer> RideController<T> {
                 lost: hold.lost(),
             }),
             spiral: self.spiral.active,
+            pedal_to_go_rpm: self.pedal_to_go_rpm(),
             intensity_percent: self.intensity_percent,
             workout: self.workout_progress(),
             current,
@@ -742,6 +934,17 @@ impl<T: Trainer> RideController<T> {
                 .map(|said| said.message.clone())
                 .collect(),
         }
+    }
+
+    /// The cadence that starts the clock now, if pedaling can start it.
+    fn pedal_to_go_rpm(&self) -> Option<u8> {
+        let rules = self.settings.pedaling;
+        let may = match self.phase {
+            RidePhase::Waiting => true,
+            RidePhase::Paused => rules.auto_pause,
+            _ => false,
+        };
+        (may && !self.control_lost).then_some(rules.start_rpm)
     }
 
     /// Forget the messages shown so far.
@@ -859,10 +1062,14 @@ impl<T: Trainer> RideController<T> {
                 );
             }
             TrainerEvent::LinkLost => {
-                if !matches!(self.phase, RidePhase::Riding | RidePhase::Paused) {
+                if !matches!(
+                    self.phase,
+                    RidePhase::Waiting | RidePhase::Riding | RidePhase::Paused
+                ) {
                     return;
                 }
                 self.paused_before_link_lost = self.phase == RidePhase::Paused;
+                self.waiting_before_link_lost = self.phase == RidePhase::Waiting;
                 if self.phase == RidePhase::Riding {
                     self.stop_clock();
                 }
@@ -889,6 +1096,10 @@ impl<T: Trainer> RideController<T> {
                     self.trainer.send(TrainerCommand::Start);
                     self.control_lost = false;
                 }
+                if self.waiting_before_link_lost {
+                    self.phase = RidePhase::Waiting;
+                    return;
+                }
                 if self.paused_before_link_lost {
                     self.phase = RidePhase::Paused;
                     return;
@@ -907,7 +1118,12 @@ impl<T: Trainer> RideController<T> {
                 }
             }
             TrainerEvent::ControlLost => {
-                if !self.is_erg() || !matches!(self.phase, RidePhase::Riding | RidePhase::Paused) {
+                if !self.is_erg()
+                    || !matches!(
+                        self.phase,
+                        RidePhase::Waiting | RidePhase::Riding | RidePhase::Paused
+                    )
+                {
                     return;
                 }
                 self.control_lost = true;
@@ -939,7 +1155,12 @@ impl<T: Trainer> RideController<T> {
         match self.phase {
             RidePhase::Ready | RidePhase::LinkLost | RidePhase::Ended => None,
             // Without control a target would take control back from the other app.
-            RidePhase::Paused if self.control_lost => None,
+            RidePhase::Waiting | RidePhase::Paused if self.control_lost => None,
+            // A light load to spin up against, as spiral protection holds.
+            RidePhase::Waiting => Some((
+                TrainerHold::Resistance(self.settings.spiral.resistance_percent),
+                TargetSource::Generated,
+            )),
             RidePhase::Paused => Some(low),
             RidePhase::Riding => {
                 let drive = if self.spiral.active {

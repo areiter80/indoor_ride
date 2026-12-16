@@ -3,7 +3,7 @@
 use std::sync::{Arc, Mutex};
 
 use super::*;
-use crate::ride::controller::{RidePhase, RideSettings, SpiralRules, TrainerHold};
+use crate::ride::controller::{PedalRules, RidePhase, RideSettings, SpiralRules, TrainerHold};
 use crate::ride::plan::{gear_rules, heart_rate_rules};
 use crate::ride::RideSound;
 use crate::storage::settings::Settings;
@@ -59,6 +59,7 @@ fn ride_with_sounds(
             recover_seconds: 2,
             resistance_percent: 10,
         },
+        pedaling: PedalRules::OFF,
         gears: gear_rules(&Settings::default()),
         heart_rate: heart_rate_rules(&Settings::default()),
         interval_beeps: true,

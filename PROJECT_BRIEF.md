@@ -621,6 +621,17 @@ on Windows, macOS and Linux.
     (`indoor-ride-plan-<date>`) isn't there to
     `POST /events/bulk?upsert=false&upsertOnUid=false&updatePlanApplied=false`.
 
+### Between Phases 9 and 10 — Pedal start and the ride chart
+- **Decisions (2026-12-16):** every ride waits for the rider to hold `start_rpm` (70) for
+  `start_seconds` (2) before the clock starts, with the KICKR at the spiral resistance
+  meanwhile; **Start now** starts it by hand. Cadence at 0 for `stop_seconds` (5) pauses
+  the ride (low target, timer stop). Any pause carries on when the rider holds the start
+  cadence, but after a pause by hand the cadence must first drop below it. Pedaling
+  never takes control back from another app. Starting or carrying on ramps ERG from the
+  rider's power over the spiral ramp time. Settings: `[pedaling]`. A workout ride shows
+  the whole workout under the big numbers, with a marker and 5-second power behind it.
+- **Status:** built; `docs/pedal-start-and-chart.md` is to be checked on the Mac.
+
 ### Phase 10 — Optional extras
 - **OpenBikeControl** over Bluetooth instead of BikeControl's keyboard mode.
 - **Packaged builds** (a macOS `.app` with the Bluetooth permission text, a Windows

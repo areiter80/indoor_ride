@@ -45,10 +45,10 @@ use rustride::ui::screens::planner::Calendar;
 use rustride::ui::screens::workout_library::{Planned, PlannedState};
 use rustride::ui::screens::{
     BuilderAction, BuilderScreen, DataFolderAction, DataFolderScreen, Debrief, FtpBanner,
-    HomeAction, HomeScreen, KeyJob, KeyPanel, PlanEntry, PlanReview, PlannerAction, PlannerScreen,
-    RideAction, RideHistoryAction, RideHistoryScreen, RideScreen, RideSetupAction, RideSetupScreen,
-    RideSummaryAction, RideSummaryScreen, SaveStatus, Screen, SensorSetupAction, SensorSetupScreen,
-    SettingsAction, SettingsScreen, WorkoutLibraryScreen,
+    HomeAction, HomeScreen, KeyJob, KeyPanel, LiveChart, PlanEntry, PlanReview, PlannerAction,
+    PlannerScreen, RideAction, RideHistoryAction, RideHistoryScreen, RideScreen, RideSetupAction,
+    RideSetupScreen, RideSummaryAction, RideSummaryScreen, SaveStatus, Screen, SensorSetupAction,
+    SensorSetupScreen, SettingsAction, SettingsScreen, WorkoutLibraryScreen,
 };
 use rustride::ui::screens::{
     ImportStatus, LibraryAction, UploadsAction, UploadsJob, UploadsScreen,
@@ -1137,15 +1137,19 @@ impl RustRideApp {
             | RideChoice::HeartRate(_)
             | RideChoice::Free => None,
         };
+        let mut screen = RideScreen::new(
+            self.settings.rider.ftp_watts,
+            self.settings.zones.bounds(),
+            self.settings.keys.clone(),
+        );
+        screen.live = plan
+            .as_ref()
+            .map(|workout| LiveChart::new(workout, self.settings.rider.ftp_watts));
         Ok(ActiveRide {
             title: choice.title(),
             plan,
             handle,
-            screen: RideScreen::new(
-                self.settings.rider.ftp_watts,
-                self.settings.zones.bounds(),
-                self.settings.keys.clone(),
-            ),
+            screen,
             save: SaveStatus::NotYet,
             awake: Some(KeepAwake::start()),
             paired_event_id: None,

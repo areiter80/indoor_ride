@@ -24,7 +24,9 @@ queue, and today's planned workout from intervals.icu), Phase 8 (virtual gears w
 grade you set, and rides that hold a heart rate) and Phase 9 (planning and fitness: a
 plan-against-ride table and chart after each workout ride, an FTP history with
 suggestions from intervals.icu's eFTP, and a weekly planner that sends a week to the
-intervals.icu calendar), each checked on the Mac. Next: Phase 10, optional extras
+intervals.icu calendar), each checked on the Mac. Since then: rides wait for you to
+pedal, pause when you stop, and a workout ride shows its chart with where you are
+(`docs/pedal-start-and-chart.md`, to check on the Mac). Next: Phase 10, optional extras
 (OpenBikeControl, packaged builds). Rides are tested on macOS; Windows builds but is
 deferred.
 
@@ -59,7 +61,14 @@ Linux is used only for CI. It needs `libdbus-1-dev` and `pkg-config` to build.
 2. **Start a ride:** pick a fixed power in ERG, a ride in virtual gears, a ride that
    holds a heart rate, or a free ride (no ERG), or **Workouts** to choose a workout, see
    its steps and ride it in ERG.
-3. **End ride** (or E twice) ends it and saves it to `rides/`; the screen then shows the
+3. **Pedal to start:** the clock starts once you hold 70 rpm for 2 seconds; until then
+   the KICKR is at a light load so you can spin up. **Start now** (or Space) starts it
+   by hand. If you stop pedaling for 5 seconds the ride pauses, and pedaling at 70 rpm
+   carries on; after a pause by Space, slow down first, then pedal. Both ramp the load
+   back up over 10 seconds. The rules are under `[pedaling]` in `settings.toml`.
+4. **The ride chart:** a workout ride shows the whole workout under the big numbers,
+   with a marker where you are and your power over the part you've ridden.
+5. **End ride** (or E twice) ends it and saves it to `rides/`; the screen then shows the
    ride's totals. After a workout ride it also shows each step against the plan: time
    ridden, target, power, percent of target, heart rate and cadence, a chart of the
    plan with your power over it, and, for repeated efforts, how much your heart rate

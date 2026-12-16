@@ -24,6 +24,7 @@ fn view(phase: RidePhase) -> RideView {
         gears: None,
         heart_rate: None,
         spiral: false,
+        pedal_to_go_rpm: None,
         intensity_percent: 100,
         ramping: false,
         workout: Some(WorkoutProgress {
@@ -512,4 +513,77 @@ fn an_ended_workout_ride_shows_the_plan_against_the_ride() {
     assert_eq!(steps[1].compliance_percent, Some(95.0));
     assert_eq!(ridden_text(&steps[3]), "1:00 of 2:00 (skipped)");
     assert_eq!(ridden_text(&steps[4]), "not ridden");
+}
+
+#[test]
+fn the_live_chart_has_a_bar_for_each_step_the_ride_counts() {
+    use crate::workouts::engine::WorkoutEngine;
+    use crate::workouts::shorthand::read_shorthand;
+    let workout =
+        read_shorthand("Warmup\n- 1m 50%\n\nMain 3x\n- 2m 100%\n- 1m 50%", "Test").unwrap();
+    let engine = WorkoutEngine::new(&workout, 200).unwrap();
+    assert_eq!(
+        segments(&workout, 200).len(),
+        engine.progress().steps,
+        "the marker finds each step's bar by its number"
+    );
+}
+
+fn live_view(elapsed: u32, step: usize, step_elapsed: u32, watts: u16) -> RideView {
+    let mut view = view(RidePhase::Riding);
+    view.elapsed_seconds = elapsed;
+    view.current.power_watts = Some(watts);
+    let progress = view.workout.as_mut().unwrap();
+    progress.step = step;
+    progress.step_elapsed_seconds = step_elapsed;
+    view
+}
+
+#[test]
+fn the_live_chart_marks_where_the_rider_is_and_draws_power_behind() {
+    use crate::workouts::shorthand::read_shorthand;
+    let workout = read_shorthand("Ride\n- 1m 50%\n- 2m 100%\n- 1m 50%", "Test").unwrap();
+    let mut live = LiveChart::new(&workout, 200);
+
+    let at = live_view(70, 2, 10, 200);
+    assert_eq!(live.position(at.workout.as_ref().unwrap()), 70.0);
+    live.update(&at);
+    // The same second again (another frame) adds nothing.
+    live.update(&at);
+    live.update(&live_view(71, 2, 11, 100));
+    assert_eq!(live.runs(), &[vec![(70.0, 100.0), (71.0, 75.0)]]);
+
+    // Skipping the rest of step 2 jumps ahead: the line breaks and its smoothing
+    // starts again.
+    live.update(&live_view(72, 3, 0, 100));
+    assert_eq!(live.runs().len(), 2);
+    assert_eq!(live.runs()[1], vec![(180.0, 50.0)]);
+
+    // A finished workout puts the marker at the end and draws no more.
+    let mut done = live_view(73, 3, 60, 100);
+    done.workout.as_mut().unwrap().complete = true;
+    assert_eq!(live.position(done.workout.as_ref().unwrap()), 240.0);
+    live.update(&done);
+    assert_eq!(live.runs()[1].len(), 1);
+}
+
+#[test]
+fn a_waiting_ride_asks_the_rider_to_pedal_and_offers_start_now() {
+    let mut waiting = view(RidePhase::Waiting);
+    waiting.pedal_to_go_rpm = Some(70);
+    waiting.hold = Some(TrainerHold::Resistance(10));
+    waiting.messages.clear();
+    let texts = painted(&mut screen(), &waiting, &SaveStatus::NotYet);
+    for needle in [
+        "START PEDALING: the clock starts at 70 rpm",
+        "Waiting to start: a light load (10% resistance) to spin up against.",
+        "Start now",
+    ] {
+        assert_shows(&texts, needle);
+    }
+
+    let mut paused = view(RidePhase::Paused);
+    paused.pedal_to_go_rpm = Some(70);
+    let texts = painted(&mut screen(), &paused, &SaveStatus::NotYet);
+    assert_shows(&texts, "PAUSED: pedal at 70 rpm to carry on");
 }

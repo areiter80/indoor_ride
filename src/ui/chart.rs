@@ -115,7 +115,7 @@ pub fn workout_chart(
         clock(workout.seconds())
     };
     let segments = segments(workout, ftp_watts);
-    profile(ui, &segments, &[], end, ftp_watts, zones, height)
+    profile(ui, &segments, &[], None, end, ftp_watts, zones, height)
 }
 
 /// The steps of a ride as ridden: each step as long as it was ridden (skips, open-ended
@@ -148,14 +148,35 @@ pub fn ride_chart(
     height: f32,
 ) -> Option<usize> {
     let end = clock(segments.last().map_or(0.0, |s| s.start + s.width) as u32);
-    profile(ui, segments, power, end, ftp_watts, zones, height)
+    profile(ui, segments, &[power], None, end, ftp_watts, zones, height)
 }
 
-/// Draw the segments, and a line over them if `overlay` has points.
+/// A workout being ridden: the whole plan, the power ridden so far over it (`power`, in
+/// runs of `(plan second, % of FTP)`, broken where a step was skipped), and a line at
+/// `at`, the plan second the rider is at.
+#[allow(clippy::too_many_arguments)]
+pub fn live_chart(
+    ui: &mut Ui,
+    segments: &[Segment],
+    power: &[Vec<(f64, f64)>],
+    at: f64,
+    end: String,
+    ftp_watts: u16,
+    zones: &ZoneBounds,
+    height: f32,
+) -> Option<usize> {
+    let runs: Vec<&[(f64, f64)]> = power.iter().map(Vec::as_slice).collect();
+    profile(ui, segments, &runs, Some(at), end, ftp_watts, zones, height)
+}
+
+/// Draw the segments, lines over them for each run of `overlay` with points, and a
+/// marker at the plan second `marker`.
+#[allow(clippy::too_many_arguments)]
 fn profile(
     ui: &mut Ui,
     segments: &[Segment],
-    overlay: &[(f64, f64)],
+    overlay: &[&[(f64, f64)]],
+    marker: Option<f64>,
     end: String,
     ftp_watts: u16,
     zones: &ZoneBounds,
@@ -180,7 +201,12 @@ fn profile(
     let top = segments
         .iter()
         .map(|s| s.shape.peak())
-        .chain(overlay.iter().map(|(_, p)| p.min(200.0)))
+        .chain(
+            overlay
+                .iter()
+                .flat_map(|run| run.iter())
+                .map(|(_, p)| p.min(200.0)),
+        )
         .fold(120.0, f64::max)
         .div_euclid(10.0)
         * 10.0
@@ -314,14 +340,32 @@ fn profile(
         }
     }
 
-    if overlay.len() > 1 {
-        let line: Vec<Pos2> = overlay
+    for run in overlay.iter().filter(|run| run.len() > 1) {
+        let line: Vec<Pos2> = run
             .iter()
             .map(|&(at, percent)| Pos2::new(x(at), y(percent.clamp(0.0, top))))
             .collect();
         painter.add(Shape::line(
             line,
             Stroke::new(2.0_f32, visuals.strong_text_color()),
+        ));
+    }
+    if let Some(at) = marker {
+        // Where the rider is: a line through the plot with a notch on top.
+        let at_x = x(at.clamp(0.0, total));
+        let strong = visuals.strong_text_color();
+        painter.line_segment(
+            [Pos2::new(at_x, plot.top()), Pos2::new(at_x, base)],
+            Stroke::new(2.5_f32, strong),
+        );
+        painter.add(Shape::convex_polygon(
+            vec![
+                Pos2::new(at_x - 6.0, rect.top()),
+                Pos2::new(at_x + 6.0, rect.top()),
+                Pos2::new(at_x, plot.top() + 4.0),
+            ],
+            strong,
+            Stroke::NONE,
         ));
     }
 

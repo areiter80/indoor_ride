@@ -26,6 +26,7 @@ fn settings() -> RideSettings {
             recover_seconds: 2,
             resistance_percent: 10,
         },
+        pedaling: PedalRules::OFF,
         gears: GearRules {
             // Gear 1 is 50x25, 2 is 50x20, 3 is 50x15.
             drivetrain: Drivetrain::new(&[50], &[15, 20, 25], 2100).unwrap(),
@@ -1278,4 +1279,158 @@ fn heart_rate_watts_stop_at_the_rides_limits() {
     let mut ride = heart_rate_ride(60);
     ride_with_heart_rate(&mut ride, 1, 400, Some(180));
     assert_eq!(ride.trainer().target(), Some(80), "the least it may hold");
+}
+
+fn pedaling_settings() -> RideSettings {
+    let mut settings = settings();
+    settings.pedaling = PedalRules {
+        wait_to_start: true,
+        auto_pause: true,
+        start_rpm: 70,
+        start_seconds: 2,
+        stop_seconds: 5,
+    };
+    settings
+}
+
+#[test]
+fn a_ride_waits_at_a_light_load_until_the_rider_pedals_then_ramps_up() {
+    let mut ride = started_at_200(pedaling_settings());
+    assert_eq!(ride.phase(), RidePhase::Waiting);
+    assert_eq!(
+        ride.trainer().sent,
+        [
+            TrainerCommand::RequestControl,
+            TrainerCommand::Start,
+            TrainerCommand::SetResistance { percent: 10 },
+        ]
+    );
+    let view = ride.view(at(0));
+    assert_eq!(view.pedal_to_go_rpm, Some(70));
+
+    // Nothing, then slow spinning: still waiting, and the clock hasn't run.
+    ride_at(&mut ride, 1, 10, 0, None);
+    ride_at(&mut ride, 11, 14, 60, Some(60));
+    ride_at(&mut ride, 15, 15, 90, Some(75));
+    assert_eq!(ride.phase(), RidePhase::Waiting);
+    assert_eq!(ride.view(at(15)).elapsed_seconds, 0);
+
+    // A second second at 70 rpm or more: the clock starts, and ERG ramps from the
+    // rider's 120 W to 200 W over 4 s.
+    ride.trainer_mut().clear_sent();
+    ride_at(&mut ride, 16, 16, 120, Some(80));
+    assert_eq!(ride.phase(), RidePhase::Riding);
+    ride_at(&mut ride, 17, 21, 120, Some(80));
+    assert_eq!(
+        ride.trainer().sent,
+        [
+            target(120, TargetSource::Generated),
+            target(140, TargetSource::Generated),
+            target(160, TargetSource::Generated),
+            target(180, TargetSource::Generated),
+            target(200, TargetSource::Workout),
+        ]
+    );
+
+    // The recording starts when the clock does: no time before it, no clock stop.
+    let finished = ride.end(wall(21)).unwrap();
+    assert_eq!(finished.ride.started_at, wall(16));
+    assert_eq!(finished.samples.len(), 5);
+    assert!(finished.clock_stops.is_empty());
+}
+
+#[test]
+fn start_now_starts_a_waiting_ride_by_hand_and_ending_while_waiting_releases_it() {
+    let mut ride = started_at_200(pedaling_settings());
+    ride.resume(at(3)).unwrap();
+    assert_eq!(ride.phase(), RidePhase::Riding);
+
+    let mut waiting = started_at_200(pedaling_settings());
+    waiting.trainer_mut().clear_sent();
+    assert!(waiting.end(wall(5)).is_none(), "nothing was recorded");
+    assert_eq!(
+        waiting.trainer().sent,
+        [target(LOW, TargetSource::Generated), TrainerCommand::Reset]
+    );
+}
+
+#[test]
+fn stopping_pedaling_pauses_the_clock_and_pedaling_carries_on() {
+    let mut ride = started_at_200(pedaling_settings());
+    ride_at(&mut ride, 1, 2, 200, Some(90));
+    assert_eq!(ride.phase(), RidePhase::Riding);
+    ride_at(&mut ride, 3, 10, 200, Some(90));
+
+    // Coasting a moment (cadence 0 for 4 s) doesn't pause.
+    ride_at(&mut ride, 11, 14, 0, Some(0));
+    ride_at(&mut ride, 15, 15, 150, Some(85));
+    assert_eq!(ride.phase(), RidePhase::Riding);
+
+    // A real stop: no fresh cadence counts as 0; 5 s pauses, with the low target.
+    ride_at(&mut ride, 16, 20, 0, Some(0));
+    assert_eq!(ride.phase(), RidePhase::Paused);
+    assert_eq!(
+        ride.trainer().sent.last(),
+        Some(&target(LOW, TargetSource::Generated))
+    );
+    let view = ride.view(at(20));
+    assert_eq!(view.pedal_to_go_rpm, Some(70));
+    assert!(view
+        .messages
+        .iter()
+        .any(|m| m.text.starts_with("Paused: you stopped pedaling")));
+    let paused_at = view.elapsed_seconds;
+    ride_at(&mut ride, 21, 40, 0, Some(0));
+    assert_eq!(ride.view(at(40)).elapsed_seconds, paused_at);
+
+    // Pedaling again for 2 s carries on.
+    ride_at(&mut ride, 41, 42, 150, Some(80));
+    assert_eq!(ride.phase(), RidePhase::Riding);
+    let view = ride.view(at(42));
+    assert!(view.messages.iter().all(|m| !m.text.starts_with("Paused")));
+    ride_at(&mut ride, 43, 50, 200, Some(90));
+    assert_eq!(
+        ride.trainer().sent.last(),
+        Some(&target(200, TargetSource::Workout))
+    );
+    let finished = ride.end(wall(50)).unwrap();
+    assert_eq!(finished.clock_stops.len(), 1, "{:?}", finished.clock_stops);
+}
+
+#[test]
+fn a_pause_by_hand_waits_until_the_rider_slows_down_before_pedaling_carries_on() {
+    let mut ride = started_at_200(pedaling_settings());
+    ride_at(&mut ride, 1, 5, 200, Some(90));
+    ride.pause().unwrap();
+    // Still pedaling hard: the pause holds.
+    ride_at(&mut ride, 6, 12, 150, Some(90));
+    assert_eq!(ride.phase(), RidePhase::Paused);
+    // Slower, then up again: it carries on.
+    ride_at(&mut ride, 13, 13, 100, Some(50));
+    ride_at(&mut ride, 14, 15, 150, Some(80));
+    assert_eq!(ride.phase(), RidePhase::Riding);
+}
+
+#[test]
+fn pedaling_never_takes_control_back_from_another_app() {
+    let mut ride = started_at_200(pedaling_settings());
+    ride_at(&mut ride, 1, 5, 200, Some(90));
+    ride.trainer_mut().take_control_away();
+    ride_at(&mut ride, 6, 6, 200, Some(90));
+    assert_eq!(ride.phase(), RidePhase::Paused);
+    ride.trainer_mut().clear_sent();
+    ride_at(&mut ride, 7, 7, 50, Some(40));
+    ride_at(&mut ride, 8, 20, 150, Some(90));
+    assert_eq!(ride.phase(), RidePhase::Paused);
+    assert!(ride.trainer().sent.is_empty());
+    assert_eq!(ride.view(at(20)).pedal_to_go_rpm, None);
+}
+
+#[test]
+fn with_pedaling_off_the_clock_runs_from_the_start_and_never_pauses_itself() {
+    let mut ride = started_at_200(settings());
+    assert_eq!(ride.phase(), RidePhase::Riding);
+    ride_at(&mut ride, 1, 30, 0, Some(0));
+    assert_eq!(ride.phase(), RidePhase::Riding);
+    assert_eq!(ride.view(at(30)).elapsed_seconds, 30);
 }

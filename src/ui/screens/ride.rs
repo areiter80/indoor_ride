@@ -15,7 +15,7 @@ use crate::recording::types::RideSample;
 use crate::ride::{NextStep, RidePhase, RideView, TrainerHold, WorkoutProgress};
 use crate::storage::key_map::key_label;
 use crate::storage::settings::{KeySettings, RideKey};
-use crate::ui::chart::{ridden_segments, ride_chart, Segment};
+use crate::ui::chart::{live_chart, ridden_segments, ride_chart, segments, Segment};
 use crate::ui::format::clock;
 use crate::ui::keys;
 use crate::ui::screens::ride_summary::summary_grid;
@@ -101,6 +101,98 @@ pub struct RideScreen {
     pub uploads: Vec<UploadLine>,
     /// A workout ride's plan against what was ridden, once it has ended.
     pub plan_review: Option<PlanReview>,
+    /// A workout ride's chart while riding; set by the app.
+    pub live: Option<LiveChart>,
+}
+
+/// The workout's chart while it's ridden: where the rider is, and the power so far.
+#[derive(Debug, Clone)]
+pub struct LiveChart {
+    segments: Vec<Segment>,
+    end: String,
+    /// Power in % of FTP at each plan second ridden, in runs broken where the plan jumped
+    /// (a skipped step).
+    runs: Vec<Vec<(f64, f64)>>,
+    /// The last few seconds' power, for a smoother line.
+    recent: Vec<f64>,
+    last_elapsed: u32,
+    ftp_watts: u16,
+}
+
+/// The live chart's power line averages this many seconds.
+const LIVE_POWER_SECONDS: usize = 5;
+
+impl LiveChart {
+    pub fn new(workout: &Workout, ftp_watts: u16) -> Self {
+        let end = if workout.has_laps() {
+            format!("{}+", clock(workout.seconds()))
+        } else {
+            clock(workout.seconds())
+        };
+        Self {
+            segments: segments(workout, ftp_watts),
+            end,
+            runs: Vec::new(),
+            recent: Vec::new(),
+            last_elapsed: 0,
+            ftp_watts,
+        }
+    }
+
+    /// Where the rider is, in plan seconds.
+    pub fn position(&self, workout: &WorkoutProgress) -> f64 {
+        let total = self.segments.last().map_or(0.0, |s| s.start + s.width);
+        if workout.complete {
+            return total;
+        }
+        match self.segments.get(workout.step.saturating_sub(1)) {
+            Some(segment) => {
+                segment.start + f64::from(workout.step_elapsed_seconds).min(segment.width)
+            }
+            None => total,
+        }
+    }
+
+    /// Take this frame's view: a new second ridden adds to the power line.
+    pub fn update(&mut self, view: &RideView) {
+        let Some(workout) = &view.workout else {
+            return;
+        };
+        if view.elapsed_seconds <= self.last_elapsed {
+            return;
+        }
+        self.last_elapsed = view.elapsed_seconds;
+        if workout.complete {
+            return;
+        }
+        let Some(watts) = view.current.power_watts else {
+            return;
+        };
+        let at = self.position(workout);
+        let jumped = self
+            .runs
+            .last()
+            .and_then(|run| run.last())
+            .is_none_or(|&(last, _)| at < last || at - last > 3.0);
+        if jumped {
+            // A new run, smoothed from its own first second.
+            self.runs.push(Vec::new());
+            self.recent.clear();
+        }
+        self.recent
+            .push(f64::from(watts) * 100.0 / f64::from(self.ftp_watts.max(1)));
+        if self.recent.len() > LIVE_POWER_SECONDS {
+            self.recent.remove(0);
+        }
+        let percent = self.recent.iter().sum::<f64>() / self.recent.len() as f64;
+        if let Some(run) = self.runs.last_mut() {
+            run.push((at, percent));
+        }
+    }
+
+    pub fn runs(&self) -> &[Vec<(f64, f64)>] {
+        &self.runs
+    }
 }
 
 /// A workout ride, planned against ridden: the steps, the heart-rate drift and the chart.
@@ -159,6 +251,7 @@ impl RideScreen {
             debrief: None,
             uploads: Vec::new(),
             plan_review: None,
+            live: None,
         }
     }
 
@@ -212,7 +305,7 @@ impl RideScreen {
                 let step = format!("Step {} of {}", workout.step, workout.steps);
                 ui.label(RichText::new(step).size(small * 1.2));
             }
-            if let Some((text, colour)) = phase_banner(view.phase) {
+            if let Some((text, colour)) = phase_banner(view.phase, view.pedal_to_go_rpm) {
                 ui.add_space(12.0);
                 ui.label(RichText::new(text).size(small * 1.2).strong().color(colour));
             }
@@ -277,6 +370,21 @@ impl RideScreen {
             }
             if let Some(next) = workout.next.filter(|_| !workout.complete) {
                 ui.label(RichText::new(next_line(&next)).size(small * 1.1));
+            }
+            if let Some(live) = self.live.as_mut() {
+                live.update(view);
+                ui.add_space(6.0);
+                let at = live.position(workout);
+                live_chart(
+                    ui,
+                    &live.segments,
+                    &live.runs,
+                    at,
+                    live.end.clone(),
+                    self.ftp_watts,
+                    &self.zones,
+                    (small * 4.5).max(72.0),
+                );
             }
         }
 
@@ -401,6 +509,12 @@ impl RideScreen {
                         actions.push(RideAction::Resume);
                     }
                 }
+                RidePhase::Waiting => {
+                    let start = self.with_key("Start now", RideKey::PauseResume);
+                    if ui.add(button(start, small)).clicked() {
+                        actions.push(RideAction::Resume);
+                    }
+                }
                 _ => {}
             }
             let skip = self.with_key("Skip step", RideKey::SkipStep);
@@ -463,16 +577,22 @@ impl RideScreen {
         }
         let live = matches!(
             view.phase,
-            RidePhase::Riding | RidePhase::Paused | RidePhase::LinkLost
+            RidePhase::Waiting | RidePhase::Riding | RidePhase::Paused | RidePhase::LinkLost
         );
         if !live {
+            return None;
+        }
+        // Waiting to start: only start by hand and end.
+        if view.phase == RidePhase::Waiting
+            && !matches!(key, RideKey::PauseResume | RideKey::EndRide)
+        {
             return None;
         }
         let controls = view.controls_trainer;
         match key {
             RideKey::PauseResume => match view.phase {
                 RidePhase::Riding => Some(RideAction::Pause),
-                RidePhase::Paused => Some(RideAction::Resume),
+                RidePhase::Paused | RidePhase::Waiting => Some(RideAction::Resume),
                 _ => None,
             },
             RideKey::SkipStep => can_skip(view).then_some(RideAction::SkipStep),
@@ -647,13 +767,24 @@ fn target_zone(view: &RideView, ftp_watts: u16, zones: &ZoneBounds) -> Option<us
     }
 }
 
-fn phase_banner(phase: RidePhase) -> Option<(&'static str, Color32)> {
-    match phase {
-        RidePhase::Ready | RidePhase::Riding => None,
-        RidePhase::Paused => Some(("PAUSED", WARNING_TEXT)),
-        RidePhase::LinkLost => Some(("TRAINER CONNECTION LOST: the clock is stopped", ERROR_TEXT)),
-        RidePhase::Ended => Some(("ENDED", WARNING_TEXT)),
-    }
+fn phase_banner(phase: RidePhase, pedal_to_go_rpm: Option<u8>) -> Option<(String, Color32)> {
+    let text = match (phase, pedal_to_go_rpm) {
+        (RidePhase::Ready | RidePhase::Riding, _) => return None,
+        (RidePhase::Waiting, Some(rpm)) => {
+            format!("START PEDALING: the clock starts at {rpm} rpm")
+        }
+        (RidePhase::Waiting, None) => "WAITING: press Resume to start".to_string(),
+        (RidePhase::Paused, Some(rpm)) => format!("PAUSED: pedal at {rpm} rpm to carry on"),
+        (RidePhase::Paused, None) => "PAUSED".to_string(),
+        (RidePhase::LinkLost, _) => {
+            return Some((
+                "TRAINER CONNECTION LOST: the clock is stopped".to_string(),
+                ERROR_TEXT,
+            ))
+        }
+        (RidePhase::Ended, _) => "ENDED".to_string(),
+    };
+    Some((text, WARNING_TEXT))
 }
 
 /// How the trainer is being controlled, in words.
@@ -668,6 +799,9 @@ fn mode_line(view: &RideView, zone: Option<usize>) -> String {
     let mode = match (view.hold, view.gears, view.heart_rate) {
         (Some(TrainerHold::Power(watts)), _, _) if view.phase == RidePhase::Paused => {
             format!("Paused: the trainer holds an easy {watts} W.")
+        }
+        (Some(TrainerHold::Resistance(percent)), _, _) if view.phase == RidePhase::Waiting => {
+            format!("Waiting to start: a light load ({percent}% resistance) to spin up against.")
         }
         _ if view.spiral => {
             "Spiral protection: ERG let go until your cadence comes back up.".to_string()

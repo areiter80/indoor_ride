@@ -17,7 +17,7 @@ pub use builder::{BuilderAction, BuilderScreen};
 pub use data_folder::{DataFolderAction, DataFolderScreen};
 pub use home::{FtpBanner, HomeAction, HomeScreen};
 pub use planner::{PlanEntry, PlannerAction, PlannerScreen};
-pub use ride::{Debrief, PlanReview, RideAction, RideScreen, SaveStatus};
+pub use ride::{Debrief, LiveChart, PlanReview, RideAction, RideScreen, SaveStatus};
 pub use ride_history::{RideHistoryAction, RideHistoryScreen};
 pub use ride_setup::{RideSetupAction, RideSetupScreen};
 pub use ride_summary::{RideSummaryAction, RideSummaryScreen};

@@ -21,6 +21,7 @@ pub struct Settings {
     pub power_limits: PowerLimitSettings,
     pub zones: ZoneSettings,
     pub spiral: SpiralSettings,
+    pub pedaling: PedalingSettings,
     pub gears: GearSettings,
     pub heart_rate_mode: HeartRateModeSettings,
     pub keys: KeySettings,
@@ -350,6 +351,35 @@ pub struct StravaSettings {
     /// The Client ID of the rider's own Strava API application (not a secret); None until
     /// they make one.
     pub client_id: Option<u64>,
+}
+
+/// Starting and pausing the ride clock by pedaling.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct PedalingSettings {
+    /// A ride waits, at a light load, until the rider pedals.
+    pub wait_to_start: bool,
+    /// The clock stops when the rider stops pedaling, and pedaling starts it again (also
+    /// after a pause by hand).
+    pub auto_pause: bool,
+    /// Pedaling means at least this cadence...
+    pub start_rpm: u8,
+    /// ...for this many seconds.
+    pub start_seconds: u32,
+    /// No cadence for this many seconds pauses the clock.
+    pub stop_seconds: u32,
+}
+
+impl Default for PedalingSettings {
+    fn default() -> Self {
+        Self {
+            wait_to_start: true,
+            auto_pause: true,
+            start_rpm: 70,
+            start_seconds: 2,
+            stop_seconds: 5,
+        }
+    }
 }
 
 /// FTP suggestions from intervals.icu's eFTP.
@@ -705,6 +735,25 @@ impl Settings {
                 AiSettings::default().model
             ));
         }
+        let pedaling = &self.pedaling;
+        if !(30..=120).contains(&pedaling.start_rpm) {
+            return invalid(format!(
+                "pedaling.start_rpm is {}; it must be between 30 and 120",
+                pedaling.start_rpm
+            ));
+        }
+        if !(1..=10).contains(&pedaling.start_seconds) {
+            return invalid(format!(
+                "pedaling.start_seconds is {}; it must be between 1 and 10",
+                pedaling.start_seconds
+            ));
+        }
+        if !(2..=60).contains(&pedaling.stop_seconds) {
+            return invalid(format!(
+                "pedaling.stop_seconds is {}; it must be between 2 and 60",
+                pedaling.stop_seconds
+            ));
+        }
         if !(1..=20).contains(&self.ftp.suggest_above_percent) {
             return invalid(format!(
                 "ftp.suggest_above_percent is {}; it must be between 1 and 20",
@@ -931,6 +980,20 @@ impl Settings {
             spiral.resistance_percent
         ));
         text.push_str(&format!("ramp_seconds = {}\n", spiral.ramp_seconds));
+        let pedaling = &self.pedaling;
+        text.push_str("\n[pedaling]\n");
+        text.push_str(
+            "# Pedaling starts the clock: at or above start_rpm for start_seconds. With\n\
+             # wait_to_start, a ride waits at a light load until you pedal. With auto_pause, no\n\
+             # cadence for stop_seconds pauses the clock (the trainer drops to the low target),\n\
+             # and pedaling again carries on, also after a pause by hand once you've slowed\n\
+             # below start_rpm. ERG then ramps back to the target over [spiral] ramp_seconds.\n",
+        );
+        text.push_str(&format!("wait_to_start = {}\n", pedaling.wait_to_start));
+        text.push_str(&format!("auto_pause = {}\n", pedaling.auto_pause));
+        text.push_str(&format!("start_rpm = {}\n", pedaling.start_rpm));
+        text.push_str(&format!("start_seconds = {}\n", pedaling.start_seconds));
+        text.push_str(&format!("stop_seconds = {}\n", pedaling.stop_seconds));
         let gears = &self.gears;
         text.push_str("\n[gears]\n");
         text.push_str(
@@ -1359,6 +1422,9 @@ mod tests {
             "[spiral]\nrecover_seconds = 60\n",
             "[spiral]\nresistance_percent = 101\n",
             "[spiral]\nramp_seconds = 300\n",
+            "[pedaling]\nstart_rpm = 10\n",
+            "[pedaling]\nstart_seconds = 0\n",
+            "[pedaling]\nstop_seconds = 1\n",
             "[gears]\nchainrings = []\n",
             "[gears]\ncassette = [11, 11]\n",
             "[gears]\ncassette = [5, 11]\n",

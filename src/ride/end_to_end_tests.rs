@@ -148,7 +148,8 @@ async fn a_workout_file_is_ridden_in_erg_saved_as_fit_and_the_trainer_released()
     let records = fitparser::from_bytes(&bytes).expect("the file decodes");
     let count = |kind| records.iter().filter(|r| r.kind() == kind).count();
     let seconds = count(fitparser::profile::MesgNum::Record);
-    assert!((128..=131).contains(&seconds), "{seconds} records");
+    // The clock starts once the rider has pedaled for 2 s.
+    assert!((125..=129).contains(&seconds), "{seconds} records");
     // One lap per step, and one for the seconds after the workout ended.
     assert_eq!(count(fitparser::profile::MesgNum::Lap), 3);
 
@@ -168,7 +169,15 @@ async fn a_workout_file_is_ridden_in_erg_saved_as_fit_and_the_trainer_released()
             Write::Other(START.to_vec())
         ]
     );
-    assert_eq!(writes[2], Write::Target(100), "50% of 200 W first");
+    // Waiting for pedaling: a light resistance (Set Target Resistance, 10% of the range).
+    assert!(
+        matches!(&writes[2], Write::Other(bytes) if bytes[0] == 0x04),
+        "{:?}",
+        writes[2]
+    );
+    // Then ERG: the rider already makes 150 W, more than 50% of 200 W, so there's no
+    // ramp up to it.
+    assert_eq!(writes[3], Write::Target(100), "{writes:?}");
     assert!(writes.contains(&Write::Target(200)), "then 100%");
     assert!(writes
         .iter()
@@ -234,7 +243,8 @@ async fn after_a_lost_link_the_ride_takes_control_again_starts_low_and_ramps_up(
     let view = handle.view();
     assert_eq!(view.phase, super::RidePhase::LinkLost);
     let stopped_at = view.elapsed_seconds;
-    assert!((19..=21).contains(&stopped_at), "{stopped_at}");
+    // The clock started after 2 s of pedaling.
+    assert!((16..=19).contains(&stopped_at), "{stopped_at}");
     assert!(view.messages.iter().any(|m| m.is_error));
     time::sleep(Duration::from_secs(5)).await;
     assert_eq!(handle.view().elapsed_seconds, stopped_at);
