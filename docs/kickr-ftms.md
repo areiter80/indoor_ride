@@ -73,6 +73,7 @@ models a grade or on the physical gear on the Zwift Cog.
 | KICKR power cut mid-ride, then back on (the app reconnects and ramps up) | Failed at first (2026-12-15): unplugged 10 s, then never reconnected, because macOS forgets the KICKR once the link drops. With the app scanning until it finds it again: passed the same day, reconnected and the clock started again |
 | Resistance mode at 20% (2.0), and a 5% shift | Worked (2026-12-15); how heavy it feels not noted |
 | Spiral protection (under 60 rpm for 3 s): let go to 10%, then ramp back | Worked (2026-12-15); timings not noted |
-| Gears: a shift at 90 rpm (a new power target at once) | _ |
-| Gears: stop pedalling (the target falls to 0 W at 100 W/s) | _ |
-| Heart-rate ride: a 5 W step every 20 s | _ |
+| Gears: a shift at 90 rpm (a new power target at once) | Passed (2026-12-16) |
+| Gears: stop pedalling (the target falls to 0 W at 100 W/s) | Passed (2026-12-16) |
+| Gears: a reconnect (starts at the low target, then builds up) | Passed (2026-12-16) |
+| Heart-rate ride: a 5 W step every 20 s | Passed (2026-12-16) |

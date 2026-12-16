@@ -550,8 +550,8 @@ on Windows, macOS and Linux.
   max), work whatever physical gear the Zwift Cog is in, and use one physics model the
   app controls and can test, rather than the KICKR's grade model. Simulation mode stays
   unused.
-- **Status (2026-12-16):** built; the Mac check (`docs/phase8-gears.md`) is next. All
-  checks pass locally. What was built:
+- **Status (2026-12-16):** done. Every step of `docs/phase8-gears.md` passed on the Mac
+  on the KICKR; CI is green on Linux, Windows and macOS. What was built:
   - **Gearing** (`src/gearing/`): copied from OsmolControl's `crates/bike-gearing`
     (`lib.rs`, `shifting.rs`) at commit aab7809, with its MIT license
     (`src/gearing/OSMOLCONTROL-LICENSE`). A drivetrain of chainrings, cassette and wheel

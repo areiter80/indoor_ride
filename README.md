@@ -19,11 +19,11 @@ BikeControl, ERG spiral protection, interval beeps, Ride Summary and Ride
 History), Phase 5 (the workout builder: a shorthand editor with a live chart, fit to N
 minutes and intensity ±N%), Phase 6 (optional AI features behind an on/off switch:
 Claude writes or changes a workout in the builder, and sums up a workout ride against its
-plan) and Phase 7 (each saved ride uploaded to intervals.icu and Strava, with a retry
-queue, and today's planned workout from intervals.icu), each checked on the Mac. Built,
-to be checked on the KICKR: Phase 8, virtual gears with a grade you set, and rides that
-hold a heart rate (`docs/phase8-gears.md`). Rides are tested on macOS; Windows builds but
-is deferred.
+plan), Phase 7 (each saved ride uploaded to intervals.icu and Strava, with a retry
+queue, and today's planned workout from intervals.icu) and Phase 8 (virtual gears with a
+grade you set, and rides that hold a heart rate), each checked on the Mac. Next: Phase 9,
+planning and fitness (the non-AI debrief, FTP tracking and a weekly planner). Rides are
+tested on macOS; Windows builds but is deferred.
 
 ## Before you ride
 

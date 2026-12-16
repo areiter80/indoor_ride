@@ -6,7 +6,7 @@ and a reconnect still fail safe. Three rides, about 40 minutes on the bike, most
 **This phase changes how the KICKR is controlled.** Note what happens under each step,
 and the text the app shows when something differs.
 
-**Result:** _not yet checked._
+**Result (2026-12-16):** every step passed on the Mac, on the KICKR.
 
 Pull and run:
 
