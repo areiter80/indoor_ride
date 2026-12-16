@@ -40,6 +40,9 @@ pub const OLD_DATABASE_FILE: &str = "rustride.db";
 pub struct LocalConfig {
     /// The data folder the rider chose, if any.
     pub data_folder: Option<PathBuf>,
+    /// The intervals.icu eFTP (watts) the rider said "Not now" to, so it isn't suggested
+    /// again until the estimate changes.
+    pub declined_eftp_watts: Option<u16>,
 }
 
 /// Where the data folder goes unless the rider picks another: `Indoor Ride` in their
@@ -124,6 +127,7 @@ mod tests {
 
         let config = LocalConfig {
             data_folder: Some(PathBuf::from("/Users/rider/Indoor Ride")),
+            declined_eftp_watts: Some(258),
         };
         config.save(&path).unwrap();
         assert_eq!(LocalConfig::load(&path), config);

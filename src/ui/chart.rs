@@ -109,7 +109,58 @@ pub fn workout_chart(
     zones: &ZoneBounds,
     height: f32,
 ) -> Option<usize> {
+    let end = if workout.has_laps() {
+        format!("{}+", clock(workout.seconds()))
+    } else {
+        clock(workout.seconds())
+    };
     let segments = segments(workout, ftp_watts);
+    profile(ui, &segments, &[], end, ftp_watts, zones, height)
+}
+
+/// The steps of a ride as ridden: each step as long as it was ridden (skips, open-ended
+/// steps and an early end included), at its planned level. `ridden_seconds` is in riding
+/// order, one per step (see `metrics::debrief`); steps not ridden are left out.
+pub fn ridden_segments(workout: &Workout, ftp_watts: u16, ridden_seconds: &[u32]) -> Vec<Segment> {
+    let mut start = 0.0;
+    let mut out = Vec::new();
+    for (mut segment, &seconds) in segments(workout, ftp_watts).into_iter().zip(ridden_seconds) {
+        if seconds == 0 {
+            continue;
+        }
+        segment.start = start;
+        segment.width = f64::from(seconds);
+        segment.is_lap = false;
+        start += segment.width;
+        out.push(segment);
+    }
+    out
+}
+
+/// A ride's plan as ridden (see [`ridden_segments`]) with the power ridden over it:
+/// `power` is `(second, % of FTP)`, already smoothed. Returns the step under the pointer.
+pub fn ride_chart(
+    ui: &mut Ui,
+    segments: &[Segment],
+    power: &[(f64, f64)],
+    ftp_watts: u16,
+    zones: &ZoneBounds,
+    height: f32,
+) -> Option<usize> {
+    let end = clock(segments.last().map_or(0.0, |s| s.start + s.width) as u32);
+    profile(ui, segments, power, end, ftp_watts, zones, height)
+}
+
+/// Draw the segments, and a line over them if `overlay` has points.
+fn profile(
+    ui: &mut Ui,
+    segments: &[Segment],
+    overlay: &[(f64, f64)],
+    end: String,
+    ftp_watts: u16,
+    zones: &ZoneBounds,
+    height: f32,
+) -> Option<usize> {
     let width = ui.available_width().max(100.0);
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
     if !ui.is_rect_visible(rect) || segments.is_empty() {
@@ -129,6 +180,7 @@ pub fn workout_chart(
     let top = segments
         .iter()
         .map(|s| s.shape.peak())
+        .chain(overlay.iter().map(|(_, p)| p.min(200.0)))
         .fold(120.0, f64::max)
         .div_euclid(10.0)
         * 10.0
@@ -161,7 +213,7 @@ pub fn workout_chart(
         .filter(|p| plot.x_range().contains(p.x));
     let mut hovered = None;
     let base = plot.bottom();
-    for segment in &segments {
+    for segment in segments {
         let (left, right) = (x(segment.start), x(segment.start + segment.width));
         let gap = if right - left > 3.0 { 0.5 } else { 0.0 };
         let (left, right) = (left + gap, right - gap);
@@ -262,6 +314,17 @@ pub fn workout_chart(
         }
     }
 
+    if overlay.len() > 1 {
+        let line: Vec<Pos2> = overlay
+            .iter()
+            .map(|&(at, percent)| Pos2::new(x(at), y(percent.clamp(0.0, top))))
+            .collect();
+        painter.add(Shape::line(
+            line,
+            Stroke::new(2.0_f32, visuals.strong_text_color()),
+        ));
+    }
+
     // Time along the bottom, up to the first lap step (after it, times depend on the
     // rider).
     let known = segments
@@ -286,11 +349,7 @@ pub fn workout_chart(
     painter.text(
         Pos2::new(plot.right(), rect.bottom() - 2.0),
         Align2::RIGHT_BOTTOM,
-        if workout.has_laps() {
-            format!("{}+", clock(workout.seconds()))
-        } else {
-            clock(workout.seconds())
-        },
+        end,
         font,
         weak,
     );
@@ -303,7 +362,7 @@ pub fn workout_chart(
         Level::Ramp(a, b) => format!("{:.0} to {:.0} W", watts(a), watts(b)),
         Level::FreeRide => "no ERG target".to_string(),
     };
-    let start = if lap_before(&segments, segment) {
+    let start = if lap_before(segments, segment) {
         String::new()
     } else {
         format!(", from {}", clock(segment.start as u32))

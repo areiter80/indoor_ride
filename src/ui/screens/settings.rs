@@ -10,6 +10,7 @@ use crate::ai::api::AiError;
 use crate::ai::{check_key, Job};
 use crate::secrets::Secret;
 use crate::storage::config::{Theme, Units, UserProfile};
+use crate::storage::ftp_history::FtpChange;
 use crate::storage::key_map::key_label;
 use crate::storage::settings::{KeySettings, RideKey};
 
@@ -178,6 +179,8 @@ pub struct SettingsScreen {
     ai_enabled: bool,
     /// The Claude API key section, while the AI features are on; set by the app
     pub ai_key: Option<KeyPanel>,
+    /// `ftp-history.csv`, newest last, or why it couldn't be read; set by the app
+    pub ftp_history: Result<Vec<FtpChange>, String>,
 }
 
 impl SettingsScreen {
@@ -192,6 +195,7 @@ impl SettingsScreen {
             ai_saved: ai_enabled,
             ai_enabled,
             ai_key: None,
+            ftp_history: Ok(Vec::new()),
         }
     }
 
@@ -375,7 +379,58 @@ impl SettingsScreen {
             ui.label(status);
         }
 
+        ui.add_space(24.0);
+        self.show_ftp_history(ui);
+
         action
+    }
+
+    /// Each FTP change, newest first, from `ftp-history.csv` in the data folder.
+    fn show_ftp_history(&self, ui: &mut Ui) {
+        ui.heading("FTP history");
+        match &self.ftp_history {
+            Err(why) => {
+                ui.colored_label(ui.visuals().error_fg_color, why);
+            }
+            Ok(changes) if changes.is_empty() => {
+                ui.label("No FTP changes yet. Each change is kept in ftp-history.csv.");
+            }
+            Ok(changes) => {
+                ui.label("Kept in ftp-history.csv in the data folder.");
+                ui.add_space(4.0);
+                egui::Grid::new("settings_ftp_history")
+                    .num_columns(4)
+                    .spacing([24.0, 4.0])
+                    .striped(true)
+                    .show(ui, |ui| {
+                        let mut previous: Option<u16> = None;
+                        let rows: Vec<(String, String, String, String)> = changes
+                            .iter()
+                            .map(|change| {
+                                let difference = previous
+                                    .map(|p| {
+                                        format!("{:+}", i32::from(change.ftp_watts) - i32::from(p))
+                                    })
+                                    .unwrap_or_default();
+                                previous = Some(change.ftp_watts);
+                                (
+                                    change.date.format("%Y-%m-%d").to_string(),
+                                    format!("{} W", change.ftp_watts),
+                                    difference,
+                                    change.source.clone(),
+                                )
+                            })
+                            .collect();
+                        for (date, watts, difference, source) in rows.into_iter().rev() {
+                            ui.label(date);
+                            ui.label(RichText::new(watts).strong());
+                            ui.label(difference);
+                            ui.label(RichText::new(source).weak());
+                            ui.end_row();
+                        }
+                    });
+            }
+        }
     }
 }
 
@@ -426,6 +481,41 @@ mod tests {
         ] {
             assert!(text.iter().any(|t| t == expected), "{expected} in {text:?}");
         }
+    }
+
+    #[test]
+    fn the_ftp_history_is_shown_newest_first_with_each_change() {
+        use chrono::NaiveDate;
+        let day = |d| NaiveDate::from_ymd_opt(2026, 12, d).unwrap();
+        let mut screen = SettingsScreen::new(UserProfile::default(), KeySettings::default(), false);
+        screen.ftp_history = Ok(vec![
+            FtpChange {
+                date: day(1),
+                ftp_watts: 250,
+                source: "settings".to_string(),
+            },
+            FtpChange {
+                date: day(16),
+                ftp_watts: 258,
+                source: "intervals.icu eFTP".to_string(),
+            },
+        ]);
+        // The section is at the bottom of the page, out of the test's view: draw it alone.
+        let text = crate::ui::render_check::painted_text(|ui| {
+            screen.show_ftp_history(ui);
+        });
+        for expected in [
+            "FTP history",
+            "2026-12-16",
+            "258 W",
+            "+8",
+            "intervals.icu eFTP",
+        ] {
+            assert!(text.iter().any(|t| t == expected), "{expected} in {text:?}");
+        }
+        let newest = text.iter().position(|t| t == "258 W").unwrap();
+        let oldest = text.iter().position(|t| t == "250 W").unwrap();
+        assert!(newest < oldest);
     }
 
     #[test]

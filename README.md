@@ -21,9 +21,11 @@ minutes and intensity ±N%), Phase 6 (optional AI features behind an on/off swit
 Claude writes or changes a workout in the builder, and sums up a workout ride against its
 plan), Phase 7 (each saved ride uploaded to intervals.icu and Strava, with a retry
 queue, and today's planned workout from intervals.icu) and Phase 8 (virtual gears with a
-grade you set, and rides that hold a heart rate), each checked on the Mac. Next: Phase 9,
-planning and fitness (the non-AI debrief, FTP tracking and a weekly planner). Rides are
-tested on macOS; Windows builds but is deferred.
+grade you set, and rides that hold a heart rate), each checked on the Mac. Phase 9
+(planning and fitness: a plan-against-ride table and chart after each workout ride, an FTP
+history with suggestions from intervals.icu's eFTP, and a weekly planner that sends a
+week to the intervals.icu calendar) is built and waiting for its check on the Mac. Rides
+are tested on macOS; Windows builds but is deferred.
 
 ## Before you ride
 
@@ -57,7 +59,26 @@ Linux is used only for CI. It needs `libdbus-1-dev` and `pkg-config` to build.
    holds a heart rate, or a free ride (no ERG), or **Workouts** to choose a workout, see
    its steps and ride it in ERG.
 3. **End ride** (or E twice) ends it and saves it to `rides/`; the screen then shows the
-   ride's totals.
+   ride's totals. After a workout ride it also shows each step against the plan: time
+   ridden, target, power, percent of target, heart rate and cadence, a chart of the
+   plan with your power over it, and, for repeated efforts, how much your heart rate
+   drifted per watt from the first round to the last.
+
+## Planning and FTP
+
+- **Plan a week** (Home): set the week's TSS target and the minutes you have each day.
+  The planner picks library workouts that fit (fixed lengths and power targets only), no
+  workout twice, avoiding hard days back to back, and gives each day a share of the
+  target in proportion to its minutes. Change any day, then **Send to intervals.icu**:
+  each ride goes on your calendar as a `VirtualRide` workout with its `.mrc` file. Days
+  that already have a ride planned (from FasCat, say) and past days are left alone, and
+  sending the same week again adds nothing twice. The starting values are under
+  `[planner]` in `settings.toml`.
+- **FTP:** with intervals.icu on, Home shows intervals.icu's eFTP when it's at least 2%
+  above your FTP (`[ftp] suggest_above_percent`). **Use it** changes the FTP in
+  `settings.toml`; **Not now** hides that estimate until it changes. Every FTP change,
+  from either place, is added to `ftp-history.csv`, which **Settings** lists. The app
+  never changes the FTP on intervals.icu.
 
 The ride screen shows power, target, the time left in the step, heart rate and cadence in
 big numbers, with the current cue and the next step. Its background is the colour of the
@@ -200,12 +221,14 @@ holds plain files, so it can live in a synced folder:
 
 - `settings.toml`: FTP, heart rate, weight, power limits, power zones, spiral
   protection, the virtual gears (`[gears]`), heart-rate rides (`[heart_rate_mode]`),
-  ride keys, interval beeps, theme, and whether the AI
-  features are on (`[ai]`). The Settings screen edits the rider part and the AI switch;
+  ride keys, interval beeps, theme, whether the AI
+  features are on (`[ai]`), FTP suggestions (`[ftp]`) and the planner's starting week
+  (`[planner]`). The Settings screen edits the rider part and the AI switch;
   edit the rest by hand. The app reads the file again when you
   open **Start a ride** or **Workouts**, and a ride uses the settings it started with.
   Every key has a comment.
 - `key-map.html`: the ride keys, written by **Settings → Print key map**.
+- `ftp-history.csv`: each FTP change (`date,ftp_watts,source`), oldest first.
 - `workouts/`: the workout library, as shorthand `.txt` files (see "Workouts"). A file
   that can't be read is listed with the reason. `workouts/originals/` keeps imported
   files as received.

@@ -16,6 +16,8 @@ use tokio::sync::Mutex as TokioMutex;
 
 use rustride::ai::debrief::{ride_report, RideToDebrief};
 use rustride::ai::Ai;
+use rustride::metrics::ftp::ftp_suggestion;
+use rustride::metrics::planner::{monday_of, week_dates, Candidate};
 use rustride::platform::{Beeper, KeepAwake};
 use rustride::ride::driver::{self, RideHandle};
 use rustride::ride::plan::{power_limits, ride_settings, step_limits, RideChoice};
@@ -25,6 +27,7 @@ use rustride::sensors::types::{ConnectionState, SensorEvent};
 use rustride::sensors::SensorManager;
 use rustride::storage::config::get_data_dir;
 use rustride::storage::data_folder::DataFolder;
+use rustride::storage::ftp_history::source as ftp_source;
 use rustride::storage::local::{first_settings, suggested_data_folder, LocalConfig, LOCAL_FILE};
 use rustride::storage::ride_files::save_ride_file;
 use rustride::storage::ride_history::{load_ride, load_ride_history};
@@ -33,16 +36,19 @@ use rustride::storage::workout_edit::{read_workout_text, save_workout_text, Save
 use rustride::storage::workout_files::{
     export_file_name, export_workout, import_download, load_library, ImportJob, ImportTask,
 };
+use rustride::sync::intervals::CalendarWorkout;
 use rustride::sync::intervals::PlannedWorkout;
 use rustride::sync::service::SyncService;
 use rustride::sync::Job;
 use rustride::trainer::{NoTrainer, Trainer};
+use rustride::ui::screens::planner::Calendar;
 use rustride::ui::screens::workout_library::{Planned, PlannedState};
 use rustride::ui::screens::{
-    BuilderAction, BuilderScreen, DataFolderAction, DataFolderScreen, Debrief, HomeScreen, KeyJob,
-    KeyPanel, RideAction, RideHistoryAction, RideHistoryScreen, RideScreen, RideSetupAction,
-    RideSetupScreen, RideSummaryAction, RideSummaryScreen, SaveStatus, Screen, SensorSetupAction,
-    SensorSetupScreen, SettingsAction, SettingsScreen, WorkoutLibraryScreen,
+    BuilderAction, BuilderScreen, DataFolderAction, DataFolderScreen, Debrief, FtpBanner,
+    HomeAction, HomeScreen, KeyJob, KeyPanel, PlanEntry, PlanReview, PlannerAction, PlannerScreen,
+    RideAction, RideHistoryAction, RideHistoryScreen, RideScreen, RideSetupAction, RideSetupScreen,
+    RideSummaryAction, RideSummaryScreen, SaveStatus, Screen, SensorSetupAction, SensorSetupScreen,
+    SettingsAction, SettingsScreen, WorkoutLibraryScreen,
 };
 use rustride::ui::screens::{
     ImportStatus, LibraryAction, UploadsAction, UploadsJob, UploadsScreen,
@@ -64,6 +70,9 @@ const UPLOAD_EXIT_WAIT: Duration = Duration::from_secs(10);
 
 /// How long today's planned rides are kept before the Workouts screen looks again.
 const PLANNED_FRESH: Duration = Duration::from_secs(10 * 60);
+
+/// How often Home asks intervals.icu for its FTP estimate.
+const EFTP_FRESH: Duration = Duration::from_secs(30 * 60);
 
 /// Where downloaded planned workouts go, under `workouts/`.
 const PLANNED_FOLDER: &str = "intervals.icu";
@@ -130,6 +139,15 @@ pub struct RustRideApp {
     /// Library files downloaded from intervals.icu, with their planned workout's id, so a
     /// ride of one is linked to the plan.
     planned_files: HashMap<String, i64>,
+    /// intervals.icu's FTP estimate being fetched, when it last was, and what Home shows.
+    eftp_job: Option<Job<Option<f64>>>,
+    eftp_at: Option<Instant>,
+    last_eftp: Option<f64>,
+    ftp_banner: Option<FtpBanner>,
+    /// The weekly planner, its calendar being read and its week being sent.
+    planner_screen: Option<PlannerScreen>,
+    calendar_job: Option<Job<Vec<CalendarWorkout>>>,
+    send_job: Option<Job<usize>>,
 }
 
 impl RustRideApp {
@@ -152,6 +170,17 @@ impl RustRideApp {
             },
             None => (None, Settings::default()),
         };
+
+        if let Some(folder) = &data_folder {
+            // The first FTP in the history, or one changed in settings.toml by hand.
+            if let Err(e) = folder.record_ftp(
+                Local::now().date_naive(),
+                settings.rider.ftp_watts,
+                ftp_source::SETTINGS,
+            ) {
+                tracing::error!("FTP history: {e}");
+            }
+        }
 
         let theme = Theme::from(settings.display.theme);
         cc.egui_ctx.set_visuals(theme.visuals());
@@ -191,6 +220,13 @@ impl RustRideApp {
             planned_at: None,
             download_job: None,
             planned_files: HashMap::new(),
+            eftp_job: None,
+            eftp_at: None,
+            last_eftp: None,
+            ftp_banner: None,
+            planner_screen: None,
+            calendar_job: None,
+            send_job: None,
             settings,
             data_folder,
             tokio_runtime,
@@ -328,7 +364,12 @@ impl RustRideApp {
             Screen::RideSetup => self.refresh_ride_setup(),
             Screen::WorkoutLibrary => self.refresh_library(),
             Screen::RideHistory => self.refresh_ride_history(),
-            Screen::Settings => self.open_key_panel(),
+            Screen::Settings => {
+                self.open_key_panel();
+                self.settings_screen.ftp_history = self.read_ftp_history();
+            }
+            Screen::Home => self.refresh_eftp(false),
+            Screen::Planner => self.open_planner(),
             Screen::Uploads => self.open_uploads(),
             _ => {}
         }
@@ -393,6 +434,7 @@ impl RustRideApp {
         };
         let local = LocalConfig {
             data_folder: Some(root),
+            ..LocalConfig::load(&local_config_path())
         };
         if let Err(e) = local.save(&local_config_path()) {
             // The folder works for this session; the rider is asked again next time.
@@ -415,6 +457,8 @@ impl RustRideApp {
         ctx.set_visuals(self.theme.visuals());
         self.settings = settings;
         self.settings_changed();
+        // The first FTP in a new data folder, or one changed in settings.toml by hand.
+        self.note_ftp(ftp_source::SETTINGS);
     }
 
     /// The settings changed: start or stop what depends on them.
@@ -709,6 +753,7 @@ impl RustRideApp {
                     );
                     self.settings = settings;
                     self.settings_changed();
+                    self.note_ftp(ftp_source::SETTINGS);
                 }
                 None
             }
@@ -1133,6 +1178,14 @@ impl RustRideApp {
                             ride.paired_event_id,
                         );
                     }
+                    if let (Some(plan), Some(finished)) = (&ride.plan, &finished) {
+                        ride.screen.plan_review = Some(PlanReview::new(
+                            plan,
+                            &finished.samples,
+                            &finished.lap_ends,
+                            finished.ride.ftp_at_ride,
+                        ));
+                    }
                     if let (Some(ai), Some(plan), Some(finished)) =
                         (&self.ai, &ride.plan, &finished)
                     {
@@ -1232,7 +1285,306 @@ impl RustRideApp {
         ctx.set_visuals(self.theme.visuals());
         self.settings = settings;
         self.settings_changed();
+        self.note_ftp(ftp_source::SETTINGS);
         true
+    }
+
+    /// Add the current FTP to `ftp-history.csv` if it's a change. A failure is shown, but
+    /// the FTP is still used.
+    fn note_ftp(&mut self, source: &str) {
+        let Some(folder) = &self.data_folder else {
+            return;
+        };
+        let today = Local::now().date_naive();
+        match folder.record_ftp(today, self.settings.rider.ftp_watts, source) {
+            Ok(true) => tracing::info!(
+                "FTP {} W added to the FTP history ({source})",
+                self.settings.rider.ftp_watts
+            ),
+            Ok(false) => {}
+            Err(e) => {
+                tracing::error!("FTP history: {e}");
+                self.sensor_status = format!("The FTP history wasn't updated: {e}");
+            }
+        }
+        // A suggestion made against the old FTP may no longer apply.
+        self.update_ftp_banner(None);
+    }
+
+    fn read_ftp_history(&self) -> Result<Vec<rustride::storage::ftp_history::FtpChange>, String> {
+        match &self.data_folder {
+            Some(folder) => folder.ftp_history().map_err(|e| e.to_string()),
+            None => Ok(Vec::new()),
+        }
+    }
+
+    /// Ask intervals.icu for its FTP estimate, unless it was asked recently (`force`: ask
+    /// anyway). Nothing is asked while intervals.icu is off.
+    fn refresh_eftp(&mut self, force: bool) {
+        let sync = match &self.sync {
+            Ok(sync) if self.settings.intervals.enabled => sync,
+            _ => {
+                self.eftp_job = None;
+                if matches!(self.ftp_banner, Some(FtpBanner::Suggest { .. })) {
+                    self.ftp_banner = None;
+                }
+                return;
+            }
+        };
+        let fresh = self.eftp_at.is_some_and(|at| at.elapsed() < EFTP_FRESH);
+        if (fresh && !force) || self.eftp_job.is_some() {
+            return;
+        }
+        self.eftp_job = Some(sync.eftp(Local::now().date_naive()));
+        self.eftp_at = Some(Instant::now());
+    }
+
+    /// Take intervals.icu's FTP estimate once it's in.
+    fn poll_eftp(&mut self) {
+        let Some(result) = self.eftp_job.as_mut().and_then(Job::take) else {
+            return;
+        };
+        self.eftp_job = None;
+        match result {
+            Ok(eftp) => {
+                self.last_eftp = eftp;
+                self.update_ftp_banner(None);
+            }
+            // Not worth interrupting the rider for: it's asked again later.
+            Err(e) => tracing::warn!("intervals.icu eFTP: {e}"),
+        }
+    }
+
+    /// Show, change or clear the FTP suggestion for the latest estimate. `message`
+    /// replaces it with a note to the rider.
+    fn update_ftp_banner(&mut self, message: Option<String>) {
+        if let Some(text) = message {
+            self.ftp_banner = Some(FtpBanner::Message(text));
+            return;
+        }
+        if matches!(self.ftp_banner, Some(FtpBanner::Message(_))) {
+            return;
+        }
+        let ftp_watts = self.settings.rider.ftp_watts;
+        let declined = LocalConfig::load(&local_config_path()).declined_eftp_watts;
+        self.ftp_banner = self
+            .last_eftp
+            .filter(|_| self.settings.intervals.enabled)
+            .and_then(|eftp| {
+                ftp_suggestion(
+                    ftp_watts,
+                    eftp,
+                    self.settings.ftp.suggest_above_percent,
+                    declined,
+                )
+            })
+            .map(|eftp_watts| FtpBanner::Suggest {
+                eftp_watts,
+                ftp_watts,
+            });
+    }
+
+    /// Open the planner on next week, with the library's plannable workouts.
+    fn open_planner(&mut self) {
+        let today = Local::now().date_naive();
+        let planner = &self.settings.planner;
+        let mut screen = PlannerScreen::new(
+            today,
+            monday_of(today) + chrono::Days::new(7),
+            planner.weekly_tss,
+            planner.day_minutes,
+        );
+        screen.hard_intensity = f64::from(planner.hard_intensity_percent) / 100.0;
+        match &self.data_folder {
+            None => {
+                screen.status = Some(("Choose a data folder first.".to_string(), true));
+            }
+            Some(folder) => match load_library(
+                folder,
+                step_limits(&self.settings),
+                &self.settings.zones.bounds(),
+            ) {
+                Ok(library) => {
+                    for loaded in library.workouts {
+                        let (Ok(workout), Some(stats)) = (loaded.workout, loaded.stats) else {
+                            continue;
+                        };
+                        let plannable = !stats.has_laps
+                            && stats.seconds > 0
+                            && stats.target_seconds == stats.seconds;
+                        match (plannable, stats.intensity_factor) {
+                            (true, Some(intensity_factor)) => screen.entries.push(PlanEntry {
+                                relative: loaded.relative,
+                                candidate: Candidate {
+                                    name: workout.name.clone(),
+                                    seconds: stats.seconds,
+                                    tss: stats.tss,
+                                    intensity_factor,
+                                },
+                                workout,
+                            }),
+                            _ => screen.left_out += 1,
+                        }
+                    }
+                }
+                Err(e) => {
+                    tracing::error!("Planner: {e}");
+                    screen.status = Some((e.to_string(), true));
+                }
+            },
+        }
+        self.planner_screen = Some(screen);
+        self.load_planner_calendar();
+    }
+
+    /// Read the planned week's intervals.icu calendar, then propose a week.
+    fn load_planner_calendar(&mut self) {
+        let Some(screen) = &mut self.planner_screen else {
+            return;
+        };
+        self.calendar_job = None;
+        match &self.sync {
+            Ok(sync) if self.settings.intervals.enabled => {
+                let days = week_dates(screen.monday);
+                screen.calendar = Calendar::Loading;
+                self.calendar_job = Some(sync.calendar_workouts(days[0], days[6]));
+            }
+            _ => {
+                screen.calendar = Calendar::Off(
+                    "intervals.icu is off: turn it on under Uploads to send a week to your \
+                     calendar."
+                        .to_string(),
+                );
+            }
+        }
+        screen.propose();
+    }
+
+    /// Take the planner's calendar and the result of sending a week once they're in.
+    fn poll_planner(&mut self) {
+        let Some(screen) = &mut self.planner_screen else {
+            return;
+        };
+        if let Some(result) = self.calendar_job.as_mut().and_then(Job::take) {
+            self.calendar_job = None;
+            screen.calendar = match result {
+                Ok(events) => Calendar::Ready(events),
+                Err(e) => {
+                    tracing::warn!("Planner calendar: {e}");
+                    Calendar::Failed(e.to_string())
+                }
+            };
+            screen.propose();
+        }
+        if let Some(result) = self.send_job.as_mut().and_then(Job::take) {
+            self.send_job = None;
+            screen.sending = false;
+            screen.status = Some(match result {
+                Ok(0) => (
+                    "That week was already on your intervals.icu calendar; nothing was added."
+                        .to_string(),
+                    false,
+                ),
+                Ok(added) => (
+                    format!("{added} rides added to your intervals.icu calendar."),
+                    false,
+                ),
+                Err(e) => {
+                    tracing::error!("Planner: the week wasn't sent: {e}");
+                    (format!("The week wasn't sent: {e}"), true)
+                }
+            });
+            // Show what's on the calendar now.
+            self.load_planner_calendar();
+        }
+    }
+
+    fn handle_planner_action(&mut self, action: PlannerAction) {
+        match action {
+            PlannerAction::None => {}
+            PlannerAction::Back => self.navigate(Screen::Home),
+            PlannerAction::WeekChanged => {
+                if let Some(screen) = &mut self.planner_screen {
+                    screen.status = None;
+                }
+                self.load_planner_calendar();
+            }
+            PlannerAction::Send => {
+                let (Some(screen), Ok(sync)) = (&mut self.planner_screen, &self.sync) else {
+                    return;
+                };
+                match screen.events(self.settings.rider.ftp_watts) {
+                    Ok(events) => {
+                        let days = week_dates(screen.monday);
+                        tracing::info!("Sending {} planned rides to intervals.icu", events.len());
+                        screen.sending = true;
+                        screen.status = None;
+                        self.send_job = Some(sync.add_workouts(days[0], days[6], events));
+                    }
+                    Err(e) => screen.status = Some((e, true)),
+                }
+            }
+        }
+    }
+
+    fn handle_home_action(&mut self, action: HomeAction, ctx: &egui::Context) {
+        match action {
+            HomeAction::None => {}
+            HomeAction::Go(screen) => self.navigate(screen),
+            HomeAction::CloseMessage => {
+                self.ftp_banner = None;
+                self.update_ftp_banner(None);
+            }
+            HomeAction::NotNow(eftp_watts) => {
+                let path = local_config_path();
+                let local = LocalConfig {
+                    declined_eftp_watts: Some(eftp_watts),
+                    ..LocalConfig::load(&path)
+                };
+                if let Err(e) = local.save(&path) {
+                    // It's asked again next time; nothing else is lost.
+                    tracing::warn!("Could not remember the declined eFTP: {e}");
+                }
+                self.ftp_banner = None;
+            }
+            HomeAction::UseFtp(watts) => {
+                let message = self.use_ftp(watts, ctx);
+                self.update_ftp_banner(Some(message));
+            }
+        }
+    }
+
+    /// Make `watts` the rider's FTP: in `settings.toml`, the history and the screens.
+    /// Returns what to tell the rider.
+    fn use_ftp(&mut self, watts: u16, ctx: &egui::Context) -> String {
+        let Some(folder) = &self.data_folder else {
+            return "Choose a data folder first.".to_string();
+        };
+        let mut settings = match folder.load_settings() {
+            Ok(settings) => settings,
+            Err(e) => {
+                tracing::error!("FTP not changed: {e}");
+                return format!("Your FTP wasn't changed: {e}");
+            }
+        };
+        let old = settings.rider.ftp_watts;
+        settings.rider.ftp_watts = watts;
+        if let Err(e) = folder.save_settings(&settings) {
+            tracing::error!("FTP not changed: {e}");
+            return format!("Your FTP wasn't changed: {e}");
+        }
+        tracing::info!("FTP {old} W -> {watts} W from intervals.icu eFTP");
+        // Recorded before the settings are used, which would note it as a settings change.
+        let history =
+            folder.record_ftp(Local::now().date_naive(), watts, ftp_source::INTERVALS_EFTP);
+        self.use_settings(settings, ctx);
+        if let Err(e) = history {
+            tracing::error!("FTP history: {e}");
+            return format!(
+                "Your FTP is now {watts} W (was {old} W), but the FTP history wasn't updated: {e}"
+            );
+        }
+        format!("Your FTP is now {watts} W (was {old} W). Workouts use it from the next ride.")
     }
 
     /// Write the key map page to the data folder and open it in the browser.
@@ -1257,6 +1609,11 @@ impl eframe::App for RustRideApp {
         self.process_sensor_events();
         self.poll_import(ctx);
         self.poll_planned();
+        self.poll_planner();
+        if self.current_screen == Screen::Home {
+            self.refresh_eftp(false);
+        }
+        self.poll_eftp();
         if self
             .trainer_task
             .as_ref()
@@ -1274,6 +1631,10 @@ impl eframe::App for RustRideApp {
                 | Screen::Uploads
         ) {
             ctx.request_repaint_after(Duration::from_millis(250));
+        }
+        // The FTP estimate and the planner's calendar arrive on their own.
+        if self.eftp_job.is_some() || self.calendar_job.is_some() || self.send_job.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(500));
         }
         // Upload statuses change on their own.
         if self.sync.as_ref().is_ok_and(SyncService::active)
@@ -1341,9 +1702,15 @@ impl eframe::App for RustRideApp {
                 }
             }
             Screen::Home => {
-                if let Some(next) = HomeScreen::show(ui) {
-                    self.navigate(next);
-                }
+                let action = HomeScreen::show(ui, self.ftp_banner.as_ref());
+                self.handle_home_action(action, ctx);
+            }
+            Screen::Planner => {
+                let action = match &mut self.planner_screen {
+                    Some(screen) => screen.show(ui),
+                    None => PlannerAction::Back,
+                };
+                self.handle_planner_action(action);
             }
             Screen::SensorSetup => {
                 let action = self.sensor_setup_screen.show(ui);

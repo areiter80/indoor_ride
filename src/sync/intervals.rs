@@ -12,11 +12,18 @@
 //!   is never made twice.
 //! - Today's planned workouts: `GET .../events?oldest&newest&category=WORKOUT`; one as a
 //!   file: `GET .../events/{id}/download.mrc`.
+//! - The fitness estimate: `GET .../wellness?oldest&newest&fields=id,sportInfo`, whose
+//!   `sportInfo` holds an `eftp` per sport (the `Ride` one is used).
+//! - A planned week: the week's events are listed (`GET .../events?oldest&newest&
+//!   category=WORKOUT`, with their `external_id`), then the new ones are sent together to
+//!   `POST .../events/bulk?upsert=false&upsertOnUid=false&updatePlanApplied=false`, each
+//!   with its `.mrc` in `file_contents`. An event whose `external_id` is already on the
+//!   calendar is left out, so sending the same week twice doesn't plan it twice.
 
 use std::sync::Arc;
 
 use chrono::{Days, NaiveDate};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::error::{status_error, unreached, Service, SyncError};
 use super::http::{Auth, Body, FilePart, Request, Response, Transport};
@@ -52,6 +59,86 @@ impl PlannedWorkout {
     /// A ride, or a workout with no sport set. Runs and the like aren't for the trainer.
     pub fn is_ride(&self) -> bool {
         self.sport.as_deref().is_none_or(|s| s.contains("Ride"))
+    }
+}
+
+/// A workout already on the rider's calendar, for the planner.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CalendarWorkout {
+    pub date: NaiveDate,
+    pub name: String,
+    pub sport: Option<String>,
+    pub external_id: Option<String>,
+}
+
+impl CalendarWorkout {
+    /// A ride, or a workout with no sport set.
+    pub fn is_ride(&self) -> bool {
+        self.sport.as_deref().is_none_or(|s| s.contains("Ride"))
+    }
+}
+
+/// A workout to put on the rider's calendar.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct NewWorkoutEvent {
+    /// `YYYY-MM-DDT00:00:00`, the rider's day.
+    pub start_date_local: String,
+    pub category: String,
+    #[serde(rename = "type")]
+    pub sport: String,
+    pub name: String,
+    pub description: String,
+    pub external_id: String,
+    pub moving_time: u32,
+    pub icu_training_load: u32,
+    /// The workout as `.mrc` text (% of FTP).
+    pub file_contents: String,
+    pub filename: String,
+}
+
+impl NewWorkoutEvent {
+    /// An indoor ride on `date`, its workout as `.mrc` text.
+    pub fn ride(
+        date: NaiveDate,
+        name: &str,
+        description: &str,
+        external_id: String,
+        seconds: u32,
+        tss: u32,
+        mrc: String,
+    ) -> Self {
+        Self {
+            start_date_local: format!("{}T00:00:00", date.format("%Y-%m-%d")),
+            category: "WORKOUT".to_string(),
+            sport: "VirtualRide".to_string(),
+            name: name.to_string(),
+            description: description.to_string(),
+            external_id,
+            moving_time: seconds,
+            icu_training_load: tss,
+            file_contents: mrc,
+            filename: format!("{}.mrc", safe_file_stem(name)),
+        }
+    }
+}
+
+/// A name with only the characters a file name can safely have.
+fn safe_file_stem(name: &str) -> String {
+    let stem: String = name
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c == ' ' || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let stem = stem.trim();
+    if stem.is_empty() {
+        "workout".to_string()
+    } else {
+        stem.to_string()
     }
 }
 
@@ -213,6 +300,117 @@ impl Intervals {
             ));
         }
         Ok(response.body)
+    }
+}
+
+impl Intervals {
+    /// intervals.icu's latest estimate of the rider's cycling FTP (eFTP), in watts,
+    /// looking back two weeks from `today`. `None` if it has none.
+    pub async fn eftp(&self, today: NaiveDate) -> Result<Option<f64>, SyncError> {
+        let oldest = today.checked_sub_days(Days::new(14)).unwrap_or(today);
+        let request = Request::get(format!("{API}/wellness"))
+            .query("oldest", oldest.format("%Y-%m-%d").to_string())
+            .query("newest", today.format("%Y-%m-%d").to_string())
+            .query("fields", "id,sportInfo")
+            .auth(self.auth().await?);
+        let response = self.send(request).await?;
+        #[derive(Deserialize)]
+        struct Sport {
+            #[serde(rename = "type")]
+            sport: Option<String>,
+            eftp: Option<f64>,
+        }
+        #[derive(Deserialize)]
+        struct Day {
+            id: Option<String>,
+            #[serde(rename = "sportInfo", default)]
+            sport_info: Option<Vec<Sport>>,
+        }
+        let mut days: Vec<Day> = parse(&response.body)?;
+        // The newest day first; the ids are ISO dates.
+        days.sort_by(|a, b| b.id.cmp(&a.id));
+        Ok(days.into_iter().find_map(|day| {
+            day.sport_info?
+                .into_iter()
+                .find(|s| s.sport.as_deref() == Some("Ride"))
+                .and_then(|s| s.eftp)
+                .filter(|w| w.is_finite() && *w > 0.0)
+        }))
+    }
+
+    /// The workouts on the calendar from `first` to `last`, inclusive.
+    pub async fn calendar_workouts(
+        &self,
+        first: NaiveDate,
+        last: NaiveDate,
+    ) -> Result<Vec<CalendarWorkout>, SyncError> {
+        let request = Request::get(format!("{API}/events"))
+            .query("oldest", first.format("%Y-%m-%d").to_string())
+            .query("newest", last.format("%Y-%m-%d").to_string())
+            .query("category", "WORKOUT")
+            .auth(self.auth().await?);
+        let response = self.send(request).await?;
+        #[derive(Deserialize)]
+        struct Event {
+            name: Option<String>,
+            #[serde(rename = "type")]
+            sport: Option<String>,
+            start_date_local: Option<String>,
+            external_id: Option<String>,
+        }
+        let events: Vec<Event> = parse(&response.body)?;
+        Ok(events
+            .into_iter()
+            .filter_map(|e| {
+                let date = e
+                    .start_date_local
+                    .as_deref()
+                    .and_then(|d| d.get(..10))
+                    .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())?;
+                Some(CalendarWorkout {
+                    date,
+                    name: e
+                        .name
+                        .filter(|n| !n.trim().is_empty())
+                        .unwrap_or_else(|| "Planned workout".to_string()),
+                    sport: e.sport,
+                    external_id: e.external_id.filter(|id| !id.is_empty()),
+                })
+            })
+            .collect())
+    }
+
+    /// Put these workouts on the calendar, leaving out any whose `external_id` is already
+    /// there between `first` and `last`. Returns how many were added.
+    pub async fn add_workouts(
+        &self,
+        first: NaiveDate,
+        last: NaiveDate,
+        events: &[NewWorkoutEvent],
+    ) -> Result<usize, SyncError> {
+        let there: Vec<String> = self
+            .calendar_workouts(first, last)
+            .await?
+            .into_iter()
+            .filter_map(|w| w.external_id)
+            .collect();
+        let new: Vec<&NewWorkoutEvent> = events
+            .iter()
+            .filter(|e| !there.contains(&e.external_id))
+            .collect();
+        if new.is_empty() {
+            return Ok(0);
+        }
+        let body = serde_json::to_string(&new)
+            .map_err(|e| SyncError::Unreadable(SERVICE, e.to_string()))?;
+        let request = Request::post(format!("{API}/events/bulk"))
+            .query("upsert", "false")
+            .query("upsertOnUid", "false")
+            .query("updatePlanApplied", "false")
+            .auth(self.auth().await?)
+            .body(Body::Json(body));
+        self.send(request).await?;
+        Ok(new.len())
     }
 }
 
@@ -403,6 +601,100 @@ mod tests {
         assert_eq!(sent[0].query_value("newest"), Some("2026-12-15"));
         assert_eq!(sent[0].query_value("category"), Some("WORKOUT"));
         assert_eq!(sent[1].url, format!("{API}/events/101/download.mrc"));
+    }
+
+    #[tokio::test]
+    async fn the_newest_ride_eftp_is_the_estimate() {
+        let (intervals, transport) = intervals(vec![
+            json(
+                r#"[{"id":"2026-12-14","sportInfo":[{"type":"Ride","eftp":251.4}]},
+                    {"id":"2026-12-16","sportInfo":[{"type":"Run","eftp":300.0},{"type":"Ride","eftp":256.2}]},
+                    {"id":"2026-12-15"}]"#,
+            ),
+            json(r#"[{"id":"2026-12-16","sportInfo":[{"type":"Run","eftp":300.0}]}]"#),
+        ]);
+        let today = NaiveDate::from_ymd_opt(2026, 12, 16).unwrap();
+
+        assert_eq!(intervals.eftp(today).await.unwrap(), Some(256.2));
+        assert_eq!(intervals.eftp(today).await.unwrap(), None);
+
+        let sent = transport.requests();
+        assert_eq!(sent[0].url, format!("{API}/wellness"));
+        assert_eq!(sent[0].query_value("oldest"), Some("2026-12-02"));
+        assert_eq!(sent[0].query_value("newest"), Some("2026-12-16"));
+        assert_eq!(sent[0].query_value("fields"), Some("id,sportInfo"));
+    }
+
+    #[tokio::test]
+    async fn a_week_is_sent_once_with_its_files() {
+        let monday = NaiveDate::from_ymd_opt(2026, 12, 21).unwrap();
+        let sunday = NaiveDate::from_ymd_opt(2026, 12, 27).unwrap();
+        let event = |day: u32, id: &str| {
+            NewWorkoutEvent::ride(
+                NaiveDate::from_ymd_opt(2026, 12, day).unwrap(),
+                "Sweet spot 3x10",
+                "Planned by Indoor Ride",
+                id.to_string(),
+                3600,
+                62,
+                "[COURSE HEADER]\n".to_string(),
+            )
+        };
+        let week = vec![
+            event(22, "indoor-ride-plan-2026-12-22"),
+            event(24, "indoor-ride-plan-2026-12-24"),
+        ];
+        let (intervals, transport) = intervals(vec![
+            json(
+                r#"[{"id":7,"name":"FasCat ride","type":"Ride","start_date_local":"2026-12-23T00:00:00"},
+                    {"id":8,"name":"Sweet spot 3x10","type":"VirtualRide","start_date_local":"2026-12-24T00:00:00","external_id":"indoor-ride-plan-2026-12-24"}]"#,
+            ),
+            json("[]"),
+        ]);
+
+        let added = intervals.add_workouts(monday, sunday, &week).await.unwrap();
+
+        assert_eq!(added, 1);
+        let sent = transport.requests();
+        assert_eq!(sent[0].query_value("oldest"), Some("2026-12-21"));
+        assert_eq!(sent[0].query_value("newest"), Some("2026-12-27"));
+        let bulk = &sent[1];
+        assert_eq!(bulk.method, Method::Post);
+        assert_eq!(bulk.url, format!("{API}/events/bulk"));
+        assert_eq!(bulk.query_value("upsertOnUid"), Some("false"));
+        assert_eq!(bulk.query_value("updatePlanApplied"), Some("false"));
+        let Body::Json(text) = &bulk.body else {
+            panic!("not JSON: {:?}", bulk.body);
+        };
+        let sent: serde_json::Value = serde_json::from_str(text).unwrap();
+        assert_eq!(sent.as_array().unwrap().len(), 1);
+        assert_eq!(sent[0]["start_date_local"], "2026-12-22T00:00:00");
+        assert_eq!(sent[0]["category"], "WORKOUT");
+        assert_eq!(sent[0]["type"], "VirtualRide");
+        assert_eq!(sent[0]["external_id"], "indoor-ride-plan-2026-12-22");
+        assert_eq!(sent[0]["filename"], "Sweet spot 3x10.mrc");
+        assert_eq!(sent[0]["moving_time"], 3600);
+        assert_eq!(sent[0]["icu_training_load"], 62);
+    }
+
+    #[tokio::test]
+    async fn a_week_already_there_sends_nothing() {
+        let day = NaiveDate::from_ymd_opt(2026, 12, 22).unwrap();
+        let week = vec![NewWorkoutEvent::ride(
+            day,
+            "Endurance",
+            "",
+            "indoor-ride-plan-2026-12-22".to_string(),
+            3600,
+            45,
+            String::new(),
+        )];
+        let (intervals, transport) = intervals(vec![json(
+            r#"[{"id":8,"start_date_local":"2026-12-22T00:00:00","external_id":"indoor-ride-plan-2026-12-22"}]"#,
+        )]);
+
+        assert_eq!(intervals.add_workouts(day, day, &week).await.unwrap(), 0);
+        assert_eq!(transport.requests().len(), 1);
     }
 
     #[test]

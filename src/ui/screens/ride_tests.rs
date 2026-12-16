@@ -447,3 +447,69 @@ fn an_ended_ride_shows_claudes_debrief_or_why_it_failed() {
         "the ride is kept to ask again"
     );
 }
+
+#[test]
+fn an_ended_workout_ride_shows_the_plan_against_the_ride() {
+    use crate::recording::types::RideSample;
+    use crate::workouts::shorthand::read_shorthand;
+    let workout =
+        read_shorthand("Warmup\n- 1m 50%\n\nMain 2x\n- 2m 100%\n- 1m 50%", "Test").unwrap();
+    let mut samples = Vec::new();
+    // Warmup, two efforts (the second skipped at 1:00) with rising heart rate, and the
+    // last recovery not ridden.
+    for (seconds, target, power, hr) in [
+        (60, 100, 100, 110),
+        (120, 200, 190, 150),
+        (60, 100, 100, 130),
+        (60, 200, 200, 160),
+    ] {
+        for _ in 0..seconds {
+            let mut sample = RideSample::new(samples.len() as u32);
+            sample.target_power = Some(target);
+            sample.power_watts = Some(power);
+            sample.heart_rate_bpm = Some(hr);
+            sample.cadence_rpm = Some(90);
+            samples.push(sample);
+        }
+    }
+    let mut screen = screen();
+    screen.summary = Some(RideSummary {
+        started_at: None,
+        timer_seconds: 300,
+        elapsed_seconds: 300,
+        distance_meters: 0.0,
+        avg_power: Some(160),
+        max_power: Some(200),
+        normalized_power: Some(170),
+        avg_heart_rate: None,
+        max_heart_rate: None,
+        avg_cadence: Some(90),
+        calories: None,
+        ftp_watts: Some(200),
+        laps: 4,
+    });
+    screen.plan_review = Some(PlanReview::new(
+        &workout,
+        &samples,
+        &[59, 179, 239, 299],
+        200,
+    ));
+    let saved = SaveStatus::Saved("/rides/ride.fit".into());
+    let texts = painted(&mut screen, &view(RidePhase::Ended), &saved);
+    for needle in [
+        "Planned and ridden",
+        "3 of 5 steps done.",
+        "Heart-rate drift, Main, 2m 100%: 150 to 160 bpm over 2 rounds (+10 bpm), 1% more beats per watt.",
+        "Warmup",
+        "Of target",
+        "Back to Home",
+    ] {
+        assert_shows(&texts, needle);
+    }
+    // The rows further down scroll; their text:
+    let steps = &screen.plan_review.as_ref().unwrap().debrief.steps;
+    assert_eq!(steps[1].label, "Main, round 1 of 2");
+    assert_eq!(steps[1].compliance_percent, Some(95.0));
+    assert_eq!(ridden_text(&steps[3]), "1:00 of 2:00 (skipped)");
+    assert_eq!(ridden_text(&steps[4]), "not ridden");
+}

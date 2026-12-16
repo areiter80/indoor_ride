@@ -115,8 +115,8 @@ fixes land (see `HANDOFF.md`), such lines fail to parse with a clear error.
     workouts/originals/    imported .mrc/.erg/.fit files, kept as received
     workouts/garmin/       garmin_pull.py --out target (its raw/ folder is ignored)
     rides/                 .fit activity files
+    ftp-history.csv        each FTP change: date, watts, where it came from
   ```
-  Phase 9 adds an FTP history file.
 - **Plain files are the source of truth, and there is no library database.** The app
   reads the workout and ride files at startup and keeps what it needs in memory. Add a
   cache only if startup gets noticeably slow.
@@ -592,6 +592,33 @@ on Windows, macOS and Linux.
   ride data supports it; the user approves.
 - **Weekly planner:** given a TSS target and available days and durations, propose a
   week from the library. The user approves before anything is scheduled.
+- **Decisions (2026-12-16):** an approved week goes to the intervals.icu calendar, as
+  `WORKOUT` events of type `VirtualRide` with the workout's `.mrc` (fuelplan matches
+  planned and completed rides by sport and day, and rides upload as `VirtualRide`). FTP
+  suggestions come from intervals.icu's eFTP, when it's at least 2% above the app's FTP;
+  the app never writes the FTP to intervals.icu.
+- **Status (2026-12-16):** built; waiting for `docs/phase9-planning.md` on the Mac.
+  - **Debrief** (`src/metrics/debrief.rs`, the ride end screen): each step's ridden
+    time, target, power, percent of target (power against the recorded target, or the
+    planned watts), heart rate and cadence; a step cut short is "skipped", one the ride
+    ended in is "ride ended". Heart-rate drift: for each block repeated at least twice,
+    its hardest step's heart rate over the second half of each round, as beats per watt,
+    last round against the first. The chart is the plan, each step as long as it was
+    ridden, with 10-second power over it. The AI debrief uses the same step split.
+  - **FTP** (`src/storage/ftp_history.rs`, `src/metrics/ftp.rs`): `ftp-history.csv` gets
+    a row whenever the FTP differs from its last row (at start, on a Settings save, after
+    a hand edit, on an accepted suggestion). eFTP is read from
+    `GET /athlete/0/wellness?fields=id,sportInfo` (the newest day's `Ride` entry), at
+    most every 30 minutes while Home shows. A declined value is kept in `local.toml`.
+  - **Planner** (`src/metrics/planner.rs`, `src/ui/screens/planner.rs`): candidates are
+    library workouts with fixed lengths and power targets. Each free day gets the stress
+    still to plan times its share of the minutes left; the pick is the unused workout
+    that fits with the closest TSS, with a hard one (IF ≥ `hard_intensity_percent`) the
+    day after another counted 50% of the share further away. The week's calendar is
+    read first (`GET /events?category=WORKOUT`); days with a ride on it are left out.
+    Sending lists the week again and posts only events whose `external_id`
+    (`indoor-ride-plan-<date>`) isn't there to
+    `POST /events/bulk?upsert=false&upsertOnUid=false&updatePlanApplied=false`.
 
 ### Phase 10 — Optional extras
 - **OpenBikeControl** over Bluetooth instead of BikeControl's keyboard mode.

@@ -8,15 +8,19 @@ use egui::{Button, Color32, CornerRadius, Frame, Margin, RichText, Ui, WidgetTex
 
 use crate::ai::Job;
 
+use crate::metrics::debrief::{debrief, power_line, Outcome, RideDebrief, StepResult};
 use crate::metrics::workout_stats::{ZoneBounds, ZONE_NAMES};
 use crate::recording::fit_summary::RideSummary;
+use crate::recording::types::RideSample;
 use crate::ride::{NextStep, RidePhase, RideView, TrainerHold, WorkoutProgress};
 use crate::storage::key_map::key_label;
 use crate::storage::settings::{KeySettings, RideKey};
+use crate::ui::chart::{ridden_segments, ride_chart, Segment};
 use crate::ui::format::clock;
 use crate::ui::keys;
 use crate::ui::screens::ride_summary::summary_grid;
 use crate::ui::upload_status::{show_lines, UploadLine};
+use crate::workouts::types::Workout;
 
 /// What the rider asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,6 +99,52 @@ pub struct RideScreen {
     pub debrief: Option<Debrief>,
     /// Where the saved ride's uploads are, under the totals; set by the app.
     pub uploads: Vec<UploadLine>,
+    /// A workout ride's plan against what was ridden, once it has ended.
+    pub plan_review: Option<PlanReview>,
+}
+
+/// A workout ride, planned against ridden: the steps, the heart-rate drift and the chart.
+#[derive(Debug, Clone)]
+pub struct PlanReview {
+    pub debrief: RideDebrief,
+    segments: Vec<Segment>,
+    power: Vec<(f64, f64)>,
+    ftp_watts: u16,
+}
+
+/// The chart's power line averages this many seconds.
+const POWER_LINE_SECONDS: usize = 10;
+
+impl PlanReview {
+    /// The review of a finished ride of `workout` (see `FinishedRide::lap_ends`).
+    pub fn new(
+        workout: &Workout,
+        samples: &[RideSample],
+        lap_ends: &[u32],
+        ftp_watts: u16,
+    ) -> Self {
+        let debrief = debrief(workout, samples, lap_ends, ftp_watts);
+        let ridden: Vec<u32> = debrief.steps.iter().map(|s| s.ridden_seconds).collect();
+        let mut segments = ridden_segments(workout, ftp_watts, &ridden);
+        // The riding after the workout, with no plan.
+        if debrief.after_seconds > 0 {
+            let start = segments.last().map_or(0.0, |s| s.start + s.width);
+            segments.push(Segment {
+                source: 0,
+                start,
+                width: f64::from(debrief.after_seconds),
+                shape: crate::ui::chart::Level::FreeRide,
+                is_lap: false,
+                text: "after the workout".to_string(),
+            });
+        }
+        Self {
+            debrief,
+            segments,
+            power: power_line(samples, ftp_watts, POWER_LINE_SECONDS),
+            ftp_watts,
+        }
+    }
 }
 
 impl RideScreen {
@@ -108,6 +158,7 @@ impl RideScreen {
             summary: None,
             debrief: None,
             uploads: Vec::new(),
+            plan_review: None,
         }
     }
 
@@ -179,8 +230,15 @@ impl RideScreen {
         {
             summary_grid(ui, summary, medium * 0.6);
             show_lines(ui, &self.uploads, small * 1.1);
-            self.show_debrief(ui, small, actions);
             self.messages_and_controls(ui, view, save, small, actions);
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    self.show_debrief(ui, small, actions);
+                    if let Some(review) = &self.plan_review {
+                        show_plan_review(ui, review, &self.zones, small);
+                    }
+                });
             return;
         }
 
@@ -439,6 +497,121 @@ impl RideScreen {
             RideKey::DismissMessages => Some(RideAction::DismissMessages),
         }
     }
+}
+
+/// The plan against the ride: how many steps were done, the chart, the heart-rate drift
+/// of repeated efforts, and each step.
+fn show_plan_review(ui: &mut Ui, review: &PlanReview, zones: &ZoneBounds, small: f32) {
+    let debrief = &review.debrief;
+    let (done, steps) = debrief.done();
+    ui.add_space(8.0);
+    ui.label(RichText::new("Planned and ridden").size(small).strong());
+    ui.label(RichText::new(format!("{done} of {steps} steps done.")).size(small * 0.8));
+    ride_chart(
+        ui,
+        &review.segments,
+        &review.power,
+        review.ftp_watts,
+        zones,
+        small * 6.0,
+    );
+    ui.label(
+        RichText::new(
+            "Blocks: the plan, as long as each step was ridden. Line: your power (10 s).",
+        )
+        .size(small * 0.6),
+    );
+    for drift in &debrief.drifts {
+        ui.label(RichText::new(drift_line(drift)).size(small * 0.8));
+    }
+    ui.add_space(4.0);
+    let text = |value: String| RichText::new(value).size(small * 0.7);
+    egui::Grid::new("plan-review")
+        .striped(true)
+        .spacing([small * 0.8, 2.0])
+        .show(ui, |ui| {
+            for heading in [
+                "#",
+                "Step",
+                "Plan",
+                "Ridden",
+                "Target",
+                "Power",
+                "Of target",
+                "HR",
+                "Cadence",
+            ] {
+                ui.label(text(heading.to_string()).strong());
+            }
+            ui.end_row();
+            for step in &debrief.steps {
+                ui.label(text(step.number.to_string()));
+                ui.label(text(step.label.clone()));
+                ui.label(text(step.plan.clone()));
+                ui.label(text(ridden_text(step)));
+                ui.label(text(watts(step.target_watts.or(step.planned_watts))));
+                ui.label(text(watts(step.power_watts)));
+                ui.label(text(
+                    step.compliance_percent
+                        .map_or_else(|| "--".to_string(), |p| format!("{p:.0}%")),
+                ));
+                ui.label(text(rounded(step.heart_rate_bpm)));
+                ui.label(text(rounded(step.cadence_rpm)));
+                ui.end_row();
+            }
+        });
+    if debrief.after_seconds > 0 {
+        ui.label(text(format!(
+            "Then {} after the workout.",
+            clock(debrief.after_seconds)
+        )));
+    }
+}
+
+/// How long a step was ridden, and how it ended if not as planned.
+fn ridden_text(step: &StepResult) -> String {
+    let ridden = clock(step.ridden_seconds);
+    match (step.outcome, step.planned_seconds) {
+        (Outcome::NotRidden, _) => "not ridden".to_string(),
+        (Outcome::EndedDuring, Some(planned)) => {
+            format!("{ridden} of {} (ride ended)", clock(planned))
+        }
+        (Outcome::EndedDuring, None) => format!("{ridden} (ride ended)"),
+        (Outcome::SkippedEarly, Some(planned)) => {
+            format!("{ridden} of {} (skipped)", clock(planned))
+        }
+        _ => ridden,
+    }
+}
+
+/// e.g. "Main Set, 3m 100%: heart rate 150 to 165 bpm over 3 rounds (+15 bpm), 11% more
+/// beats per watt."
+pub fn drift_line(drift: &crate::metrics::debrief::Drift) -> String {
+    let (first, last) = (drift.rounds[0], drift.rounds[drift.rounds.len() - 1]);
+    let per_watt = if drift.change_percent.abs() < 0.5 {
+        "the same beats per watt".to_string()
+    } else if drift.change_percent > 0.0 {
+        format!("{:.0}% more beats per watt", drift.change_percent)
+    } else {
+        format!("{:.0}% fewer beats per watt", -drift.change_percent)
+    };
+    format!(
+        "Heart-rate drift, {}, {}: {:.0} to {:.0} bpm over {} rounds ({:+.0} bpm), {per_watt}.",
+        drift.block,
+        drift.plan,
+        first.heart_rate_bpm,
+        last.heart_rate_bpm,
+        drift.rounds.len(),
+        drift.change_bpm
+    )
+}
+
+fn watts(value: Option<f64>) -> String {
+    value.map_or_else(|| "--".to_string(), |w| format!("{w:.0} W"))
+}
+
+fn rounded(value: Option<f64>) -> String {
+    value.map_or_else(|| "--".to_string(), |v| format!("{v:.0}"))
 }
 
 /// A button big enough to hit from the bike.

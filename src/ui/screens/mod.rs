@@ -2,6 +2,7 @@
 pub mod builder;
 pub mod data_folder;
 pub mod home;
+pub mod planner;
 pub mod ride;
 pub mod ride_history;
 pub mod ride_setup;
@@ -14,8 +15,9 @@ pub mod workout_library;
 pub use crate::recording::types::ExportFormat;
 pub use builder::{BuilderAction, BuilderScreen};
 pub use data_folder::{DataFolderAction, DataFolderScreen};
-pub use home::HomeScreen;
-pub use ride::{Debrief, RideAction, RideScreen, SaveStatus};
+pub use home::{FtpBanner, HomeAction, HomeScreen};
+pub use planner::{PlanEntry, PlannerAction, PlannerScreen};
+pub use ride::{Debrief, PlanReview, RideAction, RideScreen, SaveStatus};
 pub use ride_history::{RideHistoryAction, RideHistoryScreen};
 pub use ride_setup::{RideSetupAction, RideSetupScreen};
 pub use ride_summary::{RideSummaryAction, RideSummaryScreen};
@@ -50,4 +52,6 @@ pub enum Screen {
     Builder,
     /// intervals.icu and Strava
     Uploads,
+    /// Planning a week of workouts
+    Planner,
 }

@@ -29,6 +29,8 @@ pub struct Settings {
     pub ai: AiSettings,
     pub intervals: IntervalsSettings,
     pub strava: StravaSettings,
+    pub ftp: FtpSettings,
+    pub planner: PlannerSettings,
     /// Phase 4's resistance mode, which the virtual gears replaced: still read, so an
     /// older file loads, and never written again.
     #[serde(rename = "resistance", skip_serializing)]
@@ -350,6 +352,46 @@ pub struct StravaSettings {
     pub client_id: Option<u64>,
 }
 
+/// FTP suggestions from intervals.icu's eFTP.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct FtpSettings {
+    /// Suggest raising the FTP when intervals.icu's eFTP is at least this many percent
+    /// above it.
+    pub suggest_above_percent: u8,
+}
+
+impl Default for FtpSettings {
+    fn default() -> Self {
+        Self {
+            suggest_above_percent: 2,
+        }
+    }
+}
+
+/// The weekly planner's starting values, which the planner screen can change per week.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct PlannerSettings {
+    /// The week's training-stress target.
+    pub weekly_tss: u16,
+    /// Minutes free to ride each day, Monday first; 0 is a rest day.
+    pub day_minutes: [u16; 7],
+    /// A workout at or above this intensity factor (% of FTP) counts as hard; the planner
+    /// avoids hard days back to back.
+    pub hard_intensity_percent: u8,
+}
+
+impl Default for PlannerSettings {
+    fn default() -> Self {
+        Self {
+            weekly_tss: 350,
+            day_minutes: [0, 60, 60, 0, 60, 90, 90],
+            hard_intensity_percent: 85,
+        }
+    }
+}
+
 impl Default for RiderSettings {
     fn default() -> Self {
         Self {
@@ -661,6 +703,31 @@ impl Settings {
             return invalid(format!(
                 "ai.model is \"{model}\"; it must be a Claude model name like \"{}\"",
                 AiSettings::default().model
+            ));
+        }
+        if !(1..=20).contains(&self.ftp.suggest_above_percent) {
+            return invalid(format!(
+                "ftp.suggest_above_percent is {}; it must be between 1 and 20",
+                self.ftp.suggest_above_percent
+            ));
+        }
+        let planner = &self.planner;
+        if !(10..=2000).contains(&planner.weekly_tss) {
+            return invalid(format!(
+                "planner.weekly_tss is {}; it must be between 10 and 2000",
+                planner.weekly_tss
+            ));
+        }
+        if planner.day_minutes.iter().any(|m| *m > 480) {
+            return invalid(format!(
+                "planner.day_minutes is {:?}; each day must be at most 480 minutes",
+                planner.day_minutes
+            ));
+        }
+        if !(60..=120).contains(&planner.hard_intensity_percent) {
+            return invalid(format!(
+                "planner.hard_intensity_percent is {}; it must be between 60 and 120",
+                planner.hard_intensity_percent
             ));
         }
         if self.strava.client_id == Some(0) {
@@ -985,6 +1052,37 @@ impl Settings {
             Some(id) => text.push_str(&format!("client_id = {id}\n")),
             None => text.push_str("# client_id = 12345\n"),
         }
+        text.push_str("\n[ftp]\n");
+        text.push_str(
+            "# Suggest raising your FTP when intervals.icu's eFTP is at least this many percent\n\
+             # above it. You approve each change; every change is kept in ftp-history.csv.\n",
+        );
+        text.push_str(&format!(
+            "suggest_above_percent = {}\n",
+            self.ftp.suggest_above_percent
+        ));
+        text.push_str("\n[planner]\n");
+        text.push_str(
+            "# The weekly planner's starting values; you can change them for each week.\n",
+        );
+        text.push_str("# The week's training-stress (TSS) target.\n");
+        text.push_str(&format!("weekly_tss = {}\n", self.planner.weekly_tss));
+        text.push_str("# Minutes free to ride each day, Monday to Sunday; 0 is a rest day.\n");
+        let minutes: Vec<String> = self
+            .planner
+            .day_minutes
+            .iter()
+            .map(u16::to_string)
+            .collect();
+        text.push_str(&format!("day_minutes = [{}]\n", minutes.join(", ")));
+        text.push_str(
+            "# Workouts at or above this intensity (% of FTP) are hard; the planner avoids\n\
+             # hard days back to back.\n",
+        );
+        text.push_str(&format!(
+            "hard_intensity_percent = {}\n",
+            self.planner.hard_intensity_percent
+        ));
         text
     }
 
@@ -1158,6 +1256,20 @@ mod tests {
         assert!(on.strava.enabled);
         assert_eq!(on.strava.client_id, Some(98765));
 
+        let err = Settings::from_toml("[ftp]\nsuggest_above_percent = 0\n").unwrap_err();
+        assert!(
+            err.to_string().contains("ftp.suggest_above_percent"),
+            "{err}"
+        );
+        let err =
+            Settings::from_toml("[planner]\nday_minutes = [0, 0, 0, 0, 0, 0, 600]\n").unwrap_err();
+        assert!(err.to_string().contains("planner.day_minutes"), "{err}");
+        let planned = Settings::from_toml(
+            "[planner]\nweekly_tss = 420\nday_minutes = [60, 0, 60, 0, 60, 120, 120]\n",
+        )
+        .unwrap();
+        assert_eq!(planned.planner.weekly_tss, 420);
+        assert_eq!(Settings::from_toml(&planned.to_toml()).unwrap(), planned);
         let err = Settings::from_toml("[strava]\nclient_id = 0\n").unwrap_err();
         assert!(err.to_string().contains("strava.client_id"), "{err}");
         for secret in [

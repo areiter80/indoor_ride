@@ -4,6 +4,7 @@
 
 use super::api::{user_turn, AiError, Effort, Request};
 use super::client::Claude;
+use crate::metrics::debrief::{average, labelled_steps, split_at_laps};
 use crate::recording::fit_summary::RideSummary;
 use crate::recording::types::RideSample;
 use crate::workouts::shorthand::step_text;
@@ -93,36 +94,6 @@ pub fn ride_report(ride: &RideToDebrief<'_>) -> String {
     text
 }
 
-/// Each step in riding order, labelled with its block and repeat.
-fn labelled_steps(workout: &Workout) -> Vec<(String, &Step)> {
-    let mut steps = Vec::new();
-    for block in &workout.blocks {
-        let name = block.name.clone().unwrap_or_else(|| "Block".to_string());
-        for round in 1..=block.repeat {
-            let label = if block.repeat > 1 {
-                format!("{name}, round {round} of {}", block.repeat)
-            } else {
-                name.clone()
-            };
-            steps.extend(block.steps.iter().map(|step| (label.clone(), step)));
-        }
-    }
-    steps
-}
-
-/// The samples of each step, then any after the last lap.
-fn split_at_laps<'a>(samples: &'a [RideSample], lap_ends: &[u32]) -> Vec<&'a [RideSample]> {
-    let mut parts = Vec::new();
-    let mut start = 0;
-    for &end in lap_ends {
-        let stop = start + samples[start..].partition_point(|s| s.elapsed_seconds <= end);
-        parts.push(&samples[start..stop]);
-        start = stop;
-    }
-    parts.push(&samples[start..]);
-    parts
-}
-
 fn plan_text(step: &Step, ftp: u16) -> String {
     let mut text = step_text(step);
     match step.target.watts_at(ftp, 0.5) {
@@ -180,14 +151,6 @@ fn totals(ride: &RideToDebrief<'_>) -> String {
         figures.push(format!("heart rate average {hr:.0} bpm, max {max}"));
     }
     format!("{}.", figures.join("; "))
-}
-
-/// The average of the readings there are.
-fn average<T: Into<f64>>(values: impl Iterator<Item = Option<T>>) -> Option<f64> {
-    let (sum, count) = values
-        .flatten()
-        .fold((0.0, 0u32), |(sum, count), v| (sum + v.into(), count + 1));
-    (count > 0).then(|| sum / f64::from(count))
 }
 
 /// `4:05` or `1:02:05`.

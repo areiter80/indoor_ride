@@ -18,7 +18,7 @@ use uuid::Uuid;
 
 use super::error::{Service, SyncError};
 use super::http::{Https, Transport};
-use super::intervals::{Intervals, PlannedWorkout, Uploaded};
+use super::intervals::{CalendarWorkout, Intervals, NewWorkoutEvent, PlannedWorkout, Uploaded};
 use super::oauth::Callback;
 use super::queue::{self, Enabled, RideUploads, Shown, Upload, UploadState};
 use super::strava::{Strava, StravaUpload};
@@ -392,6 +392,49 @@ impl SyncService {
         }
         let shared = Arc::clone(&self.shared);
         self.spawn(async move { shared.intervals().download_workout(event_id).await })
+    }
+
+    /// intervals.icu's estimate of the rider's FTP (eFTP), in watts, if it has one.
+    pub fn eftp(&self, today: NaiveDate) -> Job<Option<f64>> {
+        if !self.enabled().intervals {
+            return Job::done(Err(SyncError::Off(Service::Intervals)));
+        }
+        let shared = Arc::clone(&self.shared);
+        self.spawn(async move { shared.intervals().eftp(today).await })
+    }
+
+    /// The workouts on the rider's intervals.icu calendar from `first` to `last`.
+    pub fn calendar_workouts(
+        &self,
+        first: NaiveDate,
+        last: NaiveDate,
+    ) -> Job<Vec<CalendarWorkout>> {
+        if !self.enabled().intervals {
+            return Job::done(Err(SyncError::Off(Service::Intervals)));
+        }
+        let shared = Arc::clone(&self.shared);
+        self.spawn(async move { shared.intervals().calendar_workouts(first, last).await })
+    }
+
+    /// Put a planned week on the rider's intervals.icu calendar; how many were added.
+    pub fn add_workouts(
+        &self,
+        first: NaiveDate,
+        last: NaiveDate,
+        events: Vec<NewWorkoutEvent>,
+    ) -> Job<usize> {
+        if !self.enabled().intervals {
+            return Job::done(Err(SyncError::Off(Service::Intervals)));
+        }
+        let shared = Arc::clone(&self.shared);
+        self.spawn(async move {
+            let added = shared
+                .intervals()
+                .add_workouts(first, last, &events)
+                .await?;
+            tracing::info!("{added} planned rides added to intervals.icu");
+            Ok(added)
+        })
     }
 
     fn write(&self, name: SecretName, secret: Option<Secret>) -> Job<()> {

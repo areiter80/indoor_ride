@@ -10,6 +10,16 @@ pub fn clock(seconds: u32) -> String {
     }
 }
 
+/// Rounded to the minute: `45 min`, `1 h`, `1 h 30 min`.
+pub fn format_duration_short(seconds: u32) -> String {
+    let minutes = (seconds + 30) / 60;
+    match (minutes / 60, minutes % 60) {
+        (0, m) => format!("{m} min"),
+        (h, 0) => format!("{h} h"),
+        (h, m) => format!("{h} h {m} min"),
+    }
+}
+
 /// A value with its unit, or "--" without one.
 pub fn with_unit<T: std::fmt::Display>(value: Option<T>, unit: &str) -> String {
     value.map_or_else(|| "--".to_string(), |v| format!("{v} {unit}"))
@@ -25,6 +35,13 @@ mod tests {
         assert_eq!(clock(65), "1:05");
         assert_eq!(clock(3600), "1:00:00");
         assert_eq!(clock(36_061), "10:01:01");
+    }
+
+    #[test]
+    fn short_durations_round_to_the_minute() {
+        assert_eq!(format_duration_short(2700), "45 min");
+        assert_eq!(format_duration_short(3590), "1 h");
+        assert_eq!(format_duration_short(5400), "1 h 30 min");
     }
 
     #[test]

@@ -75,6 +75,8 @@ pub enum Body {
         fields: Vec<(String, String)>,
         file: FilePart,
     },
+    /// `application/json`.
+    Json(String),
 }
 
 /// One HTTPS request.
@@ -250,6 +252,9 @@ impl Transport for Https {
                     .map_err(|e| Unreached::Failed(e.without_url().to_string()))?;
                 builder.multipart(form.part(file.field, part))
             }
+            Body::Json(text) => builder
+                .header(reqwest::header::CONTENT_TYPE, "application/json")
+                .body(text),
         };
         let response = builder.send().await.map_err(unreached)?;
         let status = response.status().as_u16();
