@@ -583,7 +583,9 @@ impl BuilderScreen {
                 } else {
                     "Change it"
                 };
-                let ask = ui.add_enabled(!self.ask.trim().is_empty(), Button::new(label));
+                let ask = ui
+                    .add_enabled(!self.ask.trim().is_empty(), Button::new(label))
+                    .on_disabled_hover_text("Describe the workout first.");
                 if ask.clicked() {
                     self.error = None;
                     self.notice = None;

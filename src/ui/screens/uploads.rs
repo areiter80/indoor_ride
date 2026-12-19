@@ -12,6 +12,9 @@ use crate::sync::strava::{check_client_id, check_client_secret};
 use crate::sync::{Job, SyncError};
 use crate::ui::widgets::error_text;
 
+/// Why a button is greyed out while a key check or save is running.
+const WAIT: &str = "Wait until the current check finishes.";
+
 /// What the rider asked for.
 #[derive(Debug, Clone, PartialEq)]
 pub enum UploadsAction {
@@ -343,7 +346,11 @@ impl UploadsScreen {
             Err(_) => true,
         };
         ui.horizontal(|ui| {
-            if ui.add_enabled(changed, Button::new("Save")).clicked() {
+            if ui
+                .add_enabled(changed, Button::new("Save"))
+                .on_disabled_hover_text("Nothing has changed since the last save.")
+                .clicked()
+            {
                 match &edited {
                     Ok(_) => action = UploadsAction::Save,
                     Err(why) => self.form_error = Some(why.clone()),
@@ -388,6 +395,7 @@ impl UploadsScreen {
             let has_key = saved.is_some_and(|s| s.intervals_key);
             if ui
                 .add_enabled(!busy && has_key, Button::new("Remove key"))
+                .on_disabled_hover_text(if busy { WAIT } else { "No key is saved." })
                 .clicked()
             {
                 action = UploadsAction::RemoveIntervalsKey;
@@ -436,6 +444,7 @@ impl UploadsScreen {
             let has_secret = saved.is_some_and(|s| s.strava_secret);
             if ui
                 .add_enabled(!busy && has_secret, Button::new("Remove secret"))
+                .on_disabled_hover_text(if busy { WAIT } else { "No secret is saved." })
                 .clicked()
             {
                 action = UploadsAction::RemoveStravaSecret;
@@ -451,6 +460,15 @@ impl UploadsScreen {
         let ready = self.saved_switches.strava
             && self.saved_switches.client_id.is_some()
             && saved.is_some_and(|s| s.strava_secret);
+        let why_not_connect = if busy {
+            WAIT
+        } else if !self.saved_switches.strava {
+            "Turn on Strava uploads and save first."
+        } else if self.saved_switches.client_id.is_none() {
+            "Save the Strava client ID first."
+        } else {
+            "Save the Strava client secret first."
+        };
         ui.horizontal(|ui| {
             let connect = if connected {
                 "Connect again"
@@ -459,6 +477,7 @@ impl UploadsScreen {
             };
             if ui
                 .add_enabled(!busy && ready, Button::new(connect))
+                .on_disabled_hover_text(why_not_connect)
                 .clicked()
             {
                 action = UploadsAction::ConnectStrava;

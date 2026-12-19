@@ -351,6 +351,13 @@ impl PlannerScreen {
                 && self.picks.iter().any(Option::is_some);
             if ui
                 .add_enabled(can_send, egui::Button::new("Send to intervals.icu"))
+                .on_disabled_hover_text(if self.sending {
+                    "Sending now."
+                } else if !matches!(self.calendar, Calendar::Ready(_)) {
+                    "The intervals.icu calendar hasn't loaded."
+                } else {
+                    "Pick at least one workout first."
+                })
                 .clicked()
             {
                 action = PlannerAction::Send;

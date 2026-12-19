@@ -10,6 +10,9 @@ use crate::ride::plan::RideChoice;
 use super::Screen;
 use crate::ui::widgets::error_text;
 
+/// Why the trainer-controlled ride buttons are greyed out.
+const NO_TRAINER: &str = "Connect the trainer first (Sensors).";
+
 /// What the rider asked for this frame.
 #[derive(Debug, Clone)]
 pub enum RideSetupAction {
@@ -98,7 +101,9 @@ impl RideSetupScreen {
                     .range(50..=self.max_watts)
                     .suffix(" W"),
             );
-            let ride = ui.add_enabled(self.trainer_connected, egui::Button::new("Ride in ERG"));
+            let ride = ui
+                .add_enabled(self.trainer_connected, egui::Button::new("Ride in ERG"))
+                .on_disabled_hover_text(NO_TRAINER);
             if ride.clicked() {
                 *action = RideSetupAction::Start(RideChoice::FixedPower(self.fixed_watts));
             }
@@ -107,7 +112,9 @@ impl RideSetupScreen {
         ui.add_space(16.0);
         ui.label(RichText::new("Gears").strong());
         ui.label("Shift and set the grade from the keyboard; your cadence and gear set the power.");
-        let gears = ui.add_enabled(self.trainer_connected, egui::Button::new("Ride in gears"));
+        let gears = ui
+            .add_enabled(self.trainer_connected, egui::Button::new("Ride in gears"))
+            .on_disabled_hover_text(NO_TRAINER);
         if gears.clicked() {
             *action = RideSetupAction::Start(RideChoice::Gears);
         }
@@ -121,10 +128,12 @@ impl RideSetupScreen {
                     .range(TARGET_BPM)
                     .suffix(" bpm"),
             );
-            let ride = ui.add_enabled(
-                self.trainer_connected,
-                egui::Button::new("Ride to heart rate"),
-            );
+            let ride = ui
+                .add_enabled(
+                    self.trainer_connected,
+                    egui::Button::new("Ride to heart rate"),
+                )
+                .on_disabled_hover_text(NO_TRAINER);
             if ride.clicked() {
                 *action = RideSetupAction::Start(RideChoice::HeartRate(self.heart_rate_bpm));
             }
