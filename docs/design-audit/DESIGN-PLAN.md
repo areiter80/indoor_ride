@@ -163,18 +163,43 @@ Steps 3.1-3.11 are done, one commit each. All checks pass, including Windows cli
 0. **Ride keys versus a focused button (F0, safety).** Space (pause) also clicks whichever ride button has keyboard focus, so a focused "Skip step" would pause and skip on one press; arrows also move focus. I'd check it on the Mac first: click "Skip step" with the mouse, then press Space. A fix (make ride buttons unfocusable, or stop egui's focus keys on the ride screen) changes input handling. I recommend doing this before any design work.
    **Done (2026-12-19, approved):** while a ride is under way (waiting, riding, paused or link lost), the ride screen clears keyboard focus every frame and keeps Space and Enter from reaching its buttons, so only the key map acts on keys. The mouse and VoiceOver still press the buttons; once the ride has ended, the summary screen works with the keyboard as before. Confirmed on the KICKR on 2026-12-19. A test tabs or arrows onto each button, presses Space or Enter, and checks that only the key map's action comes out.
 1. **A Back control on Settings** (F19). It would trigger the existing Cancel action, but it adds a navigation path, so it's routing.
+   **Done (2026-12-19, approved):** Back at the top left. Back, Esc and Cmd+[ leave at once when nothing changed; otherwise the save bar asks "Save your changes before leaving?" (Save, Don't save, Keep editing).
 2. **A "System" appearance option** that follows macOS Light/Dark (HIG `dark-mode`; `theme.rs` already has `detect_system_theme`). Needs a new `Theme` variant in `settings.toml`: a data-model change.
+   **Done (2026-12-19, approved):** `theme = "system"` ("Match the system" in Settings) sets both themes and lets egui follow the macOS appearance as it changes. The `dark-light` crate went with item 3.
 3. **Remove unused upstream theme code** in `theme.rs` (`ThemeMonitor`, `blend_visuals`, `lerp_color`, the T05x/T06x comments, `DarkTheme`/`LightTheme` structs if folded into the new tokens). They're public items of the `rustride` library crate.
+   **Done (2026-12-19, approved):** `ThemeMonitor`, `blend_visuals`, `lerp_color`, `detect_system_theme`, the T05x/T06x comments and the `dark-light` dependency are gone. `DarkTheme`/`LightTheme` stay: they hold the tokens.
 4. **Copy that tests assert:** the duplicated "What the keychain holds couldn't be read." on Uploads (`uploads.rs:365`, asserted at `:660`); "Upload" on the summary (`upload_status.rs:118`, asserted at `:195`, `:201`); "No trainer is connected, so only a free ride is possible." (asserted in ride-setup tests). Any rewording changes a test.
+   **Done (2026-12-19, approved):** "Not known: the keychain couldn't be read (see above).", "Upload now", and "No trainer connected, so only a free ride is possible. To ride a workout, connect the trainer in [Sensors]". Tests changed with them.
 5. **"?" date and raw parser text for a broken ride in History** (F18): the text comes from the `.fit` reader's error, so a friendlier message needs a change outside `src/ui/`.
+   **Done (2026-12-19, approved):** the row is dated from the file name and reads "<title>: can't be read (open it to see why)"; opening it still shows the reader's error.
 6. **Keyboard shortcuts for navigation** (Cmd+, for Settings, Cmd+[ for Back) and **menu-bar items** (HIG `the-menu-bar`): new input handling.
+   **Done in part (2026-12-19, approved):** Cmd+, opens Settings and Cmd+[ goes back (as Esc, or the builder's Back), on every screen but the ride. Menu-bar items are not done: egui has no native macOS menu bar.
 7. **Sidebar navigation** instead of the Home hub (suggested by the macOS skill): a routing change. My recommendation is to keep the hub (see the audit's "where skills disagree").
+   **Declined (2026-12-19).**
 8. **Full screen for rides** (HIG `going-full-screen`): new window behaviour.
+   **Declined (2026-12-19):** the window's green button already does it.
 9. **A clearer keychain-refused message** with a recovery step (F13): the text is built in `src/secrets.rs`.
+   **Done (2026-12-19, approved):** a refusal from the keychain ends with the next step (on macOS: enter the login password and click Always Allow, or check that the login keychain is unlocked).
 10. **Escape on Settings** silently drops an unsaved draft (`app.rs:1653-1658`); asking first, or saving, is a behaviour change.
+   **Done (2026-12-19, approved):** with item 1, Esc asks first when anything is unsaved; Esc again answers Keep editing.
 11. **One focusable row per workout** in Library and History instead of per-cell buttons inside `show_rows`, so Tab and VoiceOver move by workout.
+   **Done (2026-12-19, approved):** Library and History rows are one widget each (`widgets::table_row`), drawn without `show_rows` so every row is reachable. Tab reaches the list, Up and Down move row by row (and choose, in the Library), a screen reader hears the name and each column. Also asked for: a double-click on a workout rides it in ERG when the trainer is connected.
 12. **Keyboard-reachable chart detail** (step selection), since the hover tooltip is mouse-only.
+   **Done (2026-12-19, approved):** Tab reaches a workout chart; Left, Right, Home and End choose a step, outlined and described as on hover, and told to a screen reader.
 13. **The detail pane's zone table as a `Grid`** (3.3): a library test asserts the zone lines as padded text ("Z1 Active Recovery    0-55%      28m"), so laying them out in columns changes what it checks.
+   **Done (2026-12-19, approved):** zone, range and time in grid columns, numbers right-aligned, in the Library and the builder.
+
+### Check on the Mac (approval items)
+
+Pull and run as usual (`git pull`, then `cargo run --release`). No step changes trainer control.
+
+1. **Settings, Back:** open Settings and press **⬅ Back** without changing anything: Home at once. Change the name, press Esc: the bar asks "Save your changes before leaving?". Esc again: Keep editing. **Don't save**: Home, and the old name is back when you reopen Settings.
+2. **Match the system:** Settings → Theme → **Match the system**, Save. Switch macOS between Light and Dark (System Settings → Appearance): the app follows within a second or two.
+3. **Shortcuts:** Cmd+, from Home or the Library opens Settings; Cmd+[ goes back. During a ride neither does anything.
+4. **Library keys and double-click:** in Workouts, Tab until a row is outlined; Up and Down move through the list and the preview follows. With the KICKR connected, double-click a workout: the ride starts waiting for you to pedal, as **Ride in ERG** does. With it off, a double-click only chooses.
+5. **History:** Tab to the list, Up and Down move, Enter opens the ride.
+6. **Chart:** Tab onto the workout chart in the Library preview; Left and Right outline each step and show its detail.
+7. **VoiceOver (optional):** a Library row reads the name and each column; the chart reads the chosen step.
 
 ## Open questions
 
