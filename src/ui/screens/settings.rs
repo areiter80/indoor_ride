@@ -13,7 +13,7 @@ use crate::storage::config::{Theme, Units, UserProfile};
 use crate::storage::ftp_history::FtpChange;
 use crate::storage::key_map::key_label;
 use crate::storage::settings::{KeySettings, RideKey};
-use crate::ui::widgets::error_text;
+use crate::ui::widgets::{accessible_name, error_text, heading, live};
 
 /// What the user did on the settings screen this frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,7 +102,7 @@ impl KeyPanel {
     fn show(&mut self, ui: &mut Ui) -> SettingsAction {
         self.poll();
         let mut action = SettingsAction::None;
-        ui.heading("Claude API key");
+        heading(ui, "Claude API key");
         ui.label(format!(
             "The AI builder and ride debriefs use your own Claude API key, billed to your \
              Claude Console account. The key is kept in the system keychain, never in the data \
@@ -112,11 +112,14 @@ impl KeyPanel {
         ui.add_space(8.0);
         let busy = self.job.is_some();
         ui.horizontal(|ui| {
-            ui.add(
-                TextEdit::singleline(&mut self.pasted)
-                    .password(true)
-                    .hint_text("Paste the key: sk-ant-…")
-                    .desired_width(320.0),
+            accessible_name(
+                ui.add(
+                    TextEdit::singleline(&mut self.pasted)
+                        .password(true)
+                        .hint_text("Paste the key: sk-ant-…")
+                        .desired_width(320.0),
+                ),
+                "Claude API key",
             );
             if ui.add_enabled(!busy, Button::new("Save key")).clicked() {
                 match check_key(&self.pasted) {
@@ -132,18 +135,19 @@ impl KeyPanel {
             (Some(job), _) => {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label(match job {
+                    let shown = ui.label(match job {
                         KeyJob::Check(_) => "Checking the keychain…",
                         KeyJob::Save(_) => "Saving the key…",
                         KeyJob::Remove(_) => "Removing the key…",
                     });
+                    live(&shown, false);
                 });
             }
             (None, Some((text, true))) => {
-                ui.label(error_text(ui, text));
+                live(&ui.label(error_text(ui, text)), false);
             }
             (None, Some((text, false))) => {
-                ui.label(text);
+                live(&ui.label(text), false);
             }
             (None, None) => {}
         }
@@ -256,40 +260,49 @@ impl SettingsScreen {
     fn show_contents(&mut self, ui: &mut Ui) -> SettingsAction {
         let mut action = SettingsAction::None;
 
-        ui.heading("Settings");
+        heading(ui, "Settings");
         ui.add_space(12.0);
 
         egui::Grid::new("settings_profile")
             .num_columns(2)
             .spacing([24.0, 12.0])
             .show(ui, |ui| {
-                ui.label("Name");
-                ui.text_edit_singleline(&mut self.draft.name);
+                let label = ui.label("Name");
+                ui.text_edit_singleline(&mut self.draft.name)
+                    .labelled_by(label.id);
                 ui.end_row();
 
-                ui.label("FTP");
+                let label = ui.label("FTP");
                 ui.add(
                     DragValue::new(&mut self.draft.ftp)
                         .range(50..=600)
                         .suffix(" W"),
-                );
+                )
+                .labelled_by(label.id);
                 ui.end_row();
 
                 ui.label("Max heart rate");
-                optional_bpm(ui, &mut self.draft.max_hr, 120..=230, 185);
+                optional_bpm(ui, "Max heart rate", &mut self.draft.max_hr, 120..=230, 185);
                 ui.end_row();
 
                 ui.label("Resting heart rate");
-                optional_bpm(ui, &mut self.draft.resting_hr, 30..=100, 55);
+                optional_bpm(
+                    ui,
+                    "Resting heart rate",
+                    &mut self.draft.resting_hr,
+                    30..=100,
+                    55,
+                );
                 ui.end_row();
 
-                ui.label("Weight");
+                let label = ui.label("Weight");
                 ui.add(
                     DragValue::new(&mut self.draft.weight_kg)
                         .range(30.0..=200.0)
                         .speed(0.1)
                         .suffix(" kg"),
-                );
+                )
+                .labelled_by(label.id);
                 ui.end_row();
 
                 ui.label("Units");
@@ -356,7 +369,7 @@ impl SettingsScreen {
         }
 
         ui.add_space(24.0);
-        ui.heading("Ride keys");
+        heading(ui, "Ride keys");
         ui.label(
             "Set BikeControl's buttons to send these keys; the Indoor Ride window must be in \
              front. To change them, edit [keys] in settings.toml, then restart the app.",
@@ -367,7 +380,7 @@ impl SettingsScreen {
             action = SettingsAction::PrintKeyMap;
         }
         if let Some(status) = &self.key_map_status {
-            ui.label(status);
+            live(&ui.label(status), false);
         }
         ui.add_space(8.0);
         // Two keys a row: the list comes in pairs (pause and skip, up and down), and in
@@ -393,7 +406,7 @@ impl SettingsScreen {
 
     /// Each FTP change, newest first, from `ftp-history.csv` in the data folder.
     fn show_ftp_history(&self, ui: &mut Ui) {
-        ui.heading("FTP history");
+        heading(ui, "FTP history");
         match &self.ftp_history {
             Err(why) => {
                 ui.colored_label(ui.visuals().error_fg_color, why);
@@ -440,20 +453,26 @@ impl SettingsScreen {
     }
 }
 
-/// An optional heart-rate field: a checkbox to set it, then a value.
+/// An optional heart-rate field: a checkbox to set it, then a value. `name` is what
+/// screen readers call it.
 fn optional_bpm(
     ui: &mut Ui,
+    name: &str,
     value: &mut Option<u8>,
     range: std::ops::RangeInclusive<u8>,
     default: u8,
 ) {
     ui.horizontal(|ui| {
         let mut enabled = value.is_some();
-        if ui.checkbox(&mut enabled, "").changed() {
+        let set = accessible_name(ui.checkbox(&mut enabled, ""), format!("Set {name}"));
+        if set.changed() {
             *value = enabled.then_some(default);
         }
         if let Some(bpm) = value {
-            ui.add(DragValue::new(bpm).range(range).suffix(" bpm"));
+            accessible_name(
+                ui.add(DragValue::new(bpm).range(range).suffix(" bpm")),
+                name,
+            );
         }
     });
 }

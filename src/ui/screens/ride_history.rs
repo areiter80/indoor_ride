@@ -5,7 +5,7 @@ use egui::{Button, RichText, ScrollArea, Ui};
 
 use crate::storage::ride_history::RideEntry;
 use crate::ui::format::clock;
-use crate::ui::widgets::error_text;
+use crate::ui::widgets::{error_text, heading};
 
 /// What the rider asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,7 +46,7 @@ impl RideHistoryScreen {
             if ui.button("⬅ Back").clicked() {
                 action = Some(RideHistoryAction::Home);
             }
-            ui.heading("Ride history");
+            heading(ui, "Ride history");
             if ui.button("Open folder").clicked() {
                 action = Some(RideHistoryAction::OpenFolder);
             }

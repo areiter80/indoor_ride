@@ -16,7 +16,7 @@ use crate::ai::Job;
 use crate::metrics::workout_stats::ZoneBounds;
 use crate::storage::workout_edit::{target_relative, Editing, Saved, WorkoutText};
 use crate::ui::chart::workout_chart;
-use crate::ui::widgets::{error_text, warning_text};
+use crate::ui::widgets::{accessible_name, error_text, heading, warning_text};
 use crate::workouts::draft::{analyse, fit_text, intensity_text, Analysis};
 use crate::workouts::limits::StepLimits;
 use crate::workouts::types::Workout;
@@ -342,18 +342,22 @@ impl BuilderScreen {
             if ui.button("⬅ Back").clicked() {
                 action = self.request_close();
             }
-            ui.heading(if self.editing.is_some() {
-                "Edit workout"
-            } else {
-                "New workout"
-            });
+            heading(
+                ui,
+                if self.editing.is_some() {
+                    "Edit workout"
+                } else {
+                    "New workout"
+                },
+            );
             ui.add_space(16.0);
-            ui.label("Name");
+            let label = ui.label("Name");
             ui.add(
                 TextEdit::singleline(&mut self.name)
                     .hint_text("Name the workout")
                     .desired_width(240.0),
-            );
+            )
+            .labelled_by(label.id);
             let why_not = if !analysis.is_usable() {
                 Some("Fix the problem in the workout first.")
             } else if self.name.trim().is_empty() {
@@ -511,13 +515,16 @@ impl BuilderScreen {
                         );
                         ui.fonts_mut(|fonts| fonts.layout_job(job))
                     };
-                    let edited = ui.add(
-                        TextEdit::multiline(&mut self.text)
-                            .code_editor()
-                            .desired_width(ui.available_width().max(200.0))
-                            .min_size(Vec2::new(0.0, height - 8.0))
-                            .hint_text(EXAMPLE)
-                            .layouter(&mut layouter),
+                    let edited = accessible_name(
+                        ui.add(
+                            TextEdit::multiline(&mut self.text)
+                                .code_editor()
+                                .desired_width(ui.available_width().max(200.0))
+                                .min_size(Vec2::new(0.0, height - 8.0))
+                                .hint_text(EXAMPLE)
+                                .layouter(&mut layouter),
+                        ),
+                        "Workout text",
                     );
                     if edited.changed() {
                         // What the last save or rescale said no longer describes the text.
@@ -562,12 +569,15 @@ impl BuilderScreen {
         let mut action = None;
         let writing = self.ai_job.is_some();
         ui.label(RichText::new("Ask Claude").strong());
-        ui.add_enabled(
-            !writing,
-            TextEdit::multiline(&mut self.ask)
-                .hint_text("Describe a workout, or paste one from a coach")
-                .desired_rows(3)
-                .desired_width(f32::INFINITY),
+        accessible_name(
+            ui.add_enabled(
+                !writing,
+                TextEdit::multiline(&mut self.ask)
+                    .hint_text("Describe a workout, or paste one from a coach")
+                    .desired_rows(3)
+                    .desired_width(f32::INFINITY),
+            ),
+            "Ask Claude",
         );
         ui.horizontal(|ui| {
             if writing {
@@ -645,12 +655,13 @@ impl BuilderScreen {
         ui.label(RichText::new("Rescale").strong());
         ui.add_enabled_ui(analysis.reads, |ui| {
             ui.horizontal(|ui| {
-                ui.label("Fit to");
+                let label = ui.label("Fit to");
                 ui.add(
                     DragValue::new(&mut self.fit_minutes)
                         .range(1..=600)
                         .suffix(" min"),
-                );
+                )
+                .labelled_by(label.id);
                 if ui.button("Fit").clicked() {
                     self.apply_fit();
                 }
@@ -664,7 +675,7 @@ impl BuilderScreen {
                 .weak(),
             );
             ui.horizontal(|ui| {
-                ui.label("Intensity");
+                let label = ui.label("Intensity");
                 ui.add(
                     DragValue::new(&mut self.intensity_percent)
                         .range(-50..=50)
@@ -672,7 +683,8 @@ impl BuilderScreen {
                         .custom_parser(|s| {
                             s.trim().trim_end_matches('%').trim().parse::<f64>().ok()
                         }),
-                );
+                )
+                .labelled_by(label.id);
                 if ui.button("Apply").clicked() {
                     self.apply_intensity();
                 }

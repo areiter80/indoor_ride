@@ -6,6 +6,7 @@ use egui::{RichText, Ui};
 use crate::sync::queue::{Enabled, Shown};
 use crate::sync::service::RideStatus;
 use crate::sync::Service;
+use crate::ui::widgets::live;
 
 /// How a line should look.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -131,7 +132,8 @@ pub fn show_lines(ui: &mut Ui, lines: &[UploadLine], size: f32) {
             Tone::Good => crate::ui::theme::success_color(ui.visuals()),
             Tone::Problem => ui.visuals().error_fg_color,
         };
-        ui.label(RichText::new(&line.text).size(size).color(colour));
+        let shown = ui.label(RichText::new(&line.text).size(size).color(colour));
+        live(&shown, false);
     }
 }
 

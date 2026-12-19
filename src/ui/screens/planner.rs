@@ -8,6 +8,7 @@ use egui::{ComboBox, DragValue, RichText, ScrollArea, Ui};
 use crate::metrics::planner::{plan_week, week_dates, Candidate, Day, Week};
 use crate::sync::intervals::{CalendarWorkout, NewWorkoutEvent};
 use crate::ui::format::format_duration_short;
+use crate::ui::widgets::{accessible_name, heading};
 use crate::workouts::course::write_mrc;
 use crate::workouts::Workout;
 
@@ -178,7 +179,7 @@ impl PlannerScreen {
             if ui.button("⬅ Back").clicked() {
                 action = PlannerAction::Back;
             }
-            ui.heading("Plan a week");
+            heading(ui, "Plan a week");
         });
         ui.label(
             "Choose the week's training stress and the minutes you have each day. The planner \
@@ -202,9 +203,10 @@ impl PlannerScreen {
                 }
             }
             ui.add_space(16.0);
-            ui.label("Target TSS");
+            let label = ui.label("Target TSS");
             inputs_changed |= ui
                 .add(DragValue::new(&mut self.weekly_tss).range(10..=2000))
+                .labelled_by(label.id)
                 .changed();
         });
         match &self.calendar {
@@ -262,13 +264,13 @@ impl PlannerScreen {
                     if past {
                         ui.label("");
                     } else {
-                        inputs_changed |= ui
-                            .add(
-                                DragValue::new(&mut self.day_minutes[index])
-                                    .range(0..=480)
-                                    .speed(5),
-                            )
-                            .changed();
+                        let minutes = ui.add(
+                            DragValue::new(&mut self.day_minutes[index])
+                                .range(0..=480)
+                                .speed(5),
+                        );
+                        let name = format!("Minutes on {}", day.date.format("%A %-d %B"));
+                        inputs_changed |= accessible_name(minutes, name).changed();
                     }
                     let already: Vec<String> = match &self.calendar {
                         Calendar::Ready(events) => events

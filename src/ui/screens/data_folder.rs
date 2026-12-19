@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use crate::ui::widgets::error_text;
+use crate::ui::widgets::{error_text, heading};
 use egui::Ui;
 
 /// What the rider asked for this frame.
@@ -34,7 +34,7 @@ impl DataFolderScreen {
     /// Render the screen.
     pub fn show(&mut self, ui: &mut Ui) -> DataFolderAction {
         let mut action = DataFolderAction::None;
-        ui.heading("Choose the data folder");
+        heading(ui, "Choose the data folder");
         ui.add_space(8.0);
         ui.label(
             "Indoor Ride keeps its settings (settings.toml), your workouts (workouts/) and \
@@ -44,8 +44,9 @@ impl DataFolderScreen {
         );
         ui.add_space(12.0);
         ui.horizontal(|ui| {
-            ui.label("Folder:");
-            ui.add(egui::TextEdit::singleline(&mut self.path).desired_width(560.0));
+            let label = ui.label("Folder:");
+            ui.add(egui::TextEdit::singleline(&mut self.path).desired_width(560.0))
+                .labelled_by(label.id);
         });
         ui.add_space(8.0);
         let path = self.path.trim();

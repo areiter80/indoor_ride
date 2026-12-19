@@ -10,7 +10,7 @@ use crate::sync::intervals::check_api_key;
 use crate::sync::service::{KeyCheck, Saved};
 use crate::sync::strava::{check_client_id, check_client_secret};
 use crate::sync::{Job, SyncError};
-use crate::ui::widgets::error_text;
+use crate::ui::widgets::{accessible_name, error_text, heading};
 
 /// Why a button is greyed out while a key check or save is running.
 const WAIT: &str = "Wait until the current check finishes.";
@@ -301,7 +301,7 @@ impl UploadsScreen {
             if ui.button("⬅ Back").clicked() {
                 action = UploadsAction::Back;
             }
-            ui.heading("Uploads");
+            heading(ui, "Uploads");
         });
         ui.label(
             "Each ride is uploaded as soon as it's saved, to each service that's on. If the \
@@ -326,12 +326,13 @@ impl UploadsScreen {
                 ui.label("Strava");
                 ui.checkbox(&mut self.strava_on, "On: upload rides");
                 ui.end_row();
-                ui.label("Strava Client ID");
+                let label = ui.label("Strava Client ID");
                 ui.add(
                     TextEdit::singleline(&mut self.client_id)
                         .hint_text("e.g. 12345")
                         .desired_width(120.0),
-                );
+                )
+                .labelled_by(label.id);
                 ui.end_row();
             });
         let edited = self.edited();
@@ -367,7 +368,7 @@ impl UploadsScreen {
         let busy = self.job.is_some();
         let saved = self.saved;
         ui.add_space(20.0);
-        ui.heading("intervals.icu API key");
+        heading(ui, "intervals.icu API key");
         ui.label(INTERVALS_HELP);
         let unknown = if self.keychain_failed {
             "What the keychain holds couldn't be read."
@@ -380,11 +381,14 @@ impl UploadsScreen {
             Some(_) => "No key saved yet.",
         });
         ui.horizontal(|ui| {
-            ui.add(
-                TextEdit::singleline(&mut self.pasted_key)
-                    .password(true)
-                    .hint_text("Paste the key")
-                    .desired_width(320.0),
+            accessible_name(
+                ui.add(
+                    TextEdit::singleline(&mut self.pasted_key)
+                        .password(true)
+                        .hint_text("Paste the key")
+                        .desired_width(320.0),
+                ),
+                "intervals.icu API key",
             );
             if ui.add_enabled(!busy, Button::new("Save key")).clicked() {
                 match check_api_key(&self.pasted_key) {
@@ -408,7 +412,7 @@ impl UploadsScreen {
         }
 
         ui.add_space(20.0);
-        ui.heading("Strava");
+        heading(ui, "Strava");
         for step in STRAVA_HELP {
             ui.label(step);
         }
@@ -429,11 +433,14 @@ impl UploadsScreen {
             Some(_) => "No client secret saved yet.",
         });
         ui.horizontal(|ui| {
-            ui.add(
-                TextEdit::singleline(&mut self.pasted_secret)
-                    .password(true)
-                    .hint_text("Paste the Client Secret")
-                    .desired_width(320.0),
+            accessible_name(
+                ui.add(
+                    TextEdit::singleline(&mut self.pasted_secret)
+                        .password(true)
+                        .hint_text("Paste the Client Secret")
+                        .desired_width(320.0),
+                ),
+                "Strava client secret",
             );
             if ui.add_enabled(!busy, Button::new("Save secret")).clicked() {
                 match check_client_secret(&self.pasted_secret) {

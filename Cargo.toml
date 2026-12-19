@@ -15,7 +15,7 @@ members = ["crates/ftms"]
 [dependencies]
 # GUI Framework
 eframe = { version = "0.33", features = ["wgpu"] }
-egui = "0.33"
+egui = { version = "0.33", features = ["accesskit"] }
 
 # BLE Communication
 btleplug = { version = "0.11", features = ["serde"] }

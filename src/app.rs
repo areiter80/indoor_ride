@@ -55,6 +55,7 @@ use rustride::ui::screens::{
 };
 use rustride::ui::theme::Theme;
 use rustride::ui::upload_status::{short, upload_button, upload_lines};
+use rustride::ui::widgets::heading;
 use rustride::workouts::course::write_mrc;
 use rustride::workouts::Workout;
 
@@ -1676,7 +1677,7 @@ impl eframe::App for RustRideApp {
 
         egui::TopBottomPanel::top("top_panel").show(ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.heading("Indoor Ride");
+                heading(ui, "Indoor Ride");
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(format!("FTP {} W", self.settings.rider.ftp_watts));
                     ui.label(&self.settings.rider.name);

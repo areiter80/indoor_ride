@@ -14,7 +14,7 @@ use crate::storage::settings::ZoneSettings;
 use crate::storage::workout_files::{ImportReport, LoadedWorkout};
 use crate::sync::intervals::PlannedWorkout;
 use crate::ui::chart::workout_chart;
-use crate::ui::widgets::{error_text, warning_text};
+use crate::ui::widgets::{accessible_name, error_text, heading, heading_role, warning_text};
 use crate::workouts::limits::HighStep;
 use crate::workouts::search::{
     parse_bound, search, shown_intensity_factor, shown_tss, Bounds, Column, Query, Row,
@@ -193,7 +193,7 @@ impl WorkoutLibraryScreen {
             if ui.button("⬅ Back").clicked() {
                 action = LibraryAction::Navigate(Screen::Home);
             }
-            ui.heading("Workouts");
+            heading(ui, "Workouts");
             ui.add_space(16.0);
             if ui.button("New workout").clicked() {
                 action = LibraryAction::NewWorkout;
@@ -408,10 +408,13 @@ impl WorkoutLibraryScreen {
                                 plural(report.needs_ftp.len(), "file gives", "files give"),
                                 plural(report.needs_ftp.len(), "was it", "were they"),
                             ));
-                            ui.add(
-                                DragValue::new(&mut self.ftp_for_watts)
-                                    .range(50..=600)
-                                    .suffix(" W"),
+                            accessible_name(
+                                ui.add(
+                                    DragValue::new(&mut self.ftp_for_watts)
+                                        .range(50..=600)
+                                        .suffix(" W"),
+                                ),
+                                "FTP the files were written for",
                             );
                             if ui.button("Import them").clicked() {
                                 action = Some(LibraryAction::ImportWithFtp(self.ftp_for_watts));
@@ -450,10 +453,13 @@ impl WorkoutLibraryScreen {
 
     /// The workouts as a table, with the filters above it.
     fn list(&mut self, ui: &mut Ui) -> Option<LibraryAction> {
-        ui.add(
-            TextEdit::singleline(&mut self.query.text)
-                .hint_text("Filter by name")
-                .desired_width(f32::INFINITY),
+        accessible_name(
+            ui.add(
+                TextEdit::singleline(&mut self.query.text)
+                    .hint_text("Filter by name")
+                    .desired_width(f32::INFINITY),
+            ),
+            "Filter by name",
         );
         let mut problems = Vec::new();
         ui.horizontal_wrapped(|ui| {
@@ -556,10 +562,16 @@ impl WorkoutLibraryScreen {
                         clicked |= response.clicked();
                         response.on_hover_text(hover);
                         let cells = number_cells(loaded.stats.as_ref());
-                        for ((_, _, width), text) in NUMBER_COLUMNS.iter().zip(cells) {
-                            clicked |= ui
-                                .add_sized([*width, height], Button::selectable(selected, text))
-                                .clicked();
+                        let workout = loaded
+                            .workout
+                            .as_ref()
+                            .map_or(loaded.relative.as_str(), |w| w.name.as_str());
+                        for ((_, column, width), text) in NUMBER_COLUMNS.iter().zip(cells) {
+                            // A screen reader can't see the header above the cell.
+                            let name = format!("{workout}, {column}: {text}");
+                            let cell =
+                                ui.add_sized([*width, height], Button::selectable(selected, text));
+                            clicked |= accessible_name(cell, name).clicked();
                         }
                     });
                     if clicked {
@@ -595,7 +607,7 @@ impl WorkoutLibraryScreen {
         };
 
         let mut action = None;
-        ui.label(RichText::new(&workout.name).heading());
+        heading_role(&ui.label(RichText::new(&workout.name).heading()));
         ui.label(RichText::new(&loaded.relative).weak());
         ui.label(format!(
             "{}, {} {}",
@@ -804,10 +816,13 @@ fn range_boxes(
         if end == 1 {
             ui.label("to");
         }
-        ui.add(
-            TextEdit::singleline(&mut text[end])
-                .hint_text(hint)
-                .desired_width(36.0),
+        accessible_name(
+            ui.add(
+                TextEdit::singleline(&mut text[end])
+                    .hint_text(hint)
+                    .desired_width(36.0),
+            ),
+            format!("{label} {hint}"),
         );
         match parse_bound(&text[end]) {
             Ok(value) => ends[end] = value,

@@ -7,6 +7,7 @@
 use egui::{Button, Color32, CornerRadius, Frame, Margin, RichText, Ui, WidgetText};
 
 use crate::ai::Job;
+use crate::ui::widgets::live;
 
 use crate::metrics::debrief::{debrief, power_line, Outcome, RideDebrief, StepResult};
 use crate::metrics::workout_stats::{ZoneBounds, ZONE_NAMES};
@@ -296,7 +297,8 @@ impl RideScreen {
             }
             if let Some((text, colour)) = phase_banner(view.phase, view.pedal_to_go_rpm) {
                 ui.add_space(12.0);
-                ui.label(RichText::new(text).size(small * 1.2).strong().color(colour));
+                let banner = ui.label(RichText::new(text).size(small * 1.2).strong().color(colour));
+                live(&banner, view.phase == RidePhase::LinkLost);
             }
         });
         // Once the ride is over there's no mode to describe.
@@ -436,11 +438,12 @@ impl RideScreen {
                 .show(ui, |ui| {
                     for message in &view.messages {
                         let text = RichText::new(&message.text).size(small);
-                        ui.label(if message.is_error {
+                        let shown = ui.label(if message.is_error {
                             text.color(ERROR_TEXT)
                         } else {
                             text
                         });
+                        live(&shown, false);
                     }
                     let dismiss = self.with_key("Dismiss messages", RideKey::DismissMessages);
                     if ui.add(button(dismiss, small)).clicked() {

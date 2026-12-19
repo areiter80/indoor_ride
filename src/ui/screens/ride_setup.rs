@@ -8,7 +8,7 @@ use crate::ride::heart_rate::TARGET_BPM;
 use crate::ride::plan::RideChoice;
 
 use super::Screen;
-use crate::ui::widgets::error_text;
+use crate::ui::widgets::{accessible_name, error_text, heading};
 
 /// Why the trainer-controlled ride buttons are greyed out.
 const NO_TRAINER: &str = "Connect the trainer first (Sensors).";
@@ -60,7 +60,7 @@ impl RideSetupScreen {
             if ui.button("⬅ Back").clicked() {
                 action = RideSetupAction::Navigate(Screen::Home);
             }
-            ui.heading("Start a ride");
+            heading(ui, "Start a ride");
         });
         // Scrolls, so the last choices stay reachable in a short window.
         egui::ScrollArea::vertical()
@@ -96,10 +96,13 @@ impl RideSetupScreen {
         ui.add_space(16.0);
         ui.label(RichText::new("Fixed power").strong());
         ui.horizontal(|ui| {
-            ui.add(
-                DragValue::new(&mut self.fixed_watts)
-                    .range(50..=self.max_watts)
-                    .suffix(" W"),
+            accessible_name(
+                ui.add(
+                    DragValue::new(&mut self.fixed_watts)
+                        .range(50..=self.max_watts)
+                        .suffix(" W"),
+                ),
+                "Fixed power in watts",
             );
             let ride = ui
                 .add_enabled(self.trainer_connected, egui::Button::new("Ride in ERG"))
@@ -123,10 +126,13 @@ impl RideSetupScreen {
         ui.label(RichText::new("Heart rate").strong());
         ui.label("ERG power moves slowly to hold your heart rate. It needs a heart-rate strap.");
         ui.horizontal(|ui| {
-            ui.add(
-                DragValue::new(&mut self.heart_rate_bpm)
-                    .range(TARGET_BPM)
-                    .suffix(" bpm"),
+            accessible_name(
+                ui.add(
+                    DragValue::new(&mut self.heart_rate_bpm)
+                        .range(TARGET_BPM)
+                        .suffix(" bpm"),
+                ),
+                "Target heart rate",
             );
             let ride = ui
                 .add_enabled(

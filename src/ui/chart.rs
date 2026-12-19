@@ -8,6 +8,7 @@ use egui::{Align2, FontId, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2};
 use crate::metrics::workout_stats::ZoneBounds;
 use crate::ui::format::clock;
 use crate::ui::theme::zone_colors::power_zone_color;
+use crate::ui::widgets::accessible_name;
 use crate::workouts::shorthand::step_text;
 use crate::workouts::types::{Length, Power, PowerRange, Target, Workout};
 
@@ -44,6 +45,18 @@ impl Level {
             Level::Ramp(a, b) => a.max(b),
             Level::FreeRide => 0.0,
         }
+    }
+}
+
+/// What a screen reader says for a chart: how many steps, how long, how hard.
+fn summary(segments: &[Segment], end: &str) -> String {
+    let peak = segments.iter().map(|s| s.shape.peak()).fold(0.0, f64::max);
+    let steps = segments.len();
+    let noun = if steps == 1 { "step" } else { "steps" };
+    if peak > 0.0 {
+        format!("Workout chart: {steps} {noun}, {end}, peak {peak:.0}% of FTP")
+    } else {
+        format!("Workout chart: {steps} {noun}, {end}")
     }
 }
 
@@ -184,6 +197,7 @@ fn profile(
 ) -> Option<usize> {
     let width = ui.available_width().max(100.0);
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
+    let response = accessible_name(response, summary(segments, &end));
     if !ui.is_rect_visible(rect) || segments.is_empty() {
         return None;
     }
@@ -463,6 +477,16 @@ mod tests {
             ]
         );
         assert_eq!(segments[1].text, "4m 88-93%");
+    }
+
+    #[test]
+    fn screen_readers_get_a_summary_of_the_chart() {
+        let workout = read_shorthand(WORKOUT, "W").unwrap();
+        let segments = segments(&workout, 200);
+        assert_eq!(
+            summary(&segments, "22:00+"),
+            "Workout chart: 6 steps, 22:00+, peak 93% of FTP"
+        );
     }
 
     #[test]

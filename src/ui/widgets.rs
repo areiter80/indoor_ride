@@ -33,3 +33,93 @@ pub fn section_title(text: impl Into<String>) -> WidgetText {
         .strong()
         .into()
 }
+
+/// Screen readers read `name` for `response`: for widgets with no visible label of their
+/// own, such as a chart or a bare checkbox.
+pub fn accessible_name(response: egui::Response, name: impl Into<String>) -> egui::Response {
+    let name = name.into();
+    response.ctx.accesskit_node_builder(response.id, |node| {
+        node.set_label(name);
+    });
+    response
+}
+
+/// A screen or section heading that screen readers also treat as one.
+pub fn heading(ui: &mut Ui, text: impl Into<RichText>) -> egui::Response {
+    let response = ui.heading(text);
+    heading_role(&response);
+    response
+}
+
+/// Screen readers treat `response` (a title label) as a heading.
+pub fn heading_role(response: &egui::Response) {
+    response.ctx.accesskit_node_builder(response.id, |node| {
+        node.set_role(egui::accesskit::Role::Heading);
+    });
+}
+
+/// Screen readers announce `response`'s text when it changes. `urgent` interrupts
+/// whatever is being read (for a lost connection); otherwise it waits its turn.
+pub fn live(response: &egui::Response, urgent: bool) {
+    use egui::accesskit::Live;
+    response.ctx.accesskit_node_builder(response.id, |node| {
+        node.set_live(if urgent {
+            Live::Assertive
+        } else {
+            Live::Polite
+        });
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::accesskit::{Live, Role};
+    use egui::{Context, RawInput};
+
+    /// Run one frame with a screen reader attached and return the tree egui sends it.
+    fn tree(mut show: impl FnMut(&mut Ui)) -> egui::accesskit::TreeUpdate {
+        let ctx = Context::default();
+        ctx.enable_accesskit();
+        let output = ctx.run(RawInput::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| show(ui));
+        });
+        output
+            .platform_output
+            .accesskit_update
+            .expect("accesskit is on")
+    }
+
+    #[test]
+    fn helpers_reach_the_screen_reader() {
+        let mut text = String::new();
+        let mut ids = None;
+        let update = tree(|ui| {
+            let label = ui.label("Name");
+            let field = ui.text_edit_singleline(&mut text).labelled_by(label.id);
+            let title = ui.heading("Settings");
+            heading_role(&title);
+            let status = ui.label("Connected");
+            live(&status, false);
+            let chart = ui.allocate_response(egui::vec2(10.0, 10.0), egui::Sense::hover());
+            let chart = accessible_name(chart, "Workout chart");
+            ids = Some((label.id, field.id, title.id, status.id, chart.id));
+        });
+        let (label, field, title, status, chart) = ids.unwrap();
+        let node = |id: egui::Id| {
+            update
+                .nodes
+                .iter()
+                .find(|(node_id, _)| *node_id == egui::accesskit::NodeId(id.value()))
+                .map(|(_, node)| node.clone())
+                .expect("node in tree")
+        };
+        assert_eq!(
+            node(field).labelled_by(),
+            [egui::accesskit::NodeId(label.value())]
+        );
+        assert_eq!(node(title).role(), Role::Heading);
+        assert_eq!(node(status).live(), Some(Live::Polite));
+        assert_eq!(node(chart).label(), Some("Workout chart"));
+    }
+}

@@ -9,6 +9,7 @@ use egui::{Color32, RichText, Ui};
 use crate::sensors::types::{ConnectionState, DiscoveredSensor, SensorState, SensorType};
 
 use super::Screen;
+use crate::ui::widgets::{heading, live};
 
 /// What the user asked for on the sensor setup screen this frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -144,7 +145,7 @@ impl SensorSetupScreen {
             if ui.button("⬅ Back").clicked() {
                 action = SensorSetupAction::Navigate(Screen::Home);
             }
-            ui.heading("Sensors");
+            heading(ui, "Sensors");
         });
         ui.add_space(8.0);
         ui.label(
@@ -172,7 +173,7 @@ impl SensorSetupScreen {
         for sensor in &self.connected_sensors {
             ui.horizontal(|ui| {
                 let (text, color) = state_label(sensor.connection_state, ui.visuals());
-                ui.label(RichText::new(text).color(color));
+                live(&ui.label(RichText::new(text).color(color)), false);
                 ui.label(format!("{} — {}", sensor.name, sensor.sensor_type));
                 if ui.button("Disconnect").clicked() {
                     action = SensorSetupAction::Disconnect(sensor.device_id.clone());

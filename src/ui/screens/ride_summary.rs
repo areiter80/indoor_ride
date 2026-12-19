@@ -7,7 +7,7 @@ use crate::recording::fit_summary::RideSummary;
 use crate::storage::ride_history::RideEntry;
 use crate::ui::format::{clock, with_unit};
 use crate::ui::upload_status::{show_lines, UploadLine};
-use crate::ui::widgets::error_text;
+use crate::ui::widgets::{error_text, heading};
 
 /// What the rider asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,7 +47,7 @@ impl RideSummaryScreen {
             ui.label("No ride chosen.");
             return action;
         };
-        ui.heading(&ride.title);
+        heading(ui, &ride.title);
         match &ride.summary {
             Ok(summary) => {
                 if let Some(started) = summary.started_at {
