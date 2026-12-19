@@ -1157,6 +1157,7 @@ mod action_integration_tests {
     #[tokio::test]
     async fn test_fan_speed_up_calls_controller() {
         let (executor, fan, profile_id) = create_executor_with_fan();
+        executor.set_ride_active(true); // Fan speed actions are ride-only
 
         // Get initial speed
         let initial_speed = executor.get_fan_speed();
@@ -1214,6 +1215,7 @@ mod action_integration_tests {
     #[tokio::test]
     async fn test_fan_action_graceful_failure_on_mqtt_error() {
         let (executor, fan, _profile_id) = create_executor_with_fan();
+        executor.set_ride_active(true); // Fan speed actions are ride-only
 
         // Configure mock to fail
         fan.set_should_fail(true);

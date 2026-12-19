@@ -726,6 +726,13 @@ mod tests {
     fn create_test_database_with_rides(user_id: Uuid) -> Arc<Mutex<Database>> {
         let db = Database::open_in_memory().expect("Failed to create test database");
 
+        // Rides reference a user, so the user must exist first
+        let user = crate::storage::config::UserProfile {
+            id: user_id,
+            ..Default::default()
+        };
+        db.insert_user(&user).expect("Failed to insert user");
+
         // Insert some test rides
         for i in 0..5 {
             let mut ride = Ride::new(user_id, 200);
@@ -1203,6 +1210,11 @@ mod tests {
     async fn test_get_ride_details_success() {
         let user_id = Uuid::new_v4();
         let db = Database::open_in_memory().expect("Failed to create test database");
+        let user = crate::storage::config::UserProfile {
+            id: user_id,
+            ..Default::default()
+        };
+        db.insert_user(&user).expect("Failed to insert user");
 
         // Create a test ride
         let mut ride = Ride::new(user_id, 200);

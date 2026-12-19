@@ -395,10 +395,11 @@ impl ConflictDetector {
 
     /// Create a conflict detector with custom configuration.
     pub fn with_config(config: ConflictDetectorConfig) -> Self {
-        let preferences = if config.persist_resolutions {
+        // Unit tests never touch the rider's saved preferences on disk.
+        let preferences = if config.persist_resolutions && !cfg!(test) {
             ConflictPreferenceManager::load()
         } else {
-            ConflictPreferenceManager::new()
+            ConflictPreferenceManager::in_memory()
         };
 
         Self {
@@ -1023,6 +1024,14 @@ impl ConflictPreferenceManager {
             },
             dirty: false,
             auto_save: true,
+        }
+    }
+
+    /// Create a preference manager that never writes to disk.
+    pub fn in_memory() -> Self {
+        Self {
+            auto_save: false,
+            ..Self::new()
         }
     }
 

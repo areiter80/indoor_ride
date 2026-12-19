@@ -9,6 +9,14 @@ use rustride::sensors::conflict::{
 use rustride::sensors::types::{DiscoveredSensor, Protocol, SensorType};
 use std::time::Instant;
 
+/// A detector that keeps resolutions in memory instead of the rider's data dir.
+fn new_detector() -> ConflictDetector {
+    ConflictDetector::with_config(ConflictDetectorConfig {
+        persist_resolutions: false,
+        ..Default::default()
+    })
+}
+
 // ============================================================================
 // Helper functions
 // ============================================================================
@@ -97,7 +105,7 @@ fn test_failover_result_message_heart_rate() {
 
 #[test]
 fn test_update_connection_status() {
-    let mut detector = ConflictDetector::new();
+    let mut detector = new_detector();
 
     let pm = make_ble_sensor("Stages Power", SensorType::PowerMeter);
     let trainer = make_ble_sensor("KICKR Core", SensorType::Trainer);
@@ -121,7 +129,7 @@ fn test_update_connection_status() {
 
 #[test]
 fn test_update_connection_status_disconnect() {
-    let mut detector = ConflictDetector::new();
+    let mut detector = new_detector();
 
     let pm = make_ble_sensor("Stages Power", SensorType::PowerMeter);
     let trainer = make_ble_sensor("KICKR Core", SensorType::Trainer);
@@ -159,7 +167,7 @@ fn test_update_connection_status_disconnect() {
 
 #[test]
 fn test_handle_primary_disconnect_no_secondary() {
-    let mut detector = ConflictDetector::new();
+    let mut detector = new_detector();
 
     let pm = make_ble_sensor("Stages Power", SensorType::PowerMeter);
 
@@ -291,7 +299,7 @@ fn test_handle_primary_disconnect_secondary_not_connected() {
 
 #[test]
 fn test_handle_primary_disconnect_non_primary_sensor() {
-    let mut detector = ConflictDetector::new();
+    let mut detector = new_detector();
 
     let pm = make_ble_sensor("Stages Power", SensorType::PowerMeter);
     let trainer = make_ble_sensor("KICKR Core", SensorType::Trainer);
@@ -324,14 +332,14 @@ fn test_handle_primary_disconnect_non_primary_sensor() {
 
 #[test]
 fn test_get_failover_targets_empty() {
-    let detector = ConflictDetector::new();
+    let detector = new_detector();
     let targets = detector.get_failover_targets(DataType::Power);
     assert!(targets.is_empty());
 }
 
 #[test]
 fn test_get_failover_targets_with_connected_secondary() {
-    let mut detector = ConflictDetector::new();
+    let mut detector = new_detector();
 
     let pm = make_ble_sensor("Stages Power", SensorType::PowerMeter);
     let trainer = make_ble_sensor("KICKR Core", SensorType::Trainer);
@@ -350,7 +358,7 @@ fn test_get_failover_targets_with_connected_secondary() {
 
 #[test]
 fn test_get_failover_targets_excludes_disconnected() {
-    let mut detector = ConflictDetector::new();
+    let mut detector = new_detector();
 
     let pm = make_ble_sensor("Stages Power", SensorType::PowerMeter);
     let trainer = make_ble_sensor("KICKR Core", SensorType::Trainer);
@@ -369,7 +377,7 @@ fn test_get_failover_targets_excludes_disconnected() {
 
 #[test]
 fn test_get_failover_targets_sorted_by_priority() {
-    let mut detector = ConflictDetector::new();
+    let mut detector = new_detector();
 
     // Trainer has lower priority (2) than power meter (1) for power
     let pm = make_ble_sensor("Stages Power", SensorType::PowerMeter);
@@ -398,7 +406,7 @@ fn test_get_failover_targets_sorted_by_priority() {
 
 #[test]
 fn test_has_failover_available() {
-    let mut detector = ConflictDetector::new();
+    let mut detector = new_detector();
 
     let pm = make_ble_sensor("Stages Power", SensorType::PowerMeter);
     let trainer = make_ble_sensor("KICKR Core", SensorType::Trainer);
@@ -415,7 +423,7 @@ fn test_has_failover_available() {
 
 #[test]
 fn test_has_failover_not_available() {
-    let mut detector = ConflictDetector::new();
+    let mut detector = new_detector();
 
     let pm = make_ble_sensor("Stages Power", SensorType::PowerMeter);
 
@@ -432,7 +440,7 @@ fn test_has_failover_not_available() {
 
 #[test]
 fn test_get_protected_data_types() {
-    let mut detector = ConflictDetector::new();
+    let mut detector = new_detector();
 
     let pm = make_ble_sensor("Stages Power", SensorType::PowerMeter);
     let trainer = make_ble_sensor("KICKR Core", SensorType::Trainer);
@@ -454,7 +462,7 @@ fn test_get_protected_data_types() {
 
 #[test]
 fn test_get_at_risk_data_types() {
-    let mut detector = ConflictDetector::new();
+    let mut detector = new_detector();
 
     let pm = make_ble_sensor("Stages Power", SensorType::PowerMeter);
     let hr = make_ble_sensor("Polar H10", SensorType::HeartRate);
@@ -550,7 +558,7 @@ fn test_hr_monitor_disconnect_failover_to_ant() {
 
 #[test]
 fn test_trainer_disconnect_no_power_failover() {
-    let mut detector = ConflictDetector::new();
+    let mut detector = new_detector();
 
     // Only have a trainer (no separate power meter)
     let trainer = make_ble_sensor("KICKR Core", SensorType::Trainer);

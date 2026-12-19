@@ -1942,7 +1942,11 @@ mod tests {
             CalibrationResponse::timeout("device1".to_string(), CalibrationType::ZeroOffset);
 
         assert!(!response.success);
-        assert!(response.error_message.as_ref().unwrap().contains("timeout"));
+        assert!(response
+            .error_message
+            .as_ref()
+            .unwrap()
+            .contains("timed out"));
     }
 
     #[test]

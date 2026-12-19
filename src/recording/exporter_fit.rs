@@ -225,10 +225,10 @@ mod field_type {
     pub const DISTANCE: u8 = 5;
     pub const SPEED: u8 = 6;
     pub const LEFT_RIGHT_BALANCE: u8 = 30;
-    pub const LEFT_TORQUE_EFFECTIVENESS: u8 = 57;
-    pub const RIGHT_TORQUE_EFFECTIVENESS: u8 = 58;
-    pub const LEFT_PEDAL_SMOOTHNESS: u8 = 59;
-    pub const RIGHT_PEDAL_SMOOTHNESS: u8 = 60;
+    pub const LEFT_TORQUE_EFFECTIVENESS: u8 = 43;
+    pub const RIGHT_TORQUE_EFFECTIVENESS: u8 = 44;
+    pub const LEFT_PEDAL_SMOOTHNESS: u8 = 45;
+    pub const RIGHT_PEDAL_SMOOTHNESS: u8 = 46;
     pub const _CALORIES: u8 = 33; // Reserved for future use
                                   // T130: Power phase fields for extended pedal metrics
     pub const LEFT_POWER_PHASE: u8 = 69; // Start/end as 2x u16 (degrees * 256 / 360)

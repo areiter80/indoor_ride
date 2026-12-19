@@ -332,6 +332,7 @@ impl AudioTimingConfig {
 
 /// Audio configuration
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct AudioConfig {
     /// Master enable for all audio
     pub enabled: bool,

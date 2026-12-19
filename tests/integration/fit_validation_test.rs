@@ -442,7 +442,7 @@ fn test_validate_fit_session_sport_type() {
     // Sport should be cycling (value 2)
     let sport_str = format!("{:?}", sport.value());
     assert!(
-        sport_str.contains("Cycling") || sport_str.contains("2"),
+        sport_str.to_lowercase().contains("cycling") || sport_str.contains("2"),
         "Sport should be cycling, got: {}",
         sport_str
     );

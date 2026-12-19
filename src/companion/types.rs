@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 /// Configuration for the companion server.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct CompanionConfig {
     /// Whether the companion server is enabled.
     pub enabled: bool,

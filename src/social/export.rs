@@ -873,6 +873,10 @@ impl ProfileExporter {
             });
         }
 
+        // Avatars and FTP history reference users(id), so a fresh database
+        // needs a local user row before anything else can be imported.
+        self.ensure_user_exists(export)?;
+
         let conn = self.db.connection();
 
         // Check if profile exists
@@ -967,6 +971,28 @@ impl ProfileExporter {
 
         // Import with specified conflict resolution
         self.import_profile(&export, resolution)
+    }
+
+    /// Create a minimal `users` row for the imported rider if none exists.
+    fn ensure_user_exists(&self, export: &ProfileExport) -> Result<(), ProfileExportError> {
+        let existing = self
+            .db
+            .get_user(&export.rider_id)
+            .map_err(|e| ProfileExportError::DatabaseError(e.to_string()))?;
+        if existing.is_some() {
+            return Ok(());
+        }
+
+        let defaults = crate::storage::config::UserProfile::default();
+        let user = crate::storage::config::UserProfile {
+            id: export.rider_id,
+            name: export.profile.display_name.clone(),
+            ftp: export.profile.ftp.unwrap_or(defaults.ftp),
+            ..defaults
+        };
+        self.db
+            .insert_user(&user)
+            .map_err(|e| ProfileExportError::DatabaseError(e.to_string()))
     }
 
     /// Replace profile data by deleting existing and inserting new.
@@ -1209,7 +1235,7 @@ impl ProfileExporter {
         entry: &FtpHistoryEntry,
     ) -> Result<bool, ProfileExportError> {
         let mut stmt = conn
-            .prepare("SELECT 1 FROM ftp_estimates WHERE user_id = ?1 AND detected_at = ?2")
+            .prepare("SELECT 1 FROM ftp_estimates WHERE user_id = ?1 AND julianday(detected_at) = julianday(?2)")
             .map_err(|e| ProfileExportError::DatabaseError(e.to_string()))?;
 
         stmt.exists(rusqlite::params![

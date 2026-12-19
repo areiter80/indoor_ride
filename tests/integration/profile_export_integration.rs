@@ -22,8 +22,24 @@ fn create_test_database() -> Arc<Database> {
     Arc::new(Database::open_in_memory().expect("Failed to create test database"))
 }
 
+/// Ensure a `users` row exists (avatars and FTP estimates reference users(id)).
+fn ensure_test_user(db: &Database, user_id: Uuid) {
+    if db
+        .get_user(&user_id)
+        .expect("Failed to query user")
+        .is_none()
+    {
+        let user = rustride::storage::config::UserProfile {
+            id: user_id,
+            ..Default::default()
+        };
+        db.insert_user(&user).expect("Failed to insert test user");
+    }
+}
+
 /// Insert a test rider into the database.
 fn insert_test_rider(db: &Database, rider: &Rider) {
+    ensure_test_user(db, rider.id);
     let store = SocialStore::new(db.connection());
     store
         .insert_rider(rider)
@@ -40,6 +56,7 @@ fn insert_test_ftp_estimate(
     detected_at: &str,
     accepted: bool,
 ) {
+    ensure_test_user(db, user_id);
     let id = Uuid::new_v4();
     db.connection()
         .execute(
@@ -61,6 +78,7 @@ fn insert_test_ftp_estimate(
 
 /// Insert a test avatar directly into the database.
 fn insert_test_avatar(db: &Database, user_id: Uuid, config: &AvatarConfig) {
+    ensure_test_user(db, user_id);
     db.save_avatar(&user_id, config)
         .expect("Failed to insert test avatar");
 }
@@ -2190,7 +2208,7 @@ fn test_roundtrip_complete_profile() {
     let (jersey, bike_style, secondary, helmet) = imported_avatar.unwrap();
     // Colors are stored as hex strings in the export format
     assert!(!jersey.is_empty());
-    assert_eq!(bike_style, "tt_bike");
+    assert_eq!(bike_style, "time_trial"); // Database::save_avatar storage form
     assert!(secondary.is_some());
     assert!(helmet.is_some());
 

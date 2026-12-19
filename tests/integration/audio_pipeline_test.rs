@@ -19,8 +19,8 @@ use rustride::achievements::{
 use rustride::audio::{
     AchievementAudioBridge, AchievementAudioBridgeConfig, AlertConfig, AlertContext, AlertManager,
     AlertType, AudioCategory, AudioConfig, AudioEngine, AudioError, AudioEvent, AudioItem,
-    AudioPriority, CuePattern, MilestoneAudioBridge, MilestoneAudioBridgeConfig, MuteState,
-    WorkoutAudioBridge, WorkoutAudioBridgeConfig,
+    AudioPriority, AudioType, CuePattern, MilestoneAudioBridge, MilestoneAudioBridgeConfig,
+    MuteState, WorkoutAudioBridge, WorkoutAudioBridgeConfig,
 };
 use rustride::workouts::types::WorkoutEvent;
 use std::collections::HashMap;
@@ -240,6 +240,17 @@ impl AudioEngine for MockAudioBackend {
 
     fn queue(&self, item: AudioItem) {
         if self.queue_processing_enabled.load(Ordering::Relaxed) {
+            // The real engine plays queued tones; record them like play_tone does.
+            if let AudioType::Tone {
+                frequency_hz,
+                duration_ms,
+            } = item.audio_type
+            {
+                self.played_tones
+                    .lock()
+                    .unwrap()
+                    .push((frequency_hz, duration_ms));
+            }
             self.queued_items.lock().unwrap().push(item);
         }
     }

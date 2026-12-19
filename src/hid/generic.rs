@@ -122,7 +122,7 @@ impl GenericDeviceConfig {
     pub fn keyboard() -> Self {
         Self {
             format: GenericReportFormat::KeyboardScanCode,
-            button_count: 128, // Standard keyboard has ~104 keys, allow more
+            button_count: 136, // 128 key codes plus 8 modifier keys (buttons 128-135)
             button_data_offset: 0,
             has_report_id: false,
             expected_report_id: None,
@@ -1495,7 +1495,7 @@ mod tests {
     fn test_keyboard_config() {
         let config = GenericDeviceConfig::keyboard();
         assert_eq!(config.format, GenericReportFormat::KeyboardScanCode);
-        assert_eq!(config.button_count, 128);
+        assert_eq!(config.button_count, 136);
     }
 
     #[test]

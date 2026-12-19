@@ -1029,7 +1029,7 @@ mod tests {
         let info = OpenDeviceInfo::new(id, 0x1234, 0x5678)
             .with_generic_config(GenericDeviceConfig::keyboard());
 
-        assert_eq!(info.button_count, 128);
+        assert_eq!(info.button_count, 136);
         assert_eq!(
             info.generic_config.as_ref().unwrap().format,
             GenericReportFormat::KeyboardScanCode

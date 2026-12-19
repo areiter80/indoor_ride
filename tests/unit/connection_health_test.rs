@@ -119,15 +119,16 @@ fn test_record_data_updates_timestamp() {
     let mut health = ConnectionHealth::new("device_a".to_string());
 
     health.record_data_received();
-    let first = health.time_since_last_data().unwrap();
 
-    // Small delay then record again
-    sleep(Duration::from_millis(10));
+    // After a delay, the time since last data reflects that delay
+    sleep(Duration::from_millis(20));
+    let before = health.time_since_last_data().unwrap();
+    assert!(before >= Duration::from_millis(20));
+
+    // Recording again resets the timestamp
     health.record_data_received();
-    let second = health.time_since_last_data().unwrap();
-
-    // Second time should be smaller (more recent)
-    assert!(second < first);
+    let after = health.time_since_last_data().unwrap();
+    assert!(after < before);
 }
 
 #[test]

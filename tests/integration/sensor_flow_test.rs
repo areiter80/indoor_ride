@@ -720,8 +720,8 @@ fn test_complete_workout_session() {
 
     // 3. Workout phase - simulate 60 seconds of data
     let sensor_id = Uuid::new_v4();
-    let trainer_id = "BleFtms:wahoo_kickr".to_string();
-    let hr_id = "BleHeartRate:polar_h10".to_string();
+    let trainer_id = make_trainer().device_id;
+    let hr_id = make_heart_rate().device_id;
 
     for second in 0..60 {
         // Power data every second

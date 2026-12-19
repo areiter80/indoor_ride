@@ -138,26 +138,16 @@ impl Eq for ConnectionQueueEntry {}
 // Higher priority = should be popped first = "greater" in the heap
 impl Ord for ConnectionQueueEntry {
     fn cmp(&self, other: &Self) -> Ordering {
-        // First, preferred sensors come before non-preferred
-        match (self.is_preferred, other.is_preferred) {
-            (true, false) => return Ordering::Greater,
-            (false, true) => return Ordering::Less,
-            _ => {}
-        }
-
-        // Then, lower priority value means higher actual priority
-        match self
-            .priority
+        // First, lower priority value means higher actual priority, so primary
+        // sensors (trainer, power) always connect before secondary ones.
+        self.priority
             .priority_value()
             .cmp(&other.priority.priority_value())
-        {
-            Ordering::Less => Ordering::Greater, // Lower value = higher priority
-            Ordering::Greater => Ordering::Less,
-            Ordering::Equal => {
-                // Within same priority, FIFO ordering (earlier added = higher priority)
-                other.added_at.cmp(&self.added_at)
-            }
-        }
+            .reverse()
+            // Within a priority level, preferred sensors come first
+            .then_with(|| self.is_preferred.cmp(&other.is_preferred))
+            // Then FIFO ordering (earlier added = higher priority)
+            .then_with(|| other.added_at.cmp(&self.added_at))
     }
 }
 

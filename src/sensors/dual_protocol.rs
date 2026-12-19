@@ -481,7 +481,18 @@ impl DualProtocolDetector {
             Some(binding_id)
         } else {
             // Create new binding
-            let binding = DualProtocolBinding::new(sensor);
+            let mut binding = DualProtocolBinding::new(sensor);
+
+            // A sensor of a different type can share the same serial or name
+            // (e.g. a trainer and a heart-rate strap). Keep both bindings by
+            // giving the newcomer a type-qualified ID instead of overwriting.
+            if self.bindings.contains_key(&binding.binding_id) {
+                binding.binding_id = format!(
+                    "{}:{}",
+                    binding.binding_id,
+                    format!("{:?}", sensor.sensor_type).to_lowercase()
+                );
+            }
 
             // Check if it meets minimum confidence
             if binding.confidence >= self.min_confidence {

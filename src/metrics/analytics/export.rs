@@ -4392,13 +4392,19 @@ mod tests {
                 )
                 .expect("Failed to save rider profile");
 
-            // Set accepted FTP
-            db.connection()
-                .execute(
-                    "UPDATE users SET ftp = 275 WHERE id = ?1",
-                    rusqlite::params![user_id.to_string()],
-                )
-                .expect("Failed to update FTP");
+            // Set accepted FTP (the export reads accepted FTP estimates)
+            let estimate = crate::metrics::analytics::ftp_detection::FtpEstimate {
+                ftp_watts: 275,
+                method: crate::metrics::analytics::ftp_detection::FtpMethod::TwentyMinute,
+                confidence: crate::metrics::analytics::ftp_detection::FtpConfidence::High,
+                supporting_data: vec![(1200, 290)],
+            };
+            let estimate_id = store
+                .save_ftp_estimate(user_id, &estimate)
+                .expect("Failed to save FTP estimate");
+            store
+                .accept_ftp_estimate(&estimate_id)
+                .expect("Failed to accept FTP estimate");
         }
 
         #[test]
@@ -4408,7 +4414,10 @@ mod tests {
             populate_all_data(&db, &user_id);
 
             let exporter = AnalyticsExporter::new(Arc::new(db));
-            let options = ExportOptions::new().with_pdc(false);
+            let options = ExportOptions::new().with_pdc(false).with_date_range(
+                Some(chrono::NaiveDate::from_ymd_opt(2024, 6, 1).unwrap()),
+                Some(chrono::NaiveDate::from_ymd_opt(2024, 6, 30).unwrap()),
+            );
 
             let export = exporter
                 .build_export_with_options(user_id, &options)
@@ -4464,7 +4473,10 @@ mod tests {
             populate_all_data(&db, &user_id);
 
             let exporter = AnalyticsExporter::new(Arc::new(db));
-            let options = ExportOptions::new().with_cp_model(false);
+            let options = ExportOptions::new().with_cp_model(false).with_date_range(
+                Some(chrono::NaiveDate::from_ymd_opt(2024, 6, 1).unwrap()),
+                Some(chrono::NaiveDate::from_ymd_opt(2024, 6, 30).unwrap()),
+            );
 
             let export = exporter
                 .build_export_with_options(user_id, &options)
@@ -4495,7 +4507,12 @@ mod tests {
             populate_all_data(&db, &user_id);
 
             let exporter = AnalyticsExporter::new(Arc::new(db));
-            let options = ExportOptions::new().with_fitness_profile(false);
+            let options = ExportOptions::new()
+                .with_fitness_profile(false)
+                .with_date_range(
+                    Some(chrono::NaiveDate::from_ymd_opt(2024, 6, 1).unwrap()),
+                    Some(chrono::NaiveDate::from_ymd_opt(2024, 6, 30).unwrap()),
+                );
 
             let export = exporter
                 .build_export_with_options(user_id, &options)
@@ -4553,7 +4570,10 @@ mod tests {
             populate_all_data(&db, &user_id);
 
             let exporter = AnalyticsExporter::new(Arc::new(db));
-            let options = ExportOptions::training_load_only();
+            let options = ExportOptions::training_load_only().with_date_range(
+                Some(chrono::NaiveDate::from_ymd_opt(2024, 6, 1).unwrap()),
+                Some(chrono::NaiveDate::from_ymd_opt(2024, 6, 30).unwrap()),
+            );
 
             let export = exporter
                 .build_export_with_options(user_id, &options)
@@ -4610,7 +4630,10 @@ mod tests {
             populate_all_data(&db, &user_id);
 
             let exporter = AnalyticsExporter::new(Arc::new(db));
-            let options = ExportOptions::fitness_profile_only();
+            let options = ExportOptions::fitness_profile_only().with_date_range(
+                Some(chrono::NaiveDate::from_ymd_opt(2024, 6, 1).unwrap()),
+                Some(chrono::NaiveDate::from_ymd_opt(2024, 6, 30).unwrap()),
+            );
 
             let export = exporter
                 .build_export_with_options(user_id, &options)
@@ -4950,7 +4973,10 @@ mod tests {
             populate_all_data(&db, &user_id);
 
             let exporter = AnalyticsExporter::new(Arc::new(db));
-            let options = ExportOptions::fitness_profile_only();
+            let options = ExportOptions::fitness_profile_only().with_date_range(
+                Some(chrono::NaiveDate::from_ymd_opt(2024, 6, 1).unwrap()),
+                Some(chrono::NaiveDate::from_ymd_opt(2024, 6, 30).unwrap()),
+            );
 
             let export = exporter
                 .build_export_with_options(user_id, &options)
@@ -4965,11 +4991,13 @@ mod tests {
             let vo2max = fp.vo2max.expect("Should have VO2max");
             assert!((vo2max.vo2max - 52.5).abs() < 0.01);
             assert_eq!(vo2max.classification, "Trained");
-            assert_eq!(vo2max.method, "FTP-based");
+            assert_eq!(vo2max.method, "FTP-based estimation");
 
             let pp = fp.power_profile.expect("Should have power profile");
-            // PowerProfile::balanced() should have approximately equal values
-            assert!((pp.neuromuscular_pct - 100.0).abs() < 0.1);
+            // Matches the PowerProfile saved by populate_all_data
+            assert!((pp.neuromuscular_pct - 150.0).abs() < 0.1);
+            assert!((pp.anaerobic_pct - 120.0).abs() < 0.1);
+            assert!((pp.vo2max_pct - 110.0).abs() < 0.1);
         }
     }
 }

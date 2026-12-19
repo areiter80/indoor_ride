@@ -61,6 +61,7 @@ pub enum MqttError {
 
 /// MQTT configuration
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct MqttConfig {
     /// Whether MQTT is enabled
     pub enabled: bool,

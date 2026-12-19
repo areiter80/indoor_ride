@@ -98,7 +98,7 @@ fn test_wake_up_hint_messages() {
         Protocol::BleCyclingPower,
         WakeUpHintType::MoveSensor,
     );
-    assert!(hint3.message().to_lowercase().contains("move"));
+    assert!(hint3.message().to_lowercase().contains("moving"));
 
     // ExtendedSearch
     let hint4 = WakeUpHint::new(

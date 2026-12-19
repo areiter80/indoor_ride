@@ -513,7 +513,12 @@ async fn test_recovery_interval_falls_back_when_disabled() {
 
 #[tokio::test]
 async fn test_countdown_announcements() {
-    let (bridge, alert_manager) = create_bridge();
+    // Defaults only voice 10s and 5s; enable voice on every threshold to check formats.
+    let config = WorkoutAudioBridgeConfig {
+        countdown_voice_thresholds: vec![10, 5, 3, 2, 1],
+        ..WorkoutAudioBridgeConfig::default()
+    };
+    let (bridge, alert_manager) = create_bridge_with_config(config);
 
     // Test all standard countdown thresholds: 10, 5, 3, 2, 1
     let thresholds = [10, 5, 3, 2, 1];
@@ -872,27 +877,25 @@ async fn test_complete_workout_sequence() {
 
     let alert_types = alert_manager.get_alert_types();
 
-    // Verify the sequence of alerts
-    assert_eq!(alert_types.len(), 12);
+    // Verify the sequence of alerts (countdown voice only at 10s and 5s by default)
+    assert_eq!(alert_types.len(), 9);
     assert_eq!(alert_types[0], AlertType::WorkoutStart);
     assert_eq!(alert_types[1], AlertType::IntervalChange); // Warmup
     assert_eq!(alert_types[2], AlertType::IntervalCountdown); // 10s
     assert_eq!(alert_types[3], AlertType::IntervalCountdown); // 5s
-    assert_eq!(alert_types[4], AlertType::IntervalCountdown); // 3s
-    assert_eq!(alert_types[5], AlertType::IntervalCountdown); // 2s
-    assert_eq!(alert_types[6], AlertType::IntervalCountdown); // 1s
-    assert_eq!(alert_types[7], AlertType::IntervalChange); // VO2 Max
-    assert_eq!(alert_types[8], AlertType::RidePaused);
-    assert_eq!(alert_types[9], AlertType::RideResumed);
-    assert_eq!(alert_types[10], AlertType::RecoveryStart);
-    assert_eq!(alert_types[11], AlertType::WorkoutComplete);
+                                                              // 3s, 2s, 1s are tone-only (no voice alert)
+    assert_eq!(alert_types[4], AlertType::IntervalChange); // VO2 Max
+    assert_eq!(alert_types[5], AlertType::RidePaused);
+    assert_eq!(alert_types[6], AlertType::RideResumed);
+    assert_eq!(alert_types[7], AlertType::RecoveryStart);
+    assert_eq!(alert_types[8], AlertType::WorkoutComplete);
 
     // Verify some key messages
     let messages = alert_manager.get_messages();
     assert!(messages[1].contains("Warmup interval"));
-    assert!(messages[7].contains("VO2 Max interval"));
-    assert!(messages[7].contains("350 watts"));
-    assert!(messages[7].contains("1 minutes"));
+    assert!(messages[4].contains("VO2 Max interval"));
+    assert!(messages[4].contains("350 watts"));
+    assert!(messages[4].contains("1 minutes"));
 }
 
 // ============================================================================
@@ -1103,7 +1106,15 @@ async fn test_very_high_power() {
 
 #[tokio::test]
 async fn test_concurrent_events() {
-    let (bridge, alert_manager) = create_bridge();
+    // Make every second 1..=10 a voiced countdown threshold so each event alerts.
+    let all: Vec<u32> = (1..=10).collect();
+    let config = WorkoutAudioBridgeConfig {
+        countdown_thresholds: all.clone(),
+        countdown_voice_thresholds: all,
+        countdown_sounds_enabled: false,
+        ..WorkoutAudioBridgeConfig::default()
+    };
+    let (bridge, alert_manager) = create_bridge_with_config(config);
 
     // Process many events in sequence
     let mut events = Vec::new();
@@ -1155,14 +1166,14 @@ async fn test_countdown_context_data() {
     let (bridge, alert_manager) = create_bridge();
 
     let event = WorkoutEvent::IntervalCountdown {
-        seconds_remaining: 7,
+        seconds_remaining: 5, // a voiced threshold
     };
     bridge.process_event(&event).await;
 
     let alerts = alert_manager.get_triggered_alerts();
     match &alerts[0].1.data {
         AlertData::Countdown { seconds_remaining } => {
-            assert_eq!(*seconds_remaining, 7);
+            assert_eq!(*seconds_remaining, 5);
         }
         _ => panic!("Expected Countdown data"),
     }

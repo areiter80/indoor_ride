@@ -308,7 +308,7 @@ impl Default for AccessibilitySettings {
             high_contrast: false,
             screen_reader_enabled: false,
             voice_control_enabled: false,
-            voice_activation: VoiceActivation::Off,
+            voice_activation: VoiceActivation::WakeWord,
             focus_indicator: FocusIndicatorStyle::Standard,
             reduce_motion: false,
         }

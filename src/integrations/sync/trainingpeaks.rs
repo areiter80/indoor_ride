@@ -2054,7 +2054,7 @@ mod tests {
     async fn test_upload_activity_without_token_returns_not_configured() {
         let client = TrainingPeaksClient::new();
         let ride_id = Uuid::new_v4();
-        let fit_data = vec![0u8; 100]; // Dummy FIT data
+        let fit_data = create_valid_fit_header(); // Valid header so the token check is reached
 
         let result = client
             .upload_activity(&ride_id, &fit_data, Some("Test Ride"), None)

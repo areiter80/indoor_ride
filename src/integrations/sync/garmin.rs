@@ -1033,8 +1033,11 @@ impl GarminClient {
             SyncError::UploadFailed(format!("Failed to parse upload response: {}", e))
         })?;
 
-        // Check for failures in the response
-        if !upload_response.detailed_import_result.failures.is_empty() {
+        // Check for failures in the response. We upload a single file, so if
+        // Garmin reports any success it was ours; failures then refer to other files.
+        if upload_response.detailed_import_result.successes.is_empty()
+            && !upload_response.detailed_import_result.failures.is_empty()
+        {
             let failure = &upload_response.detailed_import_result.failures[0];
             let error_msgs: Vec<String> = failure
                 .messages
