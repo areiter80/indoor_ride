@@ -626,10 +626,7 @@ impl WorkoutLibraryScreen {
         workout_chart(ui, workout, self.ftp_watts, &self.zones, 110.0);
         if let Some(stats) = &loaded.stats {
             ui.label(stats_text(stats, self.ftp_watts));
-            // Lined-up columns: cut short in a narrow window rather than wrapped.
-            for line in zone_lines(stats, &self.zones) {
-                ui.add(egui::Label::new(RichText::new(line).monospace()).truncate());
-            }
+            zone_table(ui, "library zones", stats, &self.zones);
             for note in stats_notes(stats) {
                 ui.label(RichText::new(note).weak());
             }
@@ -778,23 +775,39 @@ pub(super) fn stats_text(stats: &WorkoutStats, ftp_watts: u16) -> String {
     }
 }
 
-/// One line per zone the workout spends time in: "Z2 Endurance       55-75%     20m".
-pub(super) fn zone_lines(stats: &WorkoutStats, zones: &ZoneBounds) -> Vec<String> {
+/// One row per zone the workout spends time in: "Z2 Endurance", "55-75%", "20m".
+pub(super) fn zone_rows(stats: &WorkoutStats, zones: &ZoneBounds) -> Vec<[String; 3]> {
     stats
         .zone_seconds
         .iter()
         .enumerate()
         .filter(|(_, &seconds)| seconds > 0)
         .map(|(zone, &seconds)| {
-            format!(
-                "Z{} {:<15} {:>8} {:>8}",
-                zone + 1,
-                ZONE_NAMES[zone],
+            [
+                format!("Z{} {}", zone + 1, ZONE_NAMES[zone]),
                 zones.range_text(zone),
-                duration_text(seconds)
-            )
+                duration_text(seconds),
+            ]
         })
         .collect()
+}
+
+/// Time in each zone as a table: the zone, its range and the time, numbers right-aligned.
+pub(super) fn zone_table(ui: &mut Ui, id: &str, stats: &WorkoutStats, zones: &ZoneBounds) {
+    egui::Grid::new(id)
+        .num_columns(3)
+        .spacing([16.0, 2.0])
+        .show(ui, |ui| {
+            for [zone, range, time] in zone_rows(stats, zones) {
+                ui.label(zone);
+                for number in [range, time] {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(number);
+                    });
+                }
+                ui.end_row();
+            }
+        });
 }
 
 /// What the numbers leave out.
@@ -990,8 +1003,11 @@ mod tests {
             "TSS",
             "30m + laps, 10 steps",
             "Tag: Anaerobic.",
-            "Z1 Active Recovery    0-55%      28m",
-            "Z7 Neuromuscular      150%+       2m",
+            "Z1 Active Recovery",
+            "0-55%",
+            "28m",
+            "Z7 Neuromuscular",
+            "150%+",
             "Lap steps aren't counted",
             "Step 2 goes to 400 W, above the steady max of 300 W, for 30s.",
             "Main (4 times)",

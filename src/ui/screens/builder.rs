@@ -22,7 +22,7 @@ use crate::workouts::limits::StepLimits;
 use crate::workouts::types::Workout;
 
 use super::workout_library::{
-    high_step_text, length_text, plural, stats_notes, stats_text, zone_lines,
+    high_step_text, length_text, plural, stats_notes, stats_text, zone_table,
 };
 
 /// Shown in an empty editor.
@@ -623,9 +623,7 @@ impl BuilderScreen {
                 ));
                 if let Some(stats) = &analysis.stats {
                     ui.label(stats_text(stats, self.limits.ftp_watts));
-                    for line in zone_lines(stats, &self.zones) {
-                        ui.label(RichText::new(line).monospace());
-                    }
+                    zone_table(ui, "builder zones", stats, &self.zones);
                     for note in stats_notes(stats) {
                         ui.label(RichText::new(note).weak());
                     }
