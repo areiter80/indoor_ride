@@ -22,6 +22,10 @@ pub(crate) mod render_check {
     /// would show as an empty box).
     pub fn painted_text(mut show: impl FnMut(&mut egui::Ui)) -> Vec<String> {
         let ctx = Context::default();
+        // Lay out with the app's own fonts, type scale and spacing, so text pushed
+        // off-screen by bigger type shows up here.
+        crate::ui::theme::install_fonts(&ctx);
+        crate::ui::theme::Theme::Dark.apply(&ctx);
         let input = || RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0))),
             ..Default::default()

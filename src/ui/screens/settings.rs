@@ -260,7 +260,7 @@ impl SettingsScreen {
 
         egui::Grid::new("settings_profile")
             .num_columns(2)
-            .spacing([24.0, 12.0])
+            .spacing([24.0, 8.0])
             .show(ui, |ui| {
                 ui.label("Name");
                 ui.text_edit_singleline(&mut self.draft.name);
@@ -361,13 +361,21 @@ impl SettingsScreen {
              front. To change them, edit [keys] in settings.toml, then restart the app.",
         );
         ui.add_space(8.0);
+        // Two key columns side by side, so the whole list and the key-map button fit
+        // in the window without scrolling.
+        let half = RideKey::ALL.len().div_ceil(2);
         egui::Grid::new("settings_keys")
-            .num_columns(2)
+            .num_columns(4)
             .spacing([24.0, 6.0])
             .show(ui, |ui| {
-                for ride_key in RideKey::ALL {
-                    ui.label(ride_key.label());
-                    ui.label(RichText::new(key_label(self.keys.key(ride_key))).strong());
+                for row in 0..half {
+                    for ride_key in [RideKey::ALL.get(row), RideKey::ALL.get(row + half)]
+                        .into_iter()
+                        .flatten()
+                    {
+                        ui.label(ride_key.label());
+                        ui.label(RichText::new(key_label(self.keys.key(*ride_key))).strong());
+                    }
                     ui.end_row();
                 }
             });

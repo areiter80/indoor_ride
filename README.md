@@ -295,3 +295,6 @@ cargo machete
 
 Based on [RustRide](https://github.com/ProvidenceIT/rust-ride) by Providence IT, released
 under the MIT license. This fork keeps the MIT license.
+
+Text is set in [Atkinson Hyperlegible Next and Mono](https://www.brailleinstitute.org/freefont/)
+by the Braille Institute, under the SIL Open Font License 1.1 (`assets/fonts/`).

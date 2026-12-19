@@ -183,7 +183,8 @@ impl RustRideApp {
         }
 
         let theme = Theme::from(settings.display.theme);
-        cc.egui_ctx.set_visuals(theme.visuals());
+        rustride::ui::theme::install_fonts(&cc.egui_ctx);
+        theme.apply(&cc.egui_ctx);
 
         let tokio_runtime =
             Arc::new(tokio::runtime::Runtime::new().expect("Failed to create the tokio runtime"));
@@ -454,7 +455,7 @@ impl RustRideApp {
             settings.ai.enabled,
         );
         self.theme = Theme::from(settings.display.theme);
-        ctx.set_visuals(self.theme.visuals());
+        self.theme.apply(ctx);
         self.settings = settings;
         self.settings_changed();
         // The first FTP in a new data folder, or one changed in settings.toml by hand.
@@ -1286,7 +1287,7 @@ impl RustRideApp {
         }
         self.settings_screen.mark_saved();
         self.theme = Theme::from(settings.display.theme);
-        ctx.set_visuals(self.theme.visuals());
+        self.theme.apply(ctx);
         self.settings = settings;
         self.settings_changed();
         self.note_ftp(ftp_source::SETTINGS);
@@ -1699,7 +1700,15 @@ impl eframe::App for RustRideApp {
             });
         });
 
-        egui::CentralPanel::default().show(ctx, |ui| match self.current_screen {
+        // The ride screen paints its own zone-coloured frame edge to edge, so it keeps
+        // egui's default panel margin.
+        let panel_frame = if self.current_screen == Screen::Ride {
+            egui::Frame::central_panel(&ctx.style())
+        } else {
+            rustride::ui::theme::central_panel_frame(&ctx.style())
+        };
+        let central = egui::CentralPanel::default().frame(panel_frame);
+        central.show(ctx, |ui| match self.current_screen {
             Screen::DataFolder => {
                 if let DataFolderAction::Use(root) = self.data_folder_screen.show(ui) {
                     self.choose_data_folder(root, ctx);

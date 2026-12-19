@@ -19,6 +19,8 @@ use crate::ui::chart::{live_chart, ridden_segments, ride_chart, segments, Segmen
 use crate::ui::format::clock;
 use crate::ui::keys;
 use crate::ui::screens::ride_summary::summary_grid;
+use crate::ui::theme::ride_colors::{ERROR_TEXT, NEUTRAL, TEXT, WARNING_TEXT};
+use crate::ui::theme::zone_colors::ZONE_BACKGROUNDS as ZONE_COLOURS;
 use crate::ui::upload_status::{show_lines, UploadLine};
 use crate::workouts::types::Workout;
 
@@ -67,23 +69,6 @@ pub enum SaveStatus {
     NothingRecorded,
     Failed(String),
 }
-
-/// Zones 1 to 7: grey, blue, green, yellow, orange, red, purple, each dark enough for
-/// white numbers.
-const ZONE_COLOURS: [Color32; 7] = [
-    Color32::from_rgb(0x4a, 0x4f, 0x57),
-    Color32::from_rgb(0x1f, 0x4e, 0x8c),
-    Color32::from_rgb(0x1e, 0x6b, 0x3a),
-    Color32::from_rgb(0x8a, 0x6d, 0x00),
-    Color32::from_rgb(0xa0, 0x46, 0x1a),
-    Color32::from_rgb(0x9b, 0x1c, 0x1c),
-    Color32::from_rgb(0x5b, 0x2a, 0x86),
-];
-/// Paused, not in ERG, or no target.
-const NEUTRAL: Color32 = Color32::from_rgb(0x2b, 0x2f, 0x36);
-const TEXT: Color32 = Color32::WHITE;
-const ERROR_TEXT: Color32 = Color32::from_rgb(0xff, 0x8a, 0x80);
-const WARNING_TEXT: Color32 = Color32::from_rgb(0xff, 0xd5, 0x4f);
 
 /// Ride screen state.
 #[derive(Debug)]
@@ -276,6 +261,12 @@ impl RideScreen {
             .show(ui, |ui| {
                 ui.set_min_size(ui.available_size());
                 ui.style_mut().visuals = egui::Visuals::dark();
+                // The ride screen sizes its own text to the window and fits it at the
+                // 1280x800 default with egui's original fonts and spacing; the app's
+                // type and roomier spacing would push the key hints and the plan review
+                // off the bottom. Its own type change is plan step 3.5.
+                ui.style_mut().spacing = egui::style::Spacing::default();
+                ui.style_mut().text_styles = crate::ui::theme::classic_text_styles();
                 ui.visuals_mut().override_text_color = Some(TEXT);
                 self.draw(ui, title, view, zone, save, &mut actions);
             });
