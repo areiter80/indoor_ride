@@ -55,7 +55,7 @@ use rustride::ui::screens::{
 };
 use rustride::ui::theme::Theme;
 use rustride::ui::upload_status::{short, upload_button, upload_lines};
-use rustride::ui::widgets::heading;
+use rustride::ui::widgets::middle_label;
 use rustride::workouts::course::write_mrc;
 use rustride::workouts::Workout;
 
@@ -1677,7 +1677,8 @@ impl eframe::App for RustRideApp {
 
         egui::TopBottomPanel::top("top_panel").show(ctx, |ui| {
             ui.horizontal(|ui| {
-                heading(ui, "Indoor Ride");
+                // The app name stays smaller than each screen's own heading.
+                ui.label(egui::RichText::new("Indoor Ride").strong());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(format!("FTP {} W", self.settings.rider.ftp_watts));
                     ui.label(&self.settings.rider.name);
@@ -1696,7 +1697,7 @@ impl eframe::App for RustRideApp {
                 }
                 if let Some(folder) = &self.data_folder {
                     ui.separator();
-                    ui.label(format!("Data folder: {}", folder.root().display()));
+                    middle_label(ui, &format!("Data folder: {}", folder.root().display()));
                 }
             });
         });

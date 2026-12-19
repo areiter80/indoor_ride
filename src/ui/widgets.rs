@@ -78,8 +78,83 @@ pub fn live(response: &egui::Response, urgent: bool) {
     });
 }
 
+/// `text` cut to at most `max_chars` characters by replacing its middle with "…", so a
+/// path keeps its root and its last folder.
+pub fn shorten_middle(text: &str, max_chars: usize) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    if chars.len() <= max_chars {
+        return text.to_owned();
+    }
+    if max_chars == 0 {
+        return String::new();
+    }
+    let kept = max_chars - 1;
+    let tail = kept.div_ceil(2);
+    let head = kept - tail;
+    let mut out: String = chars[..head].iter().collect();
+    out.push('…');
+    out.extend(&chars[chars.len() - tail..]);
+    out
+}
+
+/// A one-line label that shortens `text` in the middle to fit the space left, with the
+/// whole text on hover when it was shortened.
+pub fn middle_label(ui: &mut Ui, text: &str) -> egui::Response {
+    let width = ui.available_width();
+    let fits = |candidate: &str| {
+        WidgetText::from(candidate)
+            .into_galley(
+                ui,
+                Some(egui::TextWrapMode::Extend),
+                f32::INFINITY,
+                egui::TextStyle::Body,
+            )
+            .size()
+            .x
+            <= width
+    };
+    let total = text.chars().count();
+    let mut shown = text.to_owned();
+    if !fits(&shown) {
+        // The longest shortened text that fits.
+        let (mut low, mut high) = (0, total);
+        while low < high {
+            let mid = (low + high).div_ceil(2);
+            if fits(&shorten_middle(text, mid)) {
+                low = mid;
+            } else {
+                high = mid - 1;
+            }
+        }
+        shown = shorten_middle(text, low);
+    }
+    let response = ui.add(egui::Label::new(shown.as_str()).wrap_mode(egui::TextWrapMode::Extend));
+    if shown != text {
+        accessible_name(response, text).on_hover_text(text)
+    } else {
+        response
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn shorten_middle_keeps_both_ends() {
+        use super::shorten_middle;
+        assert_eq!(
+            shorten_middle("/Users/rider/Indoor Ride", 40),
+            "/Users/rider/Indoor Ride"
+        );
+        assert_eq!(
+            shorten_middle("/Users/rider/Documents/Indoor Ride", 13),
+            "/Users…r Ride"
+        );
+        assert_eq!(shorten_middle("abcdef", 13).chars().count(), 6);
+        assert_eq!(shorten_middle("abcdef", 4), "a…ef");
+        assert_eq!(shorten_middle("abcdef", 1), "…");
+        assert_eq!(shorten_middle("abcdef", 0), "");
+    }
+
     use super::*;
     use egui::accesskit::{Live, Role};
     use egui::{Context, RawInput};
