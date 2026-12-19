@@ -13,7 +13,7 @@ use crate::storage::config::{Theme, Units, UserProfile};
 use crate::storage::ftp_history::FtpChange;
 use crate::storage::key_map::key_label;
 use crate::storage::settings::{KeySettings, RideKey};
-use crate::ui::widgets::{accessible_name, error_text, heading, live};
+use crate::ui::widgets::{accessible_name, error_text, heading, live, primary_button, section};
 
 /// What the user did on the settings screen this frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,7 +102,7 @@ impl KeyPanel {
     fn show(&mut self, ui: &mut Ui) -> SettingsAction {
         self.poll();
         let mut action = SettingsAction::None;
-        heading(ui, "Claude API key");
+        section(ui, "Claude API key");
         ui.label(format!(
             "The AI builder and ride debriefs use your own Claude API key, billed to your \
              Claude Console account. The key is kept in the system keychain, never in the data \
@@ -251,10 +251,42 @@ impl SettingsScreen {
 
     /// Render the screen.
     pub fn show(&mut self, ui: &mut Ui) -> SettingsAction {
-        ScrollArea::vertical()
+        // Save and Cancel stay in view under the scrolling settings.
+        let bar = ui.spacing().interact_size.y + ui.spacing().item_spacing.y * 3.0 + 1.0;
+        let mut action = ScrollArea::vertical()
             .auto_shrink([false, false])
+            .max_height((ui.available_height() - bar).max(0.0))
             .show(ui, |ui| self.show_contents(ui))
-            .inner
+            .inner;
+        ui.separator();
+        let bar_action = self.save_bar(ui);
+        if bar_action != SettingsAction::None {
+            action = bar_action;
+        }
+        action
+    }
+
+    /// Save and Cancel, the error that stopped a save, and the Esc hint.
+    fn save_bar(&mut self, ui: &mut Ui) -> SettingsAction {
+        let mut action = SettingsAction::None;
+        ui.horizontal(|ui| {
+            if ui.add(primary_button(ui, "Save")).clicked() {
+                match self.validate() {
+                    Ok(()) => action = SettingsAction::Save,
+                    Err(message) => self.error = Some(message),
+                }
+            }
+            if ui.button("Cancel").clicked() {
+                self.reset();
+                action = SettingsAction::Cancel;
+            }
+            if let Some(error) = &self.error {
+                ui.label(error_text(ui, error));
+            } else {
+                ui.label(RichText::new("Esc: back to Home without saving").weak());
+            }
+        });
+        action
     }
 
     fn show_contents(&mut self, ui: &mut Ui) -> SettingsAction {
@@ -341,25 +373,6 @@ impl SettingsScreen {
             ui.label(RichText::new(format!("Save to turn the AI features {which}.")).weak());
         }
 
-        if let Some(error) = &self.error {
-            ui.add_space(8.0);
-            ui.label(error_text(ui, error));
-        }
-
-        ui.add_space(16.0);
-        ui.horizontal(|ui| {
-            if ui.button("Save").clicked() {
-                match self.validate() {
-                    Ok(()) => action = SettingsAction::Save,
-                    Err(message) => self.error = Some(message),
-                }
-            }
-            if ui.button("Cancel").clicked() {
-                self.reset();
-                action = SettingsAction::Cancel;
-            }
-        });
-
         if let Some(panel) = &mut self.ai_key {
             ui.add_space(24.0);
             let key_action = panel.show(ui);
@@ -369,7 +382,7 @@ impl SettingsScreen {
         }
 
         ui.add_space(24.0);
-        heading(ui, "Ride keys");
+        section(ui, "Ride keys");
         ui.label(
             "Set BikeControl's buttons to send these keys; the Indoor Ride window must be in \
              front. To change them, edit [keys] in settings.toml, then restart the app.",
@@ -406,7 +419,7 @@ impl SettingsScreen {
 
     /// Each FTP change, newest first, from `ftp-history.csv` in the data folder.
     fn show_ftp_history(&self, ui: &mut Ui) {
-        heading(ui, "FTP history");
+        section(ui, "FTP history");
         match &self.ftp_history {
             Err(why) => {
                 ui.colored_label(ui.visuals().error_fg_color, why);
@@ -464,7 +477,7 @@ fn optional_bpm(
 ) {
     ui.horizontal(|ui| {
         let mut enabled = value.is_some();
-        let set = accessible_name(ui.checkbox(&mut enabled, ""), format!("Set {name}"));
+        let set = accessible_name(ui.checkbox(&mut enabled, "Set"), format!("Set {name}"));
         if set.changed() {
             *value = enabled.then_some(default);
         }
