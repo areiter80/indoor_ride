@@ -13,6 +13,7 @@ use crate::storage::config::{Theme, Units, UserProfile};
 use crate::storage::ftp_history::FtpChange;
 use crate::storage::key_map::key_label;
 use crate::storage::settings::{KeySettings, RideKey};
+use crate::ui::widgets::error_text;
 
 /// What the user did on the settings screen this frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -139,7 +140,7 @@ impl KeyPanel {
                 });
             }
             (None, Some((text, true))) => {
-                ui.label(RichText::new(text).color(ui.visuals().error_fg_color));
+                ui.label(error_text(ui, text));
             }
             (None, Some((text, false))) => {
                 ui.label(text);
@@ -329,7 +330,7 @@ impl SettingsScreen {
 
         if let Some(error) = &self.error {
             ui.add_space(8.0);
-            ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+            ui.label(error_text(ui, error));
         }
 
         ui.add_space(16.0);

@@ -1,7 +1,7 @@
 //! A ride's uploads as text, for the ride's end screen, its summary and the history.
 
 use chrono::{DateTime, Utc};
-use egui::{Color32, RichText, Ui};
+use egui::{RichText, Ui};
 
 use crate::sync::queue::{Enabled, Shown};
 use crate::sync::service::RideStatus;
@@ -128,7 +128,7 @@ pub fn show_lines(ui: &mut Ui, lines: &[UploadLine], size: f32) {
     for line in lines {
         let colour = match line.tone {
             Tone::Normal => ui.visuals().text_color(),
-            Tone::Good => Color32::from_rgb(0x3c, 0xb3, 0x71),
+            Tone::Good => crate::ui::theme::success_color(ui.visuals()),
             Tone::Problem => ui.visuals().error_fg_color,
         };
         ui.label(RichText::new(&line.text).size(size).color(colour));

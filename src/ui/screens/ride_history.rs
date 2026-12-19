@@ -5,6 +5,7 @@ use egui::{Button, RichText, ScrollArea, Ui};
 
 use crate::storage::ride_history::RideEntry;
 use crate::ui::format::clock;
+use crate::ui::widgets::error_text;
 
 /// What the rider asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,7 +56,7 @@ impl RideHistoryScreen {
         });
         ui.add_space(8.0);
         if let Some(error) = &self.error {
-            ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+            ui.label(error_text(ui, error));
             return action;
         }
         if self.rides.is_empty() {

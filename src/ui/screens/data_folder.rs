@@ -2,7 +2,8 @@
 
 use std::path::PathBuf;
 
-use egui::{Color32, RichText, Ui};
+use crate::ui::widgets::error_text;
+use egui::Ui;
 
 /// What the rider asked for this frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,7 +57,7 @@ impl DataFolderScreen {
         }
         if let Some(error) = &self.error {
             ui.add_space(8.0);
-            ui.label(RichText::new(error).color(Color32::from_rgb(234, 67, 53)));
+            ui.label(error_text(ui, error));
         }
         action
     }

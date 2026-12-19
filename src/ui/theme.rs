@@ -390,6 +390,8 @@ pub mod type_scale {
     pub const BUTTON: f32 = 15.0;
     pub const MONOSPACE: f32 = 15.0;
     pub const HEADING: f32 = 24.0;
+    /// A titled group within a screen, between body text and the screen's heading.
+    pub const SECTION: f32 = 18.0;
 }
 
 const TEXT_FONT: &str = "Atkinson Hyperlegible Next";
@@ -468,6 +470,27 @@ pub fn install(ctx: &Context) {
     });
 }
 
+/// Green for "done" and "connected": at least 4.5:1 on the panel of either theme.
+pub fn success_color(visuals: &Visuals) -> Color32 {
+    if visuals.dark_mode {
+        DarkTheme::SUCCESS
+    } else {
+        LightTheme::SUCCESS
+    }
+}
+
+/// The fill of a screen's main action. White text on it is at least 4.5:1.
+pub fn primary_fill(visuals: &Visuals) -> Color32 {
+    if visuals.dark_mode {
+        Color32::from_rgb(0x25, 0x63, 0xeb)
+    } else {
+        LightTheme::ACCENT
+    }
+}
+
+/// The text colour on [`primary_fill`].
+pub const ON_PRIMARY: Color32 = Color32::WHITE;
+
 /// Power zone colors for display.
 pub mod zone_colors {
     use egui::Color32;
@@ -535,6 +558,19 @@ pub mod ride {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn primary_buttons_and_success_text_are_readable() {
+        for visuals in [dark_visuals(), light_visuals()] {
+            let fill = primary_fill(&visuals);
+            assert!(contrast(ON_PRIMARY, fill) >= 4.5, "on-primary text");
+            assert!(
+                contrast(fill, visuals.panel_fill) >= 3.0,
+                "primary fill edge"
+            );
+            assert!(contrast(success_color(&visuals), visuals.panel_fill) >= 4.5);
+        }
+    }
 
     #[test]
     fn neighbouring_chart_zones_differ_in_lightness() {

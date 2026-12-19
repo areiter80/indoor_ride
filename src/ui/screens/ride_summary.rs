@@ -7,6 +7,7 @@ use crate::recording::fit_summary::RideSummary;
 use crate::storage::ride_history::RideEntry;
 use crate::ui::format::{clock, with_unit};
 use crate::ui::upload_status::{show_lines, UploadLine};
+use crate::ui::widgets::error_text;
 
 /// What the rider asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,10 +65,7 @@ impl RideSummaryScreen {
             }
             Err(error) => {
                 ui.add_space(12.0);
-                ui.label(
-                    RichText::new(format!("{}: {error}", ride.name))
-                        .color(ui.visuals().error_fg_color),
-                );
+                ui.label(error_text(ui, format!("{}: {error}", ride.name)));
             }
         }
         if !self.uploads.is_empty() || self.upload_button.is_some() {

@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 
-use egui::{Button, Color32, ComboBox, DragValue, RichText, ScrollArea, TextEdit, Ui};
+use egui::{Button, ComboBox, DragValue, RichText, ScrollArea, TextEdit, Ui};
 
 use crate::metrics::workout_stats::{Tag, WorkoutStats, ZoneBounds, ZONE_NAMES};
 use crate::storage::data_folder::WorkoutFile;
@@ -14,6 +14,7 @@ use crate::storage::settings::ZoneSettings;
 use crate::storage::workout_files::{ImportReport, LoadedWorkout};
 use crate::sync::intervals::PlannedWorkout;
 use crate::ui::chart::workout_chart;
+use crate::ui::widgets::{error_text, warning_text};
 use crate::workouts::limits::HighStep;
 use crate::workouts::search::{
     parse_bound, search, shown_intensity_factor, shown_tss, Bounds, Column, Query, Row,
@@ -85,9 +86,6 @@ pub enum ImportStatus {
     Running(usize, usize),
     Done(ImportReport),
 }
-
-pub(super) const ERROR_RED: Color32 = Color32::from_rgb(234, 67, 53);
-pub(super) const WARNING_AMBER: Color32 = Color32::from_rgb(251, 188, 4);
 
 /// The table's columns after the name: what they sort by, their header and width. The
 /// widths fit 15-point text ("1h20m", "Sweet Spot") with the buttons' padding.
@@ -236,12 +234,12 @@ impl WorkoutLibraryScreen {
             ui.label(
                 RichText::new("Drop to import")
                     .strong()
-                    .color(WARNING_AMBER),
+                    .color(ui.visuals().warn_fg_color),
             );
         }
 
         if let Some(error) = &self.error {
-            ui.label(RichText::new(error).color(ERROR_RED));
+            ui.label(error_text(ui, error));
         }
         if let Some(notice) = &self.notice {
             ui.label(notice);
@@ -338,7 +336,7 @@ impl WorkoutLibraryScreen {
                     ui.label("looking…");
                 }
                 PlannedState::Failed(why) => {
-                    ui.label(RichText::new(why).color(ERROR_RED));
+                    ui.label(error_text(ui, why));
                 }
                 PlannedState::Ready(rides) if rides.is_empty() => {
                     ui.label("no ride planned.");
@@ -370,7 +368,11 @@ impl WorkoutLibraryScreen {
         });
         if let Some((text, failed)) = &planned.message {
             let text = RichText::new(text);
-            ui.label(if *failed { text.color(ERROR_RED) } else { text });
+            ui.label(if *failed {
+                text.color(ui.visuals().error_fg_color)
+            } else {
+                text
+            });
         }
         action
     }
@@ -421,10 +423,10 @@ impl WorkoutLibraryScreen {
                         .max_height(160.0)
                         .show(ui, |ui| {
                             for failure in &report.failed {
-                                ui.label(
-                                    RichText::new(format!("{}: {}", failure.file, failure.error))
-                                        .color(ERROR_RED),
-                                );
+                                ui.label(error_text(
+                                    ui,
+                                    format!("{}: {}", failure.file, failure.error),
+                                ));
                             }
                             for file in &report.needs_ftp {
                                 ui.label(format!("{}: needs an FTP", file.shown_as));
@@ -486,7 +488,7 @@ impl WorkoutLibraryScreen {
             }
         });
         for problem in problems {
-            ui.label(RichText::new(problem).color(ERROR_RED));
+            ui.label(error_text(ui, problem));
         }
 
         let rows: Vec<Row> = self
@@ -546,7 +548,7 @@ impl WorkoutLibraryScreen {
                     let selected = self.selected.as_deref() == Some(loaded.relative.as_str());
                     let mut clicked = false;
                     ui.horizontal(|ui| {
-                        let (name, hover) = name_cell(loaded);
+                        let (name, hover) = name_cell(loaded, ui.visuals());
                         let response = ui.add_sized(
                             [name_width, height],
                             Button::selectable(selected, name).right_text("").truncate(),
@@ -582,7 +584,7 @@ impl WorkoutLibraryScreen {
             Ok(workout) => workout,
             Err(error) => {
                 ui.label(RichText::new(&loaded.relative).strong());
-                ui.label(RichText::new(format!("Can't be used: {error}")).color(ERROR_RED));
+                ui.label(error_text(ui, format!("Can't be used: {error}")));
                 ui.label(
                     "Fix it in the builder, or in a text editor and press Refresh, or import \
                      the original again.",
@@ -616,9 +618,10 @@ impl WorkoutLibraryScreen {
             }
         }
         for high in &loaded.high_steps {
-            ui.label(
-                RichText::new(high_step_text(high, self.steady_max_watts)).color(WARNING_AMBER),
-            );
+            ui.label(warning_text(
+                ui,
+                high_step_text(high, self.steady_max_watts),
+            ));
         }
         for note in &loaded.notes {
             ui.label(RichText::new(note).weak());
@@ -636,7 +639,7 @@ impl WorkoutLibraryScreen {
                 action = Some(LibraryAction::ExportMrc(workout.clone()));
             }
             if !self.trainer_connected {
-                ui.label(RichText::new("Connect the trainer first.").color(ERROR_RED));
+                ui.label(error_text(ui, "Connect the trainer first."));
                 if ui.button("Sensors").clicked() {
                     action = Some(LibraryAction::Navigate(Screen::SensorSetup));
                 }
@@ -672,7 +675,9 @@ impl WorkoutLibraryScreen {
                         }
                         let text = format!("{number:>3}. {}", step_text(step));
                         let text = if loaded.high_steps.iter().any(|h| h.step == number) {
-                            RichText::new(text).monospace().color(WARNING_AMBER)
+                            RichText::new(text)
+                                .monospace()
+                                .color(ui.visuals().warn_fg_color)
                         } else {
                             RichText::new(text).monospace()
                         };
@@ -701,17 +706,17 @@ pub(super) fn length_text(workout: &Workout) -> String {
 
 /// The name cell: the workout's name, amber if it goes above the steady max, or its file
 /// in red if it can't be used; and what hovering over it shows.
-fn name_cell(loaded: &LoadedWorkout) -> (RichText, String) {
+fn name_cell(loaded: &LoadedWorkout, visuals: &egui::Visuals) -> (RichText, String) {
     match &loaded.workout {
         Ok(workout) if loaded.high_steps.is_empty() => {
             (RichText::new(&workout.name), loaded.relative.clone())
         }
         Ok(workout) => (
-            RichText::new(&workout.name).color(WARNING_AMBER),
+            RichText::new(&workout.name).color(visuals.warn_fg_color),
             format!("{}\nGoes above the steady max", loaded.relative),
         ),
         Err(error) => (
-            RichText::new(&loaded.relative).color(ERROR_RED),
+            RichText::new(&loaded.relative).color(visuals.error_fg_color),
             format!("Can't be used: {error}"),
         ),
     }

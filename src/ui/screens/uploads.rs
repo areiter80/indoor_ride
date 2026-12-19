@@ -10,6 +10,7 @@ use crate::sync::intervals::check_api_key;
 use crate::sync::service::{KeyCheck, Saved};
 use crate::sync::strava::{check_client_id, check_client_secret};
 use crate::sync::{Job, SyncError};
+use crate::ui::widgets::error_text;
 
 /// What the rider asked for.
 #[derive(Debug, Clone, PartialEq)]
@@ -305,7 +306,7 @@ impl UploadsScreen {
              service is off, nothing is sent to it.",
         );
         if let Some(problem) = &self.problem {
-            ui.label(RichText::new(problem).color(ui.visuals().error_fg_color));
+            ui.label(error_text(ui, problem));
         }
         ui.add_space(12.0);
 
@@ -353,7 +354,7 @@ impl UploadsScreen {
             }
         });
         if let Some(error) = &self.form_error {
-            ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+            ui.label(error_text(ui, error));
         }
 
         let busy = self.job.is_some();
@@ -523,7 +524,7 @@ fn spinner(ui: &mut Ui, text: &str) {
 fn status(ui: &mut Ui, status: &Status) {
     match status {
         Some((text, true)) => {
-            ui.label(RichText::new(text).color(ui.visuals().error_fg_color));
+            ui.label(error_text(ui, text));
         }
         Some((text, false)) => {
             ui.label(text);

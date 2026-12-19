@@ -2,12 +2,13 @@
 //! holds a heart rate or a free ride here, or a workout from the library. The app fills
 //! in whether a trainer is connected.
 
-use egui::{Color32, DragValue, RichText, Ui};
+use egui::{DragValue, RichText, Ui};
 
 use crate::ride::heart_rate::TARGET_BPM;
 use crate::ride::plan::RideChoice;
 
 use super::Screen;
+use crate::ui::widgets::error_text;
 
 /// What the rider asked for this frame.
 #[derive(Debug, Clone)]
@@ -16,8 +17,6 @@ pub enum RideSetupAction {
     Start(RideChoice),
     Navigate(Screen),
 }
-
-const ERROR_RED: Color32 = Color32::from_rgb(234, 67, 53);
 
 /// Ride setup screen state.
 #[derive(Debug)]
@@ -77,10 +76,10 @@ impl RideSetupScreen {
         if !self.trainer_connected {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new("No trainer is connected, so only a free ride is possible.")
-                        .color(ERROR_RED),
-                );
+                ui.label(error_text(
+                    ui,
+                    "No trainer is connected, so only a free ride is possible.",
+                ));
                 if ui.button("Sensors").clicked() {
                     *action = RideSetupAction::Navigate(Screen::SensorSetup);
                 }
@@ -88,7 +87,7 @@ impl RideSetupScreen {
         }
         if let Some(error) = &self.error {
             ui.add_space(8.0);
-            ui.label(RichText::new(error).color(ERROR_RED));
+            ui.label(error_text(ui, error));
         }
 
         ui.add_space(16.0);

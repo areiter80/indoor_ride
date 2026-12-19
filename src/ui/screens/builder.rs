@@ -16,13 +16,13 @@ use crate::ai::Job;
 use crate::metrics::workout_stats::ZoneBounds;
 use crate::storage::workout_edit::{target_relative, Editing, Saved, WorkoutText};
 use crate::ui::chart::workout_chart;
+use crate::ui::widgets::{error_text, warning_text};
 use crate::workouts::draft::{analyse, fit_text, intensity_text, Analysis};
 use crate::workouts::limits::StepLimits;
 use crate::workouts::types::Workout;
 
 use super::workout_library::{
-    high_step_text, length_text, plural, stats_notes, stats_text, zone_lines, ERROR_RED,
-    WARNING_AMBER,
+    high_step_text, length_text, plural, stats_notes, stats_text, zone_lines,
 };
 
 /// Shown in an empty editor.
@@ -379,7 +379,7 @@ impl BuilderScreen {
                 }
             }
             if self.has_changes() {
-                ui.label(RichText::new("Unsaved changes").color(WARNING_AMBER));
+                ui.label(warning_text(ui, "Unsaved changes"));
             } else if self.editing.is_some() {
                 ui.label(RichText::new("Saved").weak());
             }
@@ -387,14 +387,14 @@ impl BuilderScreen {
         ui.label(RichText::new(self.where_it_saves()).weak());
 
         if let Some(error) = &self.error {
-            ui.label(RichText::new(error).color(ERROR_RED));
+            ui.label(error_text(ui, error));
         }
         if let Some(notice) = &self.notice {
             ui.label(notice);
         }
         if let Some(why) = self.changed_on_disk.clone() {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(why).color(WARNING_AMBER));
+                ui.label(warning_text(ui, why));
                 if ui.button("Save anyway").clicked() {
                     action = Some(BuilderAction::Save { overwrite: true });
                 }
@@ -411,7 +411,7 @@ impl BuilderScreen {
                 } else {
                     "Leave without saving your changes?"
                 };
-                ui.label(RichText::new(question).color(WARNING_AMBER));
+                ui.label(warning_text(ui, question));
                 if ui
                     .button(if quit {
                         "Quit without saving"
@@ -528,7 +528,7 @@ impl BuilderScreen {
             });
         if let Err(problem) = &analysis.workout {
             let colour = if problem.line.is_some() {
-                ERROR_RED
+                visuals.error_fg_color
             } else {
                 visuals.weak_text_color()
             };
@@ -629,7 +629,7 @@ impl BuilderScreen {
                         .map(|l| format!(" (line {l})"))
                         .unwrap_or_default();
                     let text = high_step_text(&high.step, self.limits.steady_max_watts);
-                    ui.label(RichText::new(format!("{text}{line}")).color(WARNING_AMBER));
+                    ui.label(warning_text(ui, format!("{text}{line}")));
                 }
             }
             Err(_) => {
@@ -723,10 +723,10 @@ fn highlight(
         };
         let mut background = Color32::TRANSPARENT;
         if Some(number) == problem {
-            colour = ERROR_RED;
-            background = ERROR_RED.gamma_multiply(0.15);
+            colour = visuals.error_fg_color;
+            background = visuals.error_fg_color.gamma_multiply(0.15);
         } else if high.contains(&number) {
-            colour = WARNING_AMBER;
+            colour = visuals.warn_fg_color;
         }
         if Some(number) == hover {
             background = visuals.selection.bg_fill.gamma_multiply(0.6);
@@ -924,7 +924,7 @@ mod tests {
             colours,
             vec![
                 visuals.weak_text_color(),
-                ERROR_RED,
+                visuals.error_fg_color,
                 visuals.hyperlink_color,
                 visuals.strong_text_color()
             ]

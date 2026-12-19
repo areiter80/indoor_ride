@@ -171,7 +171,7 @@ impl SensorSetupScreen {
         }
         for sensor in &self.connected_sensors {
             ui.horizontal(|ui| {
-                let (text, color) = state_label(sensor.connection_state);
+                let (text, color) = state_label(sensor.connection_state, ui.visuals());
                 ui.label(RichText::new(text).color(color));
                 ui.label(format!("{} — {}", sensor.name, sensor.sensor_type));
                 if ui.button("Disconnect").clicked() {
@@ -252,12 +252,12 @@ fn empty_scan_hint(is_scanning: bool, devices_seen: usize, any_connected: bool) 
 }
 
 /// Short label and colour for a connection state.
-fn state_label(state: ConnectionState) -> (&'static str, Color32) {
+fn state_label(state: ConnectionState, visuals: &egui::Visuals) -> (&'static str, Color32) {
     match state {
-        ConnectionState::Connected => ("Connected", Color32::from_rgb(52, 168, 83)),
-        ConnectionState::Connecting => ("Connecting…", Color32::from_rgb(251, 188, 4)),
-        ConnectionState::Reconnecting => ("Reconnecting…", Color32::from_rgb(251, 188, 4)),
-        ConnectionState::Disconnected => ("Disconnected", Color32::GRAY),
+        ConnectionState::Connected => ("Connected", crate::ui::theme::success_color(visuals)),
+        ConnectionState::Connecting => ("Connecting…", visuals.warn_fg_color),
+        ConnectionState::Reconnecting => ("Reconnecting…", visuals.warn_fg_color),
+        ConnectionState::Disconnected => ("Disconnected", visuals.weak_text_color()),
     }
 }
 
