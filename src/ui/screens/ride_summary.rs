@@ -78,7 +78,14 @@ impl RideSummaryScreen {
             }
         }
         ui.add_space(8.0);
-        ui.label(RichText::new(ride.path.display().to_string()).weak());
+        // The file's name; the whole path on hover (the label can be selected to copy it).
+        let path = ride.path.display().to_string();
+        let name = ride
+            .path
+            .file_name()
+            .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
+        ui.label(RichText::new(format!("Saved as {name}")).small().weak())
+            .on_hover_text(path);
         action
     }
 }

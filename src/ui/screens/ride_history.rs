@@ -18,15 +18,29 @@ pub enum RideHistoryAction {
 }
 
 /// The columns besides the ride's title: title and width.
-const COLUMNS: [(&str, f32); 7] = [
-    ("Date", 150.0),
-    ("Time", 80.0),
-    ("Avg W", 70.0),
-    ("NP", 70.0),
-    ("IF", 60.0),
-    ("TSS", 60.0),
-    ("Uploads", 200.0),
+/// The columns between the ride's title and its uploads, all centred numbers.
+const NUMBER_COLUMNS: [(&str, f32); 5] = [
+    ("Time", 72.0),
+    ("Avg W", 64.0),
+    ("NP", 56.0),
+    ("IF", 52.0),
+    ("TSS", 52.0),
 ];
+/// Wide enough for "Wed 30 Dec 2026 18:05".
+const DATE_WIDTH: f32 = 176.0;
+/// The narrowest the title and uploads columns get; their text is cut short with "…".
+const NARROWEST: f32 = 96.0;
+
+/// The widths of the title and uploads columns in a table `total` points wide: what the
+/// fixed columns leave, 60:40.
+fn flexible_widths(total: f32, spacing: f32) -> (f32, f32) {
+    let fixed: f32 = DATE_WIDTH
+        + NUMBER_COLUMNS.iter().map(|(_, width)| width).sum::<f32>()
+        + spacing * (NUMBER_COLUMNS.len() + 3) as f32;
+    let rest = total - fixed;
+    let uploads = (rest * 0.4).max(NARROWEST);
+    ((rest - uploads).max(NARROWEST), uploads)
+}
 
 /// The ride history screen.
 #[derive(Debug, Default)]
@@ -66,29 +80,29 @@ impl RideHistoryScreen {
         ui.label(RichText::new(format!("{} rides", self.rides.len())).weak());
 
         let spacing = ui.spacing().item_spacing.x;
-        let fixed: f32 = COLUMNS.iter().map(|(_, width)| width + spacing).sum();
-        let title_width = (ui.available_width() - fixed).max(120.0);
+        let (title_width, uploads_width) = flexible_widths(ui.available_width(), spacing);
         let height = ui.spacing().interact_size.y;
+        // Text columns line up on the left, number columns in the middle, headers too.
+        let widths: Vec<(f32, bool)> = std::iter::once((DATE_WIDTH, true))
+            .chain(std::iter::once((title_width, true)))
+            .chain(NUMBER_COLUMNS.iter().map(|(_, width)| (*width, false)))
+            .chain(std::iter::once((uploads_width, true)))
+            .collect();
+        let headers = std::iter::once("Date")
+            .chain(std::iter::once("Ride"))
+            .chain(NUMBER_COLUMNS.iter().map(|(title, _)| *title))
+            .chain(std::iter::once("Uploads"));
         ui.horizontal(|ui| {
-            let (date, rest) = COLUMNS.split_first().expect("columns");
-            ui.add_sized(
-                [date.1, height],
-                egui::Label::new(RichText::new(date.0).strong()),
-            );
-            // Left-aligned, like the titles under it.
-            ui.allocate_ui_with_layout(
-                egui::vec2(title_width, height),
-                egui::Layout::left_to_right(egui::Align::Center),
-                |ui| {
-                    ui.set_min_size(egui::vec2(title_width, height));
-                    ui.label(RichText::new("Ride").strong());
-                },
-            );
-            for (title, width) in rest {
-                ui.add_sized(
-                    [*width, height],
-                    egui::Label::new(RichText::new(*title).strong()),
-                );
+            for (title, &(width, left)) in headers.zip(&widths) {
+                let layout = if left {
+                    egui::Layout::left_to_right(egui::Align::Center)
+                } else {
+                    egui::Layout::centered_and_justified(egui::Direction::LeftToRight)
+                };
+                ui.allocate_ui_with_layout(egui::vec2(width, height), layout, |ui| {
+                    ui.set_min_size(egui::vec2(width, height));
+                    ui.label(RichText::new(title).strong());
+                });
             }
         });
         ui.separator();
@@ -101,12 +115,9 @@ impl RideHistoryScreen {
                     let cells = row_cells(&self.rides[index], uploads);
                     let mut clicked = false;
                     ui.horizontal(|ui| {
-                        let widths = std::iter::once(COLUMNS[0].1)
-                            .chain(std::iter::once(title_width))
-                            .chain(COLUMNS[1..].iter().map(|(_, width)| *width));
-                        for (i, (text, width)) in cells.into_iter().zip(widths).enumerate() {
+                        for (text, &(width, left)) in cells.into_iter().zip(&widths) {
                             let mut cell = Button::new(text).frame(false).truncate();
-                            if i == 1 {
+                            if left {
                                 cell = cell.right_text("");
                             }
                             clicked |= ui.add_sized([width, height], cell).clicked();
@@ -130,7 +141,7 @@ pub fn row_cells(ride: &RideEntry, uploads: &str) -> Vec<RichText> {
             RichText::new("?"),
             RichText::new(format!("{}: {error}", ride.title)),
         ];
-        cells.extend((2..COLUMNS.len()).map(|_| RichText::new("")));
+        cells.extend(NUMBER_COLUMNS.iter().map(|_| RichText::new("")));
         cells.push(RichText::new(uploads));
         return cells;
     };
@@ -163,6 +174,22 @@ mod tests {
     use super::*;
     use crate::recording::fit_summary::RideSummary;
     use crate::ui::render_check::{assert_shows, painted_text};
+
+    #[test]
+    fn the_table_fits_the_narrowest_window() {
+        // An 800-point window leaves 768 for the table.
+        let (title, uploads) = flexible_widths(768.0, 8.0);
+        assert!(title >= NARROWEST && uploads >= NARROWEST);
+        let total = DATE_WIDTH
+            + NUMBER_COLUMNS.iter().map(|c| c.1).sum::<f32>()
+            + title
+            + uploads
+            + 8.0 * 8.0;
+        assert!(total <= 768.0, "{total}");
+        // A wide window gives the title most of the room.
+        let (title, uploads) = flexible_widths(1248.0, 8.0);
+        assert!(title > uploads && uploads > NARROWEST);
+    }
     use chrono::{Local, TimeZone};
     use std::path::PathBuf;
 
