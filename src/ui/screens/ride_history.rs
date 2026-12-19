@@ -251,7 +251,10 @@ mod tests {
         let cells = row_cells(&ride, "intervals.icu ok");
         let headers = ["Date", "Ride", "Time", "Avg", "NP", "IF", "TSS", "Uploads"];
         let spoken = row_name(&cells, &headers);
-        assert!(spoken.starts_with("Sweet spot, Date Mon 14 Dec 2026"), "{spoken}");
+        assert!(
+            spoken.starts_with("Sweet spot, Date Mon 14 Dec 2026"),
+            "{spoken}"
+        );
         assert!(spoken.ends_with(", Uploads intervals.icu ok"), "{spoken}");
         assert!(!spoken.contains("Ride Sweet spot"), "{spoken}");
     }

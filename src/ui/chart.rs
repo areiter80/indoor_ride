@@ -196,15 +196,26 @@ fn profile(
     height: f32,
 ) -> Option<usize> {
     let width = ui.available_width().max(100.0);
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
+    // Focusable, so Tab reaches it and Left and Right step through the workout.
+    let (rect, response) =
+        ui.allocate_exact_size(Vec2::new(width, height), Sense::HOVER | Sense::FOCUSABLE);
     let response = accessible_name(response, summary(segments, &end));
     if !ui.is_rect_visible(rect) || segments.is_empty() {
         return None;
     }
+    let keyed = keyboard_step(ui, &response, segments.len());
     let painter = ui.painter_at(rect);
     let visuals = ui.visuals();
     let weak = visuals.weak_text_color();
     painter.rect_filled(rect, 4.0, visuals.extreme_bg_color);
+    if response.has_focus() {
+        painter.rect_stroke(
+            rect,
+            4.0,
+            visuals.selection.stroke,
+            egui::StrokeKind::Inside,
+        );
+    }
 
     let font = FontId::proportional(11.0);
     let plot = Rect::from_min_max(
@@ -253,7 +264,7 @@ fn profile(
         .filter(|p| plot.x_range().contains(p.x));
     let mut hovered = None;
     let base = plot.bottom();
-    for segment in segments {
+    for (index, segment) in segments.iter().enumerate() {
         let (left, right) = (x(segment.start), x(segment.start + segment.width));
         let gap = if right - left > 3.0 { 0.5 } else { 0.0 };
         let (left, right) = (left + gap, right - gap);
@@ -343,7 +354,11 @@ fn profile(
                 weak,
             );
         }
-        if hover.is_some_and(|p| p.x >= left - gap && p.x < right + gap) {
+        let pointed = match hover {
+            Some(p) => p.x >= left - gap && p.x < right + gap,
+            None => keyed == Some(index),
+        };
+        if pointed {
             hovered = Some(segment);
             painter.rect_stroke(
                 Rect::from_min_max(Pos2::new(left, plot.top()), Pos2::new(right, base)),
@@ -413,6 +428,19 @@ fn profile(
     );
 
     let segment = hovered?;
+    let detail = step_detail(segments, segment, ftp_watts);
+    if hover.is_some() {
+        response.on_hover_text(detail);
+    } else {
+        // Chosen with the keys: show it as the pointer would, and tell a screen reader.
+        response.show_tooltip_text(detail.clone());
+        accessible_name(response, detail);
+    }
+    Some(segment.source)
+}
+
+/// The step under the pointer or chosen with the keys, in words.
+fn step_detail(segments: &[Segment], segment: &Segment, ftp_watts: u16) -> String {
     let watts = |p: f64| (p * f64::from(ftp_watts) / 100.0).round();
     let power = match segment.shape {
         Level::Steady(p) => format!("{:.0} W", watts(p)),
@@ -425,11 +453,45 @@ fn profile(
     } else {
         format!(", from {}", clock(segment.start as u32))
     };
-    response.on_hover_text(format!(
-        "Step {}: {} ({power}{start})",
-        segment.source, segment.text
-    ));
-    Some(segment.source)
+    format!("Step {}: {} ({power}{start})", segment.source, segment.text)
+}
+
+/// While the chart has the keyboard focus, the segment chosen with Left, Right, Home and
+/// End (the first one when it gains the focus); None otherwise.
+fn keyboard_step(ui: &Ui, response: &egui::Response, count: usize) -> Option<usize> {
+    if !response.has_focus() {
+        return None;
+    }
+    let keys = ui.input(|i| {
+        [
+            egui::Key::ArrowLeft,
+            egui::Key::ArrowRight,
+            egui::Key::Home,
+            egui::Key::End,
+        ]
+        .map(|key| i.key_pressed(key))
+    });
+    if keys.iter().any(|&pressed| pressed) {
+        // The arrows stay in the chart rather than moving the focus away.
+        ui.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+    }
+    let current = ui.data(|d| d.get_temp::<usize>(response.id));
+    let step = next_step(current, count, keys);
+    ui.data_mut(|d| d.insert_temp(response.id, step));
+    Some(step)
+}
+
+/// The segment after pressing `[left, right, home, end]`, from `current`, of `count`.
+fn next_step(current: Option<usize>, count: usize, keys: [bool; 4]) -> usize {
+    let last = count.saturating_sub(1);
+    let at = current.unwrap_or(0).min(last);
+    match keys {
+        [true, ..] => at.saturating_sub(1),
+        [_, true, ..] => (at + 1).min(last),
+        [_, _, true, _] => 0,
+        [.., true] => last,
+        _ => at,
+    }
 }
 
 /// Whether a lap step comes before `segment`, so its start time isn't known.
@@ -490,6 +552,22 @@ mod tests {
     }
 
     #[test]
+    fn the_keys_step_through_the_segments() {
+        let none = [false; 4];
+        let (left, right) = ([true, false, false, false], [false, true, false, false]);
+        let (home, end) = ([false, false, true, false], [false, false, false, true]);
+        assert_eq!(next_step(None, 5, none), 0);
+        assert_eq!(next_step(Some(2), 5, left), 1);
+        assert_eq!(next_step(Some(0), 5, left), 0);
+        assert_eq!(next_step(Some(2), 5, right), 3);
+        assert_eq!(next_step(Some(4), 5, right), 4);
+        assert_eq!(next_step(Some(3), 5, home), 0);
+        assert_eq!(next_step(Some(1), 5, end), 4);
+        // A shorter workout than last time: stay inside it.
+        assert_eq!(next_step(Some(9), 3, none), 2);
+    }
+
+    #[test]
     fn the_chart_draws_its_lines_and_times() {
         let workout = read_shorthand(WORKOUT, "W").unwrap();
         let texts = painted_text(|ui| {
@@ -498,5 +576,45 @@ mod tests {
         for needle in ["FTP", "50%", "lap", "5:00", "22:00+"] {
             assert!(texts.iter().any(|t| t == needle), "{needle}: {texts:?}");
         }
+    }
+
+    #[test]
+    fn tab_and_the_arrows_choose_a_step_on_the_chart() {
+        let workout = read_shorthand(WORKOUT, "W").unwrap();
+        let ctx = egui::Context::default();
+        crate::ui::theme::install(&ctx);
+        let frame = |key: Option<egui::Key>| {
+            let events = key
+                .map(|key| egui::Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                })
+                .into_iter()
+                .collect();
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 600.0))),
+                events,
+                ..Default::default()
+            };
+            let mut step = None;
+            let _ = ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    step = workout_chart(ui, &workout, 200, &zones(), 150.0);
+                });
+            });
+            step
+        };
+        assert_eq!(frame(None), None);
+        frame(Some(egui::Key::Tab));
+        // Focused: the first step, then the next with Right, and back with Left.
+        let first = frame(None).expect("Tab didn't reach the chart");
+        let next = frame(Some(egui::Key::ArrowRight)).unwrap();
+        assert!(next > first, "{first} then {next}");
+        assert_eq!(frame(Some(egui::Key::ArrowLeft)), Some(first));
+        // The arrows kept the focus on the chart.
+        assert_eq!(frame(None), Some(first));
     }
 }
