@@ -491,18 +491,11 @@ impl BuilderScreen {
             .show(ui, |ui| {
                 ui.horizontal_top(|ui| {
                     let lines = self.text.split('\n').count().max(1);
-                    let numbers: Vec<String> = (1..=lines).map(|n| format!("{n:>3}")).collect();
+                    let gutter = gutter(lines, &font, &visuals, problem_line, &high_lines);
                     egui::Frame::NONE
                         .inner_margin(Margin::symmetric(0, 2))
                         .show(ui, |ui| {
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(numbers.join("\n"))
-                                        .font(font.clone())
-                                        .color(visuals.weak_text_color()),
-                                )
-                                .selectable(false),
-                            );
+                            ui.add(egui::Label::new(gutter).selectable(false));
                         });
                     let mut layouter = |ui: &Ui, buffer: &dyn TextBuffer, _wrap: f32| {
                         let job = highlight(
@@ -521,7 +514,7 @@ impl BuilderScreen {
                                 .code_editor()
                                 .desired_width(ui.available_width().max(200.0))
                                 .min_size(Vec2::new(0.0, height - 8.0))
-                                .hint_text(EXAMPLE)
+                                .hint_text(RichText::new(EXAMPLE).italics())
                                 .layouter(&mut layouter),
                         ),
                         "Workout text",
@@ -544,6 +537,8 @@ impl BuilderScreen {
         let arrow = if self.show_help { "⏷" } else { "⏵" };
         ui.horizontal(|ui| {
             ui.toggle_value(&mut self.show_help, format!("{arrow} Shorthand help"));
+            // Tab types into the editor, so say how to get out of it with the keyboard.
+            ui.label(RichText::new("Esc, then Tab, to leave the editor").weak());
         });
         if self.show_help {
             ScrollArea::vertical()
@@ -707,6 +702,40 @@ impl BuilderScreen {
 
 /// The editor's text in colour: comments faint, cues and headers set apart, the line with a
 /// problem in red, high steps in amber, and the step under the chart's pointer shaded.
+/// Line numbers beside the editor. A line the workout can't read gets a red "!", and a
+/// step above the steady max an amber "^", so neither is shown by colour alone.
+fn gutter(
+    lines: usize,
+    font: &FontId,
+    visuals: &Visuals,
+    problem: Option<usize>,
+    high: &[usize],
+) -> LayoutJob {
+    let mut job = LayoutJob::default();
+    let format = |color| TextFormat {
+        font_id: font.clone(),
+        color,
+        ..Default::default()
+    };
+    for number in 1..=lines {
+        let (mark, colour) = if Some(number) == problem {
+            ("!", visuals.error_fg_color)
+        } else if high.contains(&number) {
+            ("^", visuals.warn_fg_color)
+        } else {
+            (" ", visuals.weak_text_color())
+        };
+        job.append(mark, 0.0, format(colour));
+        let end = if number == lines { "" } else { "\n" };
+        job.append(
+            &format!("{number:>3}{end}"),
+            0.0,
+            format(visuals.weak_text_color()),
+        );
+    }
+    job
+}
+
 fn highlight(
     text: &str,
     font: &FontId,
