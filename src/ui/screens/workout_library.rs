@@ -14,7 +14,9 @@ use crate::storage::settings::ZoneSettings;
 use crate::storage::workout_files::{ImportReport, LoadedWorkout};
 use crate::sync::intervals::PlannedWorkout;
 use crate::ui::chart::workout_chart;
-use crate::ui::widgets::{accessible_name, error_text, heading, heading_role, warning_text};
+use crate::ui::widgets::{
+    accessible_name, error_text, heading, heading_role, primary_button, warning_text,
+};
 use crate::workouts::limits::HighStep;
 use crate::workouts::search::{
     parse_bound, search, shown_intensity_factor, shown_tss, Bounds, Column, Query, Row,
@@ -195,9 +197,10 @@ impl WorkoutLibraryScreen {
             }
             heading(ui, "Workouts");
             ui.add_space(16.0);
-            if ui.button("New workout").clicked() {
+            if ui.add(primary_button(ui, "New workout")).clicked() {
                 action = LibraryAction::NewWorkout;
             }
+            ui.separator();
             ui.add_enabled_ui(!importing, |ui| {
                 if ui.button("Import files…").clicked() {
                     action = LibraryAction::ChooseFiles;
@@ -554,10 +557,12 @@ impl WorkoutLibraryScreen {
                     let selected = self.selected.as_deref() == Some(loaded.relative.as_str());
                     let mut clicked = false;
                     ui.horizontal(|ui| {
-                        let (name, hover) = name_cell(loaded, ui.visuals());
+                        let (name, marker, hover) = name_cell(loaded, ui.visuals());
                         let response = ui.add_sized(
                             [name_width, height],
-                            Button::selectable(selected, name).right_text("").truncate(),
+                            Button::selectable(selected, name)
+                                .right_text(marker)
+                                .truncate(),
                         );
                         clicked |= response.clicked();
                         response.on_hover_text(hover);
@@ -716,19 +721,24 @@ pub(super) fn length_text(workout: &Workout) -> String {
     }
 }
 
-/// The name cell: the workout's name, amber if it goes above the steady max, or its file
-/// in red if it can't be used; and what hovering over it shows.
-fn name_cell(loaded: &LoadedWorkout, visuals: &egui::Visuals) -> (RichText, String) {
+/// The name cell: the workout's name, amber with "⚠" if it goes above the steady max, or
+/// its file in red with "✖" if it can't be used (the mark, so it isn't colour alone);
+/// and what hovering over it shows.
+fn name_cell(loaded: &LoadedWorkout, visuals: &egui::Visuals) -> (RichText, RichText, String) {
     match &loaded.workout {
-        Ok(workout) if loaded.high_steps.is_empty() => {
-            (RichText::new(&workout.name), loaded.relative.clone())
-        }
+        Ok(workout) if loaded.high_steps.is_empty() => (
+            RichText::new(&workout.name),
+            RichText::new(""),
+            loaded.relative.clone(),
+        ),
         Ok(workout) => (
             RichText::new(&workout.name).color(visuals.warn_fg_color),
+            RichText::new("⚠").color(visuals.warn_fg_color),
             format!("{}\nGoes above the steady max", loaded.relative),
         ),
         Err(error) => (
             RichText::new(&loaded.relative).color(visuals.error_fg_color),
+            RichText::new("✖").color(visuals.error_fg_color),
             format!("Can't be used: {error}"),
         ),
     }
