@@ -4,8 +4,8 @@
 //! wake-up hints when power meters are not found during discovery.
 
 use rust_ride::sensors::power_meter::{
-    ExpectedPowerMeter, PowerMeterWakeUpConfig, PowerMeterWakeUpDetector, WakeUpHint,
-    WakeUpHintType, is_power_protocol, provides_power_data,
+    is_power_protocol, provides_power_data, ExpectedPowerMeter, PowerMeterWakeUpConfig,
+    PowerMeterWakeUpDetector, WakeUpHint, WakeUpHintType,
 };
 use rust_ride::sensors::types::{DiscoveredSensor, Protocol, SensorType};
 use std::time::{Duration, Instant};
@@ -449,11 +449,7 @@ fn test_detector_missing_detection() {
         Protocol::BleCyclingPower,
     );
 
-    detector.register_expected(
-        "pm2".to_string(),
-        "Quarq".to_string(),
-        Protocol::AntPower,
-    );
+    detector.register_expected("pm2".to_string(), "Quarq".to_string(), Protocol::AntPower);
 
     detector.start_discovery();
 
@@ -548,11 +544,7 @@ fn test_detection_result_partial() {
         "Stages".to_string(),
         Protocol::BleCyclingPower,
     );
-    detector.register_expected(
-        "pm2".to_string(),
-        "Quarq".to_string(),
-        Protocol::AntPower,
-    );
+    detector.register_expected("pm2".to_string(), "Quarq".to_string(), Protocol::AntPower);
 
     detector.start_discovery();
     detector.record_discovered(&make_power_meter("Stages", "pm1"));

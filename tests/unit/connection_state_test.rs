@@ -33,10 +33,7 @@ fn test_state_display() {
         ConnectionLifecycleState::Connecting.to_string(),
         "Connecting..."
     );
-    assert_eq!(
-        ConnectionLifecycleState::Connected.to_string(),
-        "Connected"
-    );
+    assert_eq!(ConnectionLifecycleState::Connected.to_string(), "Connected");
     assert_eq!(
         ConnectionLifecycleState::Reconnecting.to_string(),
         "Reconnecting..."
@@ -46,14 +43,32 @@ fn test_state_display() {
 #[test]
 fn test_transition_display() {
     assert_eq!(StateTransition::Connect.to_string(), "Connect");
-    assert_eq!(StateTransition::ConnectionSuccess.to_string(), "Connection Success");
-    assert_eq!(StateTransition::ConnectionFailed.to_string(), "Connection Failed");
-    assert_eq!(StateTransition::ConnectionLost.to_string(), "Connection Lost");
+    assert_eq!(
+        StateTransition::ConnectionSuccess.to_string(),
+        "Connection Success"
+    );
+    assert_eq!(
+        StateTransition::ConnectionFailed.to_string(),
+        "Connection Failed"
+    );
+    assert_eq!(
+        StateTransition::ConnectionLost.to_string(),
+        "Connection Lost"
+    );
     assert_eq!(StateTransition::Disconnect.to_string(), "Disconnect");
     assert_eq!(StateTransition::Reconnect.to_string(), "Reconnect");
-    assert_eq!(StateTransition::ReconnectionSuccess.to_string(), "Reconnection Success");
-    assert_eq!(StateTransition::ReconnectionFailed.to_string(), "Reconnection Failed");
-    assert_eq!(StateTransition::ReconnectionExhausted.to_string(), "Reconnection Exhausted");
+    assert_eq!(
+        StateTransition::ReconnectionSuccess.to_string(),
+        "Reconnection Success"
+    );
+    assert_eq!(
+        StateTransition::ReconnectionFailed.to_string(),
+        "Reconnection Failed"
+    );
+    assert_eq!(
+        StateTransition::ReconnectionExhausted.to_string(),
+        "Reconnection Exhausted"
+    );
     assert_eq!(StateTransition::Reset.to_string(), "Reset");
 }
 
@@ -652,10 +667,16 @@ fn test_manager_transition() {
 fn test_manager_tracks_multiple_devices() {
     let mut manager = ConnectionStateManager::new();
 
-    manager.transition("device_a", StateTransition::Connect).unwrap();
-    manager.transition("device_a", StateTransition::ConnectionSuccess).unwrap();
+    manager
+        .transition("device_a", StateTransition::Connect)
+        .unwrap();
+    manager
+        .transition("device_a", StateTransition::ConnectionSuccess)
+        .unwrap();
 
-    manager.transition("device_b", StateTransition::Connect).unwrap();
+    manager
+        .transition("device_b", StateTransition::Connect)
+        .unwrap();
 
     assert_eq!(manager.len(), 2);
     assert!(manager.is_connected("device_a"));
@@ -667,12 +688,20 @@ fn test_manager_get_connected_devices() {
     let mut manager = ConnectionStateManager::new();
 
     // Connect device_a
-    manager.transition("device_a", StateTransition::Connect).unwrap();
-    manager.transition("device_a", StateTransition::ConnectionSuccess).unwrap();
+    manager
+        .transition("device_a", StateTransition::Connect)
+        .unwrap();
+    manager
+        .transition("device_a", StateTransition::ConnectionSuccess)
+        .unwrap();
 
     // Connect device_b
-    manager.transition("device_b", StateTransition::Connect).unwrap();
-    manager.transition("device_b", StateTransition::ConnectionSuccess).unwrap();
+    manager
+        .transition("device_b", StateTransition::Connect)
+        .unwrap();
+    manager
+        .transition("device_b", StateTransition::ConnectionSuccess)
+        .unwrap();
 
     // Leave device_c disconnected
     manager.get_or_create("device_c");
@@ -689,12 +718,22 @@ fn test_manager_get_connected_devices() {
 fn test_manager_get_devices_in_state() {
     let mut manager = ConnectionStateManager::new();
 
-    manager.transition("device_a", StateTransition::Connect).unwrap();
-    manager.transition("device_a", StateTransition::ConnectionSuccess).unwrap();
+    manager
+        .transition("device_a", StateTransition::Connect)
+        .unwrap();
+    manager
+        .transition("device_a", StateTransition::ConnectionSuccess)
+        .unwrap();
 
-    manager.transition("device_b", StateTransition::Connect).unwrap();
-    manager.transition("device_b", StateTransition::ConnectionSuccess).unwrap();
-    manager.transition("device_b", StateTransition::ConnectionLost).unwrap();
+    manager
+        .transition("device_b", StateTransition::Connect)
+        .unwrap();
+    manager
+        .transition("device_b", StateTransition::ConnectionSuccess)
+        .unwrap();
+    manager
+        .transition("device_b", StateTransition::ConnectionLost)
+        .unwrap();
 
     manager.get_or_create("device_c");
 
@@ -716,9 +755,15 @@ fn test_manager_get_devices_in_state() {
 fn test_manager_get_reconnecting_devices() {
     let mut manager = ConnectionStateManager::new();
 
-    manager.transition("device_a", StateTransition::Connect).unwrap();
-    manager.transition("device_a", StateTransition::ConnectionSuccess).unwrap();
-    manager.transition("device_a", StateTransition::ConnectionLost).unwrap();
+    manager
+        .transition("device_a", StateTransition::Connect)
+        .unwrap();
+    manager
+        .transition("device_a", StateTransition::ConnectionSuccess)
+        .unwrap();
+    manager
+        .transition("device_a", StateTransition::ConnectionLost)
+        .unwrap();
 
     let reconnecting = manager.get_reconnecting_devices();
 
@@ -734,10 +779,18 @@ fn test_manager_get_exhausted_devices() {
     };
     let mut manager = ConnectionStateManager::with_config(config);
 
-    manager.transition("device_a", StateTransition::Connect).unwrap();
-    manager.transition("device_a", StateTransition::ConnectionSuccess).unwrap();
-    manager.transition("device_a", StateTransition::ConnectionLost).unwrap();
-    manager.transition("device_a", StateTransition::ReconnectionFailed).unwrap();
+    manager
+        .transition("device_a", StateTransition::Connect)
+        .unwrap();
+    manager
+        .transition("device_a", StateTransition::ConnectionSuccess)
+        .unwrap();
+    manager
+        .transition("device_a", StateTransition::ConnectionLost)
+        .unwrap();
+    manager
+        .transition("device_a", StateTransition::ReconnectionFailed)
+        .unwrap();
 
     let exhausted = manager.get_exhausted_devices();
 
@@ -781,8 +834,12 @@ fn test_manager_clear() {
 fn test_manager_get_all_stats() {
     let mut manager = ConnectionStateManager::new();
 
-    manager.transition("device_a", StateTransition::Connect).unwrap();
-    manager.transition("device_a", StateTransition::ConnectionSuccess).unwrap();
+    manager
+        .transition("device_a", StateTransition::Connect)
+        .unwrap();
+    manager
+        .transition("device_a", StateTransition::ConnectionSuccess)
+        .unwrap();
 
     manager.get_or_create("device_b");
 
@@ -934,26 +991,40 @@ fn test_multi_sensor_workout() {
     let mut manager = ConnectionStateManager::new();
 
     // Connect trainer
-    manager.transition("trainer", StateTransition::Connect).unwrap();
-    manager.transition("trainer", StateTransition::ConnectionSuccess).unwrap();
+    manager
+        .transition("trainer", StateTransition::Connect)
+        .unwrap();
+    manager
+        .transition("trainer", StateTransition::ConnectionSuccess)
+        .unwrap();
 
     // Connect heart rate
     manager.transition("hr", StateTransition::Connect).unwrap();
-    manager.transition("hr", StateTransition::ConnectionSuccess).unwrap();
+    manager
+        .transition("hr", StateTransition::ConnectionSuccess)
+        .unwrap();
 
     // Connect power meter
-    manager.transition("power", StateTransition::Connect).unwrap();
-    manager.transition("power", StateTransition::ConnectionSuccess).unwrap();
+    manager
+        .transition("power", StateTransition::Connect)
+        .unwrap();
+    manager
+        .transition("power", StateTransition::ConnectionSuccess)
+        .unwrap();
 
     // All three connected
     assert_eq!(manager.get_connected_devices().len(), 3);
 
     // HR drops out
-    manager.transition("hr", StateTransition::ConnectionLost).unwrap();
+    manager
+        .transition("hr", StateTransition::ConnectionLost)
+        .unwrap();
     assert_eq!(manager.get_connected_devices().len(), 2);
     assert_eq!(manager.get_reconnecting_devices().len(), 1);
 
     // HR reconnects
-    manager.transition("hr", StateTransition::ReconnectionSuccess).unwrap();
+    manager
+        .transition("hr", StateTransition::ReconnectionSuccess)
+        .unwrap();
     assert_eq!(manager.get_connected_devices().len(), 3);
 }

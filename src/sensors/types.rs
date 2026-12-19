@@ -455,7 +455,9 @@ impl ProgressiveTimeoutState {
                     if self.has_recent_activity(config.activity_window_secs) {
                         // Recent activity - extend the scan
                         TimeoutDecision::Extend
-                    } else if self.sensors_discovered > 0 && self.is_idle(config.idle_threshold_secs) {
+                    } else if self.sensors_discovered > 0
+                        && self.is_idle(config.idle_threshold_secs)
+                    {
                         // Found some sensors but been idle - stop early
                         TimeoutDecision::Stop {
                             reason: StopReason::IdleTimeout,
@@ -472,7 +474,8 @@ impl ProgressiveTimeoutState {
                 }
             }
             DiscoveryPhase::Extended => {
-                let extension_duration = std::time::Duration::from_secs(config.extension_period_secs);
+                let extension_duration =
+                    std::time::Duration::from_secs(config.extension_period_secs);
                 let phase_elapsed = self.phase_started_at.elapsed();
 
                 if phase_elapsed >= extension_duration {
@@ -496,11 +499,9 @@ impl ProgressiveTimeoutState {
                     TimeoutDecision::Continue
                 }
             }
-            DiscoveryPhase::Completed => {
-                TimeoutDecision::Stop {
-                    reason: StopReason::Completed,
-                }
-            }
+            DiscoveryPhase::Completed => TimeoutDecision::Stop {
+                reason: StopReason::Completed,
+            },
         }
     }
 
@@ -590,7 +591,11 @@ impl DiscoveryProgress {
             return format!(
                 "Completed: {} sensor{}",
                 self.sensors_discovered,
-                if self.sensors_discovered == 1 { "" } else { "s" }
+                if self.sensors_discovered == 1 {
+                    ""
+                } else {
+                    "s"
+                }
             );
         }
 
@@ -606,7 +611,11 @@ impl DiscoveryProgress {
             phase_text,
             elapsed_secs,
             self.sensors_discovered,
-            if self.sensors_discovered == 1 { "" } else { "s" }
+            if self.sensors_discovered == 1 {
+                ""
+            } else {
+                "s"
+            }
         )
     }
 

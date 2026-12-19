@@ -125,7 +125,11 @@ impl ExponentialBackoff {
         if self.config.max_attempts == 0 {
             None // Unlimited
         } else {
-            Some(self.config.max_attempts.saturating_sub(self.current_attempt))
+            Some(
+                self.config
+                    .max_attempts
+                    .saturating_sub(self.current_attempt),
+            )
         }
     }
 
@@ -139,9 +143,7 @@ impl ExponentialBackoff {
         self.current_attempt += 1;
 
         // Calculate next delay: current * multiplier, capped at max
-        let next = Duration::from_secs_f64(
-            delay.as_secs_f64() * self.config.multiplier
-        );
+        let next = Duration::from_secs_f64(delay.as_secs_f64() * self.config.multiplier);
         self.next_delay = next.min(self.config.max_delay);
 
         // Apply jitter if configured
@@ -185,9 +187,7 @@ impl ExponentialBackoff {
 
         let mut delay = self.config.initial_delay;
         for _ in 1..attempt {
-            delay = Duration::from_secs_f64(
-                delay.as_secs_f64() * self.config.multiplier
-            );
+            delay = Duration::from_secs_f64(delay.as_secs_f64() * self.config.multiplier);
             delay = delay.min(self.config.max_delay);
         }
         delay

@@ -14,7 +14,9 @@ use egui::{Align, Color32, Layout, RichText, ScrollArea, Ui, Vec2};
 use uuid::Uuid;
 
 use crate::integrations::sync::trainingpeaks::AthleteProfile;
-use crate::integrations::sync::{PlatformConfig, SyncPlatform, SyncRecordStatus, TrainingPeaksPlatformConfig};
+use crate::integrations::sync::{
+    PlatformConfig, SyncPlatform, SyncRecordStatus, TrainingPeaksPlatformConfig,
+};
 
 use super::Screen;
 
@@ -105,7 +107,10 @@ impl SyncHistoryEntry {
 
     /// Check if this entry is currently syncing.
     pub fn is_syncing(&self) -> bool {
-        matches!(self.status, SyncRecordStatus::Pending | SyncRecordStatus::Uploading)
+        matches!(
+            self.status,
+            SyncRecordStatus::Pending | SyncRecordStatus::Uploading
+        )
     }
 
     /// Get the status display text.
@@ -125,7 +130,7 @@ impl SyncHistoryEntry {
             SyncRecordStatus::Pending => Color32::from_rgb(251, 188, 4), // Amber
             SyncRecordStatus::Uploading => TRAININGPEAKS_TEAL,
             SyncRecordStatus::Completed => Color32::from_rgb(52, 168, 83), // Green
-            SyncRecordStatus::Failed => Color32::from_rgb(234, 67, 53), // Red
+            SyncRecordStatus::Failed => Color32::from_rgb(234, 67, 53),    // Red
             SyncRecordStatus::Cancelled => Color32::GRAY,
         }
     }
@@ -256,7 +261,10 @@ impl TrainingPeaksSettingsScreen {
 
     /// Check if currently connected.
     pub fn is_connected(&self) -> bool {
-        matches!(self.connection_state, TrainingPeaksConnectionState::Connected)
+        matches!(
+            self.connection_state,
+            TrainingPeaksConnectionState::Connected
+        )
     }
 
     /// Set the sync history entries.
@@ -279,7 +287,8 @@ impl TrainingPeaksSettingsScreen {
 
     /// Get the count of failed syncs in history.
     pub fn failed_sync_count(&self) -> usize {
-        self.sync_history.iter()
+        self.sync_history
+            .iter()
             .filter(|e| e.status == SyncRecordStatus::Failed)
             .count()
     }
@@ -359,7 +368,12 @@ impl TrainingPeaksSettingsScreen {
 
                 ui.vertical_centered(|ui| {
                     // TrainingPeaks logo/icon placeholder
-                    ui.label(RichText::new("TP").size(64.0).color(TRAININGPEAKS_TEAL).strong());
+                    ui.label(
+                        RichText::new("TP")
+                            .size(64.0)
+                            .color(TRAININGPEAKS_TEAL)
+                            .strong(),
+                    );
 
                     ui.add_space(16.0);
 
@@ -446,10 +460,7 @@ impl TrainingPeaksSettingsScreen {
                     ui.add_space(16.0);
                     ui.label(RichText::new("Connecting to TrainingPeaks...").size(16.0));
                     ui.add_space(8.0);
-                    ui.label(
-                        RichText::new("Complete authorization in your browser")
-                            .weak(),
-                    );
+                    ui.label(RichText::new("Complete authorization in your browser").weak());
                 });
             });
     }
@@ -482,16 +493,10 @@ impl TrainingPeaksSettingsScreen {
                                         profile.lastname.chars().next().unwrap_or('?')
                                     );
                                     ui.label(
-                                        RichText::new(initials)
-                                            .size(18.0)
-                                            .color(Color32::WHITE),
+                                        RichText::new(initials).size(18.0).color(Color32::WHITE),
                                     );
                                 } else {
-                                    ui.label(
-                                        RichText::new("?")
-                                            .size(18.0)
-                                            .color(Color32::WHITE),
-                                    );
+                                    ui.label(RichText::new("?").size(18.0).color(Color32::WHITE));
                                 }
                             });
                         });
@@ -501,21 +506,14 @@ impl TrainingPeaksSettingsScreen {
                     ui.vertical(|ui| {
                         if let Some(ref profile) = self.athlete_profile {
                             // Athlete name
-                            ui.label(
-                                RichText::new(profile.display_name())
-                                    .size(18.0)
-                                    .strong(),
-                            );
+                            ui.label(RichText::new(profile.display_name()).size(18.0).strong());
                         } else {
                             ui.label(RichText::new("Connected").size(18.0).strong());
                         }
 
                         // Connection status
                         ui.horizontal(|ui| {
-                            ui.label(
-                                RichText::new("*")
-                                    .color(Color32::from_rgb(52, 168, 83)),
-                            );
+                            ui.label(RichText::new("*").color(Color32::from_rgb(52, 168, 83)));
                             ui.label(
                                 RichText::new("Connected to TrainingPeaks")
                                     .color(Color32::from_rgb(52, 168, 83)),
@@ -559,7 +557,9 @@ impl TrainingPeaksSettingsScreen {
                     {
                         self.tp_config.auto_sync_rides = auto_sync_rides;
                         self.config.auto_sync = auto_sync_rides;
-                        action = Some(TrainingPeaksSettingsAction::ToggleAutoSyncRides(auto_sync_rides));
+                        action = Some(TrainingPeaksSettingsAction::ToggleAutoSyncRides(
+                            auto_sync_rides,
+                        ));
                     }
                 });
 
@@ -608,7 +608,9 @@ impl TrainingPeaksSettingsScreen {
                         .changed()
                     {
                         self.tp_config.sync_workout_plans = sync_workouts;
-                        action = Some(TrainingPeaksSettingsAction::ToggleSyncWorkoutPlans(sync_workouts));
+                        action = Some(TrainingPeaksSettingsAction::ToggleSyncWorkoutPlans(
+                            sync_workouts,
+                        ));
                     }
                 });
 
@@ -626,13 +628,23 @@ impl TrainingPeaksSettingsScreen {
                         egui::ComboBox::from_id_salt("sync_frequency")
                             .selected_text(display)
                             .show_ui(ui, |ui| {
-                                for (hours, label) in TrainingPeaksPlatformConfig::sync_frequency_options() {
+                                for (hours, label) in
+                                    TrainingPeaksPlatformConfig::sync_frequency_options()
+                                {
                                     if ui
-                                        .selectable_value(&mut self.tp_config.sync_frequency_hours, *hours, *label)
+                                        .selectable_value(
+                                            &mut self.tp_config.sync_frequency_hours,
+                                            *hours,
+                                            *label,
+                                        )
                                         .clicked()
                                     {
                                         if self.tp_config.sync_frequency_hours != current_freq {
-                                            action = Some(TrainingPeaksSettingsAction::SetSyncFrequency(*hours));
+                                            action = Some(
+                                                TrainingPeaksSettingsAction::SetSyncFrequency(
+                                                    *hours,
+                                                ),
+                                            );
                                         }
                                     }
                                 }
@@ -657,11 +669,19 @@ impl TrainingPeaksSettingsScreen {
                             .show_ui(ui, |ui| {
                                 for days in LOOKAHEAD_OPTIONS {
                                     if ui
-                                        .selectable_value(&mut self.tp_config.lookahead_days, *days, format!("{} days", days))
+                                        .selectable_value(
+                                            &mut self.tp_config.lookahead_days,
+                                            *days,
+                                            format!("{} days", days),
+                                        )
                                         .clicked()
                                     {
                                         if self.tp_config.lookahead_days != current_lookahead {
-                                            action = Some(TrainingPeaksSettingsAction::SetLookaheadDays(*days));
+                                            action = Some(
+                                                TrainingPeaksSettingsAction::SetLookaheadDays(
+                                                    *days,
+                                                ),
+                                            );
                                         }
                                     }
                                 }
@@ -684,11 +704,17 @@ impl TrainingPeaksSettingsScreen {
                             .show_ui(ui, |ui| {
                                 for days in LOOKBACK_OPTIONS {
                                     if ui
-                                        .selectable_value(&mut self.tp_config.lookback_days, *days, format!("{} days", days))
+                                        .selectable_value(
+                                            &mut self.tp_config.lookback_days,
+                                            *days,
+                                            format!("{} days", days),
+                                        )
                                         .clicked()
                                     {
                                         if self.tp_config.lookback_days != current_lookback {
-                                            action = Some(TrainingPeaksSettingsAction::SetLookbackDays(*days));
+                                            action = Some(
+                                                TrainingPeaksSettingsAction::SetLookbackDays(*days),
+                                            );
                                         }
                                     }
                                 }
@@ -723,14 +749,16 @@ impl TrainingPeaksSettingsScreen {
                     ui.horizontal(|ui| {
                         let is_syncing = self.is_syncing_workouts();
 
-                        let sync_button = egui::Button::new(
-                            if is_syncing {
-                                RichText::new("Syncing...").size(13.0)
-                            } else {
-                                RichText::new("Sync Now").size(13.0).color(Color32::WHITE)
-                            }
-                        )
-                        .fill(if is_syncing { Color32::GRAY } else { TRAININGPEAKS_TEAL })
+                        let sync_button = egui::Button::new(if is_syncing {
+                            RichText::new("Syncing...").size(13.0)
+                        } else {
+                            RichText::new("Sync Now").size(13.0).color(Color32::WHITE)
+                        })
+                        .fill(if is_syncing {
+                            Color32::GRAY
+                        } else {
+                            TRAININGPEAKS_TEAL
+                        })
                         .min_size(Vec2::new(100.0, 32.0));
 
                         if ui.add_enabled(!is_syncing, sync_button).clicked() {
@@ -777,10 +805,8 @@ impl TrainingPeaksSettingsScreen {
                     ui.label(RichText::new("View your profile on TrainingPeaks").weak());
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if let Some(ref profile) = self.athlete_profile {
-                            let profile_url = format!(
-                                "https://www.trainingpeaks.com/athlete/{}",
-                                profile.id
-                            );
+                            let profile_url =
+                                format!("https://www.trainingpeaks.com/athlete/{}", profile.id);
                             if ui.small_button("Open").clicked() {
                                 if let Err(e) = open::that(&profile_url) {
                                     tracing::warn!("Failed to open TrainingPeaks profile: {}", e);
@@ -872,7 +898,10 @@ impl TrainingPeaksSettingsScreen {
                     ui.label(RichText::new("Syncing workouts...").color(TRAININGPEAKS_TEAL));
                 });
             }
-            WorkoutSyncStatus::Success { new_workouts, timestamp } => {
+            WorkoutSyncStatus::Success {
+                new_workouts,
+                timestamp,
+            } => {
                 egui::Frame::new()
                     .fill(Color32::from_rgb(30, 50, 30))
                     .inner_margin(8.0)
@@ -882,8 +911,12 @@ impl TrainingPeaksSettingsScreen {
                             ui.label(RichText::new("✓").color(Color32::from_rgb(52, 168, 83)));
                             if *new_workouts > 0 {
                                 ui.label(
-                                    RichText::new(format!("Synced {} new workout{}", new_workouts, if *new_workouts == 1 { "" } else { "s" }))
-                                        .color(Color32::from_rgb(52, 168, 83)),
+                                    RichText::new(format!(
+                                        "Synced {} new workout{}",
+                                        new_workouts,
+                                        if *new_workouts == 1 { "" } else { "s" }
+                                    ))
+                                    .color(Color32::from_rgb(52, 168, 83)),
                                 );
                             } else {
                                 ui.label(
@@ -954,7 +987,9 @@ impl TrainingPeaksSettingsScreen {
                         .auto_shrink([false, true])
                         .show(ui, |ui| {
                             for entry in &self.sync_history {
-                                if let Some(entry_action) = self.render_sync_history_entry(ui, entry) {
+                                if let Some(entry_action) =
+                                    self.render_sync_history_entry(ui, entry)
+                                {
                                     action = Some(entry_action);
                                 }
                                 ui.add_space(4.0);
@@ -967,7 +1002,11 @@ impl TrainingPeaksSettingsScreen {
     }
 
     /// Render a single sync history entry.
-    fn render_sync_history_entry(&self, ui: &mut Ui, entry: &SyncHistoryEntry) -> Option<TrainingPeaksSettingsAction> {
+    fn render_sync_history_entry(
+        &self,
+        ui: &mut Ui,
+        entry: &SyncHistoryEntry,
+    ) -> Option<TrainingPeaksSettingsAction> {
         let mut action = None;
 
         // Entry background color based on status
@@ -995,11 +1034,7 @@ impl TrainingPeaksSettingsScreen {
                     // Ride name
                     ui.vertical(|ui| {
                         ui.horizontal(|ui| {
-                            ui.label(
-                                RichText::new(&entry.ride_name)
-                                    .size(13.0)
-                                    .strong(),
-                            );
+                            ui.label(RichText::new(&entry.ride_name).size(13.0).strong());
 
                             ui.label(
                                 RichText::new(entry.status_text())
@@ -1010,18 +1045,10 @@ impl TrainingPeaksSettingsScreen {
 
                         // Timestamp and details
                         ui.horizontal(|ui| {
-                            ui.label(
-                                RichText::new(&entry.created_at)
-                                    .weak()
-                                    .small(),
-                            );
+                            ui.label(RichText::new(&entry.created_at).weak().small());
 
                             if let Some(ref completed) = entry.completed_at {
-                                ui.label(
-                                    RichText::new(format!(" → {}", completed))
-                                        .weak()
-                                        .small(),
-                                );
+                                ui.label(RichText::new(format!(" → {}", completed)).weak().small());
                             }
 
                             if entry.retry_count > 0 {
@@ -1050,8 +1077,15 @@ impl TrainingPeaksSettingsScreen {
                         // View on TrainingPeaks button (for completed syncs)
                         if entry.status == SyncRecordStatus::Completed {
                             if let Some(ref url) = entry.external_url {
-                                if ui.small_button("View").on_hover_text("View on TrainingPeaks").clicked() {
-                                    action = Some(TrainingPeaksSettingsAction::ViewExternalActivity(url.clone()));
+                                if ui
+                                    .small_button("View")
+                                    .on_hover_text("View on TrainingPeaks")
+                                    .clicked()
+                                {
+                                    action =
+                                        Some(TrainingPeaksSettingsAction::ViewExternalActivity(
+                                            url.clone(),
+                                        ));
                                 }
                             }
                         }
@@ -1059,15 +1093,18 @@ impl TrainingPeaksSettingsScreen {
                         // Retry button for failed syncs
                         if entry.can_retry() {
                             let retry_button = egui::Button::new(
-                                RichText::new("Retry")
-                                    .size(11.0)
-                                    .color(Color32::WHITE),
+                                RichText::new("Retry").size(11.0).color(Color32::WHITE),
                             )
                             .fill(TRAININGPEAKS_TEAL)
                             .min_size(Vec2::new(50.0, 22.0));
 
-                            if ui.add(retry_button).on_hover_text("Retry this upload").clicked() {
-                                action = Some(TrainingPeaksSettingsAction::RetrySyncRecord(entry.id));
+                            if ui
+                                .add(retry_button)
+                                .on_hover_text("Retry this upload")
+                                .clicked()
+                            {
+                                action =
+                                    Some(TrainingPeaksSettingsAction::RetrySyncRecord(entry.id));
                             }
                         }
 
@@ -1100,7 +1137,10 @@ mod tests {
         let mut screen = TrainingPeaksSettingsScreen::new();
 
         // Initial state
-        assert_eq!(screen.connection_state, TrainingPeaksConnectionState::Disconnected);
+        assert_eq!(
+            screen.connection_state,
+            TrainingPeaksConnectionState::Disconnected
+        );
         assert!(!screen.is_connected());
 
         // Connecting state
@@ -1131,7 +1171,10 @@ mod tests {
         screen.set_athlete_profile(Some(profile.clone()));
 
         assert!(screen.athlete_profile.is_some());
-        assert_eq!(screen.athlete_profile.as_ref().unwrap().display_name(), "John Doe");
+        assert_eq!(
+            screen.athlete_profile.as_ref().unwrap().display_name(),
+            "John Doe"
+        );
     }
 
     #[test]
@@ -1189,9 +1232,18 @@ mod tests {
 
     #[test]
     fn test_settings_action_equality() {
-        assert_eq!(TrainingPeaksSettingsAction::None, TrainingPeaksSettingsAction::None);
-        assert_eq!(TrainingPeaksSettingsAction::Connect, TrainingPeaksSettingsAction::Connect);
-        assert_eq!(TrainingPeaksSettingsAction::Disconnect, TrainingPeaksSettingsAction::Disconnect);
+        assert_eq!(
+            TrainingPeaksSettingsAction::None,
+            TrainingPeaksSettingsAction::None
+        );
+        assert_eq!(
+            TrainingPeaksSettingsAction::Connect,
+            TrainingPeaksSettingsAction::Connect
+        );
+        assert_eq!(
+            TrainingPeaksSettingsAction::Disconnect,
+            TrainingPeaksSettingsAction::Disconnect
+        );
         assert_eq!(
             TrainingPeaksSettingsAction::ToggleAutoSyncRides(true),
             TrainingPeaksSettingsAction::ToggleAutoSyncRides(true)
@@ -1244,7 +1296,10 @@ mod tests {
         assert!(screen.last_workout_sync.is_none());
 
         screen.set_last_workout_sync(Some("2024-01-15 11:00 AM".to_string()));
-        assert_eq!(screen.last_workout_sync, Some("2024-01-15 11:00 AM".to_string()));
+        assert_eq!(
+            screen.last_workout_sync,
+            Some("2024-01-15 11:00 AM".to_string())
+        );
 
         screen.set_last_workout_sync(None);
         assert!(screen.last_workout_sync.is_none());
@@ -1287,7 +1342,10 @@ mod tests {
         screen.set_connection_state(TrainingPeaksConnectionState::Disconnecting);
 
         assert!(!screen.is_connected());
-        assert_eq!(screen.connection_state, TrainingPeaksConnectionState::Disconnecting);
+        assert_eq!(
+            screen.connection_state,
+            TrainingPeaksConnectionState::Disconnecting
+        );
     }
 
     #[test]
@@ -1333,7 +1391,11 @@ mod tests {
             timestamp: "10:30 AM".to_string(),
         };
 
-        if let WorkoutSyncStatus::Success { new_workouts, timestamp } = status {
+        if let WorkoutSyncStatus::Success {
+            new_workouts,
+            timestamp,
+        } = status
+        {
             assert_eq!(new_workouts, 5);
             assert_eq!(timestamp, "10:30 AM");
         } else {
@@ -1537,20 +1599,50 @@ mod tests {
 
     #[test]
     fn test_sync_history_entry_status_text() {
-        assert_eq!(create_test_sync_entry(SyncRecordStatus::Pending).status_text(), "Pending");
-        assert_eq!(create_test_sync_entry(SyncRecordStatus::Uploading).status_text(), "Uploading...");
-        assert_eq!(create_test_sync_entry(SyncRecordStatus::Completed).status_text(), "Synced");
-        assert_eq!(create_test_sync_entry(SyncRecordStatus::Failed).status_text(), "Failed");
-        assert_eq!(create_test_sync_entry(SyncRecordStatus::Cancelled).status_text(), "Cancelled");
+        assert_eq!(
+            create_test_sync_entry(SyncRecordStatus::Pending).status_text(),
+            "Pending"
+        );
+        assert_eq!(
+            create_test_sync_entry(SyncRecordStatus::Uploading).status_text(),
+            "Uploading..."
+        );
+        assert_eq!(
+            create_test_sync_entry(SyncRecordStatus::Completed).status_text(),
+            "Synced"
+        );
+        assert_eq!(
+            create_test_sync_entry(SyncRecordStatus::Failed).status_text(),
+            "Failed"
+        );
+        assert_eq!(
+            create_test_sync_entry(SyncRecordStatus::Cancelled).status_text(),
+            "Cancelled"
+        );
     }
 
     #[test]
     fn test_sync_history_entry_status_icon() {
-        assert_eq!(create_test_sync_entry(SyncRecordStatus::Pending).status_icon(), "⏳");
-        assert_eq!(create_test_sync_entry(SyncRecordStatus::Uploading).status_icon(), "↑");
-        assert_eq!(create_test_sync_entry(SyncRecordStatus::Completed).status_icon(), "✓");
-        assert_eq!(create_test_sync_entry(SyncRecordStatus::Failed).status_icon(), "✗");
-        assert_eq!(create_test_sync_entry(SyncRecordStatus::Cancelled).status_icon(), "○");
+        assert_eq!(
+            create_test_sync_entry(SyncRecordStatus::Pending).status_icon(),
+            "⏳"
+        );
+        assert_eq!(
+            create_test_sync_entry(SyncRecordStatus::Uploading).status_icon(),
+            "↑"
+        );
+        assert_eq!(
+            create_test_sync_entry(SyncRecordStatus::Completed).status_icon(),
+            "✓"
+        );
+        assert_eq!(
+            create_test_sync_entry(SyncRecordStatus::Failed).status_icon(),
+            "✗"
+        );
+        assert_eq!(
+            create_test_sync_entry(SyncRecordStatus::Cancelled).status_icon(),
+            "○"
+        );
     }
 
     #[test]
@@ -1720,17 +1812,26 @@ mod tests {
         let mut screen = TrainingPeaksSettingsScreen::new();
 
         // Start disconnected
-        assert_eq!(screen.connection_state, TrainingPeaksConnectionState::Disconnected);
+        assert_eq!(
+            screen.connection_state,
+            TrainingPeaksConnectionState::Disconnected
+        );
         assert!(!screen.is_connected());
 
         // User initiates connection → Connecting
         screen.set_connection_state(TrainingPeaksConnectionState::Connecting);
-        assert_eq!(screen.connection_state, TrainingPeaksConnectionState::Connecting);
+        assert_eq!(
+            screen.connection_state,
+            TrainingPeaksConnectionState::Connecting
+        );
         assert!(!screen.is_connected());
 
         // OAuth completes → Connected
         screen.set_connection_state(TrainingPeaksConnectionState::Connected);
-        assert_eq!(screen.connection_state, TrainingPeaksConnectionState::Connected);
+        assert_eq!(
+            screen.connection_state,
+            TrainingPeaksConnectionState::Connected
+        );
         assert!(screen.is_connected());
     }
 
@@ -1741,12 +1842,18 @@ mod tests {
 
         // User initiates disconnect → Disconnecting
         screen.set_connection_state(TrainingPeaksConnectionState::Disconnecting);
-        assert_eq!(screen.connection_state, TrainingPeaksConnectionState::Disconnecting);
+        assert_eq!(
+            screen.connection_state,
+            TrainingPeaksConnectionState::Disconnecting
+        );
         assert!(!screen.is_connected());
 
         // Disconnect completes → Disconnected
         screen.set_connection_state(TrainingPeaksConnectionState::Disconnected);
-        assert_eq!(screen.connection_state, TrainingPeaksConnectionState::Disconnected);
+        assert_eq!(
+            screen.connection_state,
+            TrainingPeaksConnectionState::Disconnected
+        );
         assert!(!screen.is_connected());
     }
 
@@ -1755,12 +1862,17 @@ mod tests {
         let mut screen = TrainingPeaksSettingsScreen::new();
 
         // Start in error state
-        screen.set_connection_state(TrainingPeaksConnectionState::Error("Network error".to_string()));
+        screen.set_connection_state(TrainingPeaksConnectionState::Error(
+            "Network error".to_string(),
+        ));
         assert!(!screen.is_connected());
 
         // User clicks "Try Again" → Connecting
         screen.set_connection_state(TrainingPeaksConnectionState::Connecting);
-        assert_eq!(screen.connection_state, TrainingPeaksConnectionState::Connecting);
+        assert_eq!(
+            screen.connection_state,
+            TrainingPeaksConnectionState::Connecting
+        );
 
         // Connection succeeds → Connected
         screen.set_connection_state(TrainingPeaksConnectionState::Connected);
@@ -1775,7 +1887,9 @@ mod tests {
         screen.set_connection_state(TrainingPeaksConnectionState::Connecting);
 
         // Connection fails → Error
-        screen.set_connection_state(TrainingPeaksConnectionState::Error("OAuth failed".to_string()));
+        screen.set_connection_state(TrainingPeaksConnectionState::Error(
+            "OAuth failed".to_string(),
+        ));
         assert!(!screen.is_connected());
 
         match &screen.connection_state {
@@ -1883,12 +1997,18 @@ mod tests {
 
     #[test]
     fn test_action_back_not_equal_to_none() {
-        assert_ne!(TrainingPeaksSettingsAction::Back, TrainingPeaksSettingsAction::None);
+        assert_ne!(
+            TrainingPeaksSettingsAction::Back,
+            TrainingPeaksSettingsAction::None
+        );
     }
 
     #[test]
     fn test_action_connect_not_equal_to_disconnect() {
-        assert_ne!(TrainingPeaksSettingsAction::Connect, TrainingPeaksSettingsAction::Disconnect);
+        assert_ne!(
+            TrainingPeaksSettingsAction::Connect,
+            TrainingPeaksSettingsAction::Disconnect
+        );
     }
 
     #[test]
@@ -2002,7 +2122,10 @@ mod tests {
     fn test_screen_default_values() {
         let screen = TrainingPeaksSettingsScreen::default();
 
-        assert_eq!(screen.connection_state, TrainingPeaksConnectionState::Disconnected);
+        assert_eq!(
+            screen.connection_state,
+            TrainingPeaksConnectionState::Disconnected
+        );
         assert!(screen.athlete_profile.is_none());
         assert!(!screen.config.enabled);
         assert!(!screen.config.auto_sync);
@@ -2033,7 +2156,10 @@ mod tests {
         }
 
         // Final state should be disconnected
-        assert_eq!(screen.connection_state, TrainingPeaksConnectionState::Disconnected);
+        assert_eq!(
+            screen.connection_state,
+            TrainingPeaksConnectionState::Disconnected
+        );
         assert!(!screen.is_connected());
     }
 
@@ -2140,7 +2266,8 @@ mod tests {
 
         let action1 = TrainingPeaksSettingsAction::ViewExternalActivity(url.clone());
         let action2 = TrainingPeaksSettingsAction::ViewExternalActivity(url.clone());
-        let action3 = TrainingPeaksSettingsAction::ViewExternalActivity("https://different.com".to_string());
+        let action3 =
+            TrainingPeaksSettingsAction::ViewExternalActivity("https://different.com".to_string());
 
         assert_eq!(action1, action2);
         assert_ne!(action1, action3);
@@ -2208,7 +2335,10 @@ mod tests {
 
         assert!(screen.is_connected());
         assert!(screen.athlete_profile.is_some());
-        assert_eq!(screen.athlete_profile.as_ref().unwrap().display_name(), "Test User");
+        assert_eq!(
+            screen.athlete_profile.as_ref().unwrap().display_name(),
+            "Test User"
+        );
     }
 
     #[test]
@@ -2235,7 +2365,8 @@ mod tests {
 
     #[test]
     fn test_action_clone() {
-        let action = TrainingPeaksSettingsAction::UpdateConfig(TrainingPeaksPlatformConfig::default());
+        let action =
+            TrainingPeaksSettingsAction::UpdateConfig(TrainingPeaksPlatformConfig::default());
         let cloned = action.clone();
         assert_eq!(action, cloned);
     }

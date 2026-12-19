@@ -77,17 +77,11 @@ pub enum SyncNotificationType {
         will_retry: bool,
     },
     /// Re-authorization required
-    ReauthRequired {
-        platform: SyncPlatform,
-    },
+    ReauthRequired { platform: SyncPlatform },
     /// Connectivity changed
-    ConnectivityChanged {
-        is_online: bool,
-    },
+    ConnectivityChanged { is_online: bool },
     /// Workout sync started (for TrainingPeaks workout plan sync)
-    WorkoutSyncStarted {
-        platform: SyncPlatform,
-    },
+    WorkoutSyncStarted { platform: SyncPlatform },
     /// Workout sync completed successfully
     WorkoutSyncCompleted {
         platform: SyncPlatform,
@@ -149,7 +143,9 @@ impl SyncNotificationType {
                     "Ride uploaded successfully.".to_string()
                 }
             }
-            SyncNotificationType::Failed { error, will_retry, .. } => {
+            SyncNotificationType::Failed {
+                error, will_retry, ..
+            } => {
                 if *will_retry {
                     format!("{} Will retry automatically.", error)
                 } else {
@@ -173,19 +169,17 @@ impl SyncNotificationType {
                 new_workouts,
                 updated_workouts,
                 ..
-            } => {
-                match (*new_workouts, *updated_workouts) {
-                    (0, 0) => "Workouts are up to date.".to_string(),
-                    (n, 0) => format!("{} new workout{} added.", n, if n == 1 { "" } else { "s" }),
-                    (0, u) => format!("{} workout{} updated.", u, if u == 1 { "" } else { "s" }),
-                    (n, u) => format!(
-                        "{} new, {} updated workout{}.",
-                        n,
-                        u,
-                        if n + u == 1 { "" } else { "s" }
-                    ),
-                }
-            }
+            } => match (*new_workouts, *updated_workouts) {
+                (0, 0) => "Workouts are up to date.".to_string(),
+                (n, 0) => format!("{} new workout{} added.", n, if n == 1 { "" } else { "s" }),
+                (0, u) => format!("{} workout{} updated.", u, if u == 1 { "" } else { "s" }),
+                (n, u) => format!(
+                    "{} new, {} updated workout{}.",
+                    n,
+                    u,
+                    if n + u == 1 { "" } else { "s" }
+                ),
+            },
             SyncNotificationType::WorkoutSyncFailed { error, .. } => error.clone(),
         }
     }
@@ -205,7 +199,9 @@ impl SyncNotificationType {
                 }
             }
             SyncNotificationType::WorkoutSyncStarted { platform } => platform_color(*platform),
-            SyncNotificationType::WorkoutSyncCompleted { platform, .. } => platform_color(*platform),
+            SyncNotificationType::WorkoutSyncCompleted { platform, .. } => {
+                platform_color(*platform)
+            }
             SyncNotificationType::WorkoutSyncFailed { .. } => ERROR_RED,
         }
     }
@@ -213,7 +209,9 @@ impl SyncNotificationType {
     /// Get the background color for this notification type.
     pub fn background_color(&self) -> Color32 {
         match self {
-            SyncNotificationType::Started { .. } => Color32::from_rgba_unmultiplied(40, 40, 50, 240),
+            SyncNotificationType::Started { .. } => {
+                Color32::from_rgba_unmultiplied(40, 40, 50, 240)
+            }
             SyncNotificationType::Completed { .. } => {
                 Color32::from_rgba_unmultiplied(30, 60, 40, 240)
             }
@@ -256,7 +254,7 @@ impl SyncNotificationType {
             }
             SyncNotificationType::WorkoutSyncStarted { .. } => "\u{2193}", // Down arrow (downloading)
             SyncNotificationType::WorkoutSyncCompleted { .. } => "\u{2713}", // Checkmark
-            SyncNotificationType::WorkoutSyncFailed { .. } => "\u{2717}", // X mark
+            SyncNotificationType::WorkoutSyncFailed { .. } => "\u{2717}",  // X mark
         }
     }
 
@@ -453,9 +451,8 @@ impl SyncNotificationQueue {
     /// Update the queue, removing expired notifications.
     pub fn update(&mut self) {
         let display_duration = self.config.display_duration_secs;
-        self.queue.retain(|n| {
-            n.created_at.elapsed().as_secs_f32() < display_duration + 1.0
-        });
+        self.queue
+            .retain(|n| n.created_at.elapsed().as_secs_f32() < display_duration + 1.0);
     }
 
     /// Get display progress (0.0 to 1.0) for the current notification.
@@ -476,7 +473,10 @@ pub enum SyncNotificationAction {
     /// User clicked the link to view activity.
     ViewActivity { url: String },
     /// User clicked retry on a failed notification.
-    Retry { ride_id: Uuid, platform: SyncPlatform },
+    Retry {
+        ride_id: Uuid,
+        platform: SyncPlatform,
+    },
 }
 
 /// Widget for displaying sync notifications.
@@ -523,7 +523,11 @@ impl SyncNotificationWidget {
     ///
     /// Call this once per frame to display any pending notifications.
     /// Returns an action if the user interacted with the notification.
-    pub fn show(&mut self, ui: &mut Ui, queue: &mut SyncNotificationQueue) -> SyncNotificationAction {
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        queue: &mut SyncNotificationQueue,
+    ) -> SyncNotificationAction {
         // Update the queue
         queue.update();
 
@@ -627,11 +631,7 @@ impl SyncNotificationWidget {
                 );
 
                 // Title
-                ui.label(
-                    RichText::new(notification_type.title())
-                        .strong()
-                        .size(14.0),
-                );
+                ui.label(RichText::new(notification_type.title()).strong().size(14.0));
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     // Dismiss button
@@ -667,7 +667,12 @@ impl SyncNotificationWidget {
                             action = SyncNotificationAction::ViewActivity { url: url.clone() };
                         }
                     }
-                    SyncNotificationType::Failed { ride_id, platform, will_retry, .. } => {
+                    SyncNotificationType::Failed {
+                        ride_id,
+                        platform,
+                        will_retry,
+                        ..
+                    } => {
                         if !will_retry {
                             if ui.small_button("Retry").clicked() {
                                 action = SyncNotificationAction::Retry {
@@ -703,11 +708,7 @@ impl SyncNotificationWidget {
                     // Queue indicator
                     let pending = queue.pending_count();
                     if pending > 1 {
-                        ui.label(
-                            RichText::new(format!("+{}", pending - 1))
-                                .weak()
-                                .small(),
-                        );
+                        ui.label(RichText::new(format!("+{}", pending - 1)).weak().small());
                     }
                 });
             });
@@ -896,8 +897,14 @@ mod tests {
     fn test_platform_colors() {
         assert_eq!(platform_color(SyncPlatform::Strava), STRAVA_ORANGE);
         // Ensure all platforms have a color
-        assert_ne!(platform_color(SyncPlatform::GarminConnect), Color32::TRANSPARENT);
-        assert_ne!(platform_color(SyncPlatform::TrainingPeaks), Color32::TRANSPARENT);
+        assert_ne!(
+            platform_color(SyncPlatform::GarminConnect),
+            Color32::TRANSPARENT
+        );
+        assert_ne!(
+            platform_color(SyncPlatform::TrainingPeaks),
+            Color32::TRANSPARENT
+        );
     }
 
     #[test]

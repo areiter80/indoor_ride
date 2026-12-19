@@ -4,12 +4,11 @@
 //! are expected but not found, allowing discovery to extend up to 45 seconds.
 
 use rust_ride::sensors::power_meter::{
-    ExtendedDiscoveryDecision, ExtendedPowerMeterDiscoveryConfig,
-    PowerMeterWakeUpConfig, PowerMeterWakeUpDetector,
-    DEFAULT_EXTENDED_DISCOVERY_SECS, DEFAULT_STANDARD_DISCOVERY_SECS,
+    ExtendedDiscoveryDecision, ExtendedPowerMeterDiscoveryConfig, PowerMeterWakeUpConfig,
+    PowerMeterWakeUpDetector, DEFAULT_EXTENDED_DISCOVERY_SECS, DEFAULT_STANDARD_DISCOVERY_SECS,
     EXTENDED_DISCOVERY_THRESHOLD_SECS,
 };
-use rust_ride::sensors::types::{DiscoveredSensor, Protocol, ProgressiveTimeoutConfig, SensorType};
+use rust_ride::sensors::types::{DiscoveredSensor, ProgressiveTimeoutConfig, Protocol, SensorType};
 use std::time::{Duration, Instant};
 
 // ============================================================================
@@ -49,9 +48,18 @@ fn test_extended_config_default() {
     let config = ExtendedPowerMeterDiscoveryConfig::default();
 
     assert!(config.enabled);
-    assert_eq!(config.standard_timeout_secs, DEFAULT_STANDARD_DISCOVERY_SECS);
-    assert_eq!(config.extended_timeout_secs, DEFAULT_EXTENDED_DISCOVERY_SECS);
-    assert_eq!(config.extension_threshold_secs, EXTENDED_DISCOVERY_THRESHOLD_SECS);
+    assert_eq!(
+        config.standard_timeout_secs,
+        DEFAULT_STANDARD_DISCOVERY_SECS
+    );
+    assert_eq!(
+        config.extended_timeout_secs,
+        DEFAULT_EXTENDED_DISCOVERY_SECS
+    );
+    assert_eq!(
+        config.extension_threshold_secs,
+        EXTENDED_DISCOVERY_THRESHOLD_SECS
+    );
 
     // Verify default values
     assert_eq!(config.standard_timeout_secs, 30);
@@ -159,7 +167,10 @@ fn test_detector_with_extended_config() {
 
     let detector = PowerMeterWakeUpDetector::with_extended_config(wake_config, extended_config);
 
-    assert_eq!(detector.extended_discovery_config().extended_timeout_secs, 60);
+    assert_eq!(
+        detector.extended_discovery_config().extended_timeout_secs,
+        60
+    );
 }
 
 #[test]
@@ -169,7 +180,10 @@ fn test_detector_set_extended_discovery_config() {
     let config = ExtendedPowerMeterDiscoveryConfig::minimal();
     detector.set_extended_discovery_config(config);
 
-    assert_eq!(detector.extended_discovery_config().extended_timeout_secs, 35);
+    assert_eq!(
+        detector.extended_discovery_config().extended_timeout_secs,
+        35
+    );
 }
 
 #[test]
@@ -741,7 +755,10 @@ fn test_scenario_power_meter_found_during_extended_discovery() {
     // Decision should be to extend
     let decision = detector.get_extended_discovery_decision();
     match decision {
-        ExtendedDiscoveryDecision::ExtendForPowerMeters { extended_timeout_secs, .. } => {
+        ExtendedDiscoveryDecision::ExtendForPowerMeters {
+            extended_timeout_secs,
+            ..
+        } => {
             assert_eq!(extended_timeout_secs, 45);
         }
         _ => panic!("Expected ExtendForPowerMeters"),

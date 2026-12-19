@@ -590,12 +590,8 @@ fn parse_generic_report(
         GenericReportFormat::BytePerButton => {
             parse_generic_byte_per_button(device_id, report, device_info, timestamp)
         }
-        GenericReportFormat::KeyboardScanCode => {
-            parser.parse_report(device_id, report, timestamp)
-        }
-        GenericReportFormat::ConsumerControl => {
-            parser.parse_report(device_id, report, timestamp)
-        }
+        GenericReportFormat::KeyboardScanCode => parser.parse_report(device_id, report, timestamp),
+        GenericReportFormat::ConsumerControl => parser.parse_report(device_id, report, timestamp),
         GenericReportFormat::Unknown => {
             // Fall back to bitmap parsing
             parse_generic_bitmap(device_id, report, device_info, timestamp)
@@ -826,7 +822,10 @@ mod tests {
         // Verify device is registered
         let devices = reader.open_devices.read().await;
         assert!(devices.contains_key(&device_id));
-        assert_eq!(devices.get(&device_id).unwrap().device_type, HidDeviceType::StreamDeck);
+        assert_eq!(
+            devices.get(&device_id).unwrap().device_type,
+            HidDeviceType::StreamDeck
+        );
     }
 
     #[tokio::test]
@@ -992,7 +991,8 @@ mod tests {
 
         // Report too short for button data
         let short_report = [0x01]; // Only report ID
-        let events = parse_streamdeck_report(&device_id, &short_report, &mut device_info, timestamp);
+        let events =
+            parse_streamdeck_report(&device_id, &short_report, &mut device_info, timestamp);
         assert!(events.is_empty());
     }
 
@@ -1042,7 +1042,10 @@ mod tests {
         let info = OpenDeviceInfo::new(id, 0x1234, 0x5678)
             .with_detected_format(GenericReportFormat::BytePerButton);
 
-        assert_eq!(info.detected_format, Some(GenericReportFormat::BytePerButton));
+        assert_eq!(
+            info.detected_format,
+            Some(GenericReportFormat::BytePerButton)
+        );
         assert_eq!(
             info.generic_config.as_ref().unwrap().format,
             GenericReportFormat::BytePerButton
@@ -1079,7 +1082,8 @@ mod tests {
         // Buttons 0 and 2 pressed
         let report = [0x01, 0x00, 0x01, 0x00];
 
-        let events = parse_generic_byte_per_button(&device_id, &report, &mut device_info, timestamp);
+        let events =
+            parse_generic_byte_per_button(&device_id, &report, &mut device_info, timestamp);
 
         assert_eq!(events.len(), 2);
         let codes: Vec<u8> = events.iter().map(|e| e.button_code).collect();
@@ -1124,8 +1128,7 @@ mod tests {
         let handler = Arc::new(DefaultButtonInputHandler::new());
 
         // Test that builder pattern methods work correctly
-        let reader = HidInputReader::new(handles)
-            .with_button_handler(handler);
+        let reader = HidInputReader::new(handles).with_button_handler(handler);
 
         assert!(reader.button_handler().is_some());
         assert!(!reader.is_running().await);

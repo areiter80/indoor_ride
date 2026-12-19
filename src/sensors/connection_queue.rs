@@ -146,8 +146,12 @@ impl Ord for ConnectionQueueEntry {
         }
 
         // Then, lower priority value means higher actual priority
-        match self.priority.priority_value().cmp(&other.priority.priority_value()) {
-            Ordering::Less => Ordering::Greater,  // Lower value = higher priority
+        match self
+            .priority
+            .priority_value()
+            .cmp(&other.priority.priority_value())
+        {
+            Ordering::Less => Ordering::Greater, // Lower value = higher priority
             Ordering::Greater => Ordering::Less,
             Ordering::Equal => {
                 // Within same priority, FIFO ordering (earlier added = higher priority)
@@ -202,7 +206,8 @@ impl ConnectionQueue {
     pub fn enqueue_with_priority(&mut self, sensor: DiscoveredSensor, priority: SensorPriority) {
         if !self.device_ids.contains(&sensor.device_id) {
             let device_id = sensor.device_id.clone();
-            self.heap.push(ConnectionQueueEntry::with_priority(sensor, priority));
+            self.heap
+                .push(ConnectionQueueEntry::with_priority(sensor, priority));
             self.device_ids.insert(device_id);
         }
     }
@@ -305,10 +310,14 @@ impl ConnectionQueue {
 
     /// Count sensors at each priority level.
     pub fn count_by_priority(&self) -> (usize, usize) {
-        let primary = self.heap.iter()
+        let primary = self
+            .heap
+            .iter()
             .filter(|e| e.priority == SensorPriority::Primary)
             .count();
-        let secondary = self.heap.iter()
+        let secondary = self
+            .heap
+            .iter()
             .filter(|e| e.priority == SensorPriority::Secondary)
             .count();
         (primary, secondary)
@@ -316,14 +325,16 @@ impl ConnectionQueue {
 
     /// Get all primary sensors in the queue.
     pub fn primary_sensors(&self) -> Vec<&ConnectionQueueEntry> {
-        self.heap.iter()
+        self.heap
+            .iter()
             .filter(|e| e.priority == SensorPriority::Primary)
             .collect()
     }
 
     /// Get all secondary sensors in the queue.
     pub fn secondary_sensors(&self) -> Vec<&ConnectionQueueEntry> {
-        self.heap.iter()
+        self.heap
+            .iter()
             .filter(|e| e.priority == SensorPriority::Secondary)
             .collect()
     }
@@ -348,14 +359,32 @@ mod tests {
     #[test]
     fn test_sensor_priority_from_type() {
         // Primary types
-        assert_eq!(SensorPriority::from_sensor_type(SensorType::Trainer), SensorPriority::Primary);
-        assert_eq!(SensorPriority::from_sensor_type(SensorType::SmartTrainer), SensorPriority::Primary);
-        assert_eq!(SensorPriority::from_sensor_type(SensorType::PowerMeter), SensorPriority::Primary);
+        assert_eq!(
+            SensorPriority::from_sensor_type(SensorType::Trainer),
+            SensorPriority::Primary
+        );
+        assert_eq!(
+            SensorPriority::from_sensor_type(SensorType::SmartTrainer),
+            SensorPriority::Primary
+        );
+        assert_eq!(
+            SensorPriority::from_sensor_type(SensorType::PowerMeter),
+            SensorPriority::Primary
+        );
 
         // Secondary types
-        assert_eq!(SensorPriority::from_sensor_type(SensorType::HeartRate), SensorPriority::Secondary);
-        assert_eq!(SensorPriority::from_sensor_type(SensorType::Cadence), SensorPriority::Secondary);
-        assert_eq!(SensorPriority::from_sensor_type(SensorType::Speed), SensorPriority::Secondary);
+        assert_eq!(
+            SensorPriority::from_sensor_type(SensorType::HeartRate),
+            SensorPriority::Secondary
+        );
+        assert_eq!(
+            SensorPriority::from_sensor_type(SensorType::Cadence),
+            SensorPriority::Secondary
+        );
+        assert_eq!(
+            SensorPriority::from_sensor_type(SensorType::Speed),
+            SensorPriority::Secondary
+        );
     }
 
     #[test]

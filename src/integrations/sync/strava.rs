@@ -85,11 +85,7 @@ impl std::fmt::Display for StravaApiError {
         if self.errors.is_empty() {
             write!(f, "{}", self.message)
         } else {
-            let details: Vec<String> = self
-                .errors
-                .iter()
-                .map(|e| format!("{}", e.code))
-                .collect();
+            let details: Vec<String> = self.errors.iter().map(|e| format!("{}", e.code)).collect();
             write!(f, "{} ({})", self.message, details.join(", "))
         }
     }
@@ -320,7 +316,10 @@ impl StravaClient {
             .await
             .map_err(|e| {
                 if e.is_timeout() {
-                    tracing::warn!("Strava upload request timed out after {} seconds", UPLOAD_TIMEOUT_SECS);
+                    tracing::warn!(
+                        "Strava upload request timed out after {} seconds",
+                        UPLOAD_TIMEOUT_SECS
+                    );
                     SyncError::Timeout(UPLOAD_TIMEOUT_SECS)
                 } else if e.is_connect() {
                     tracing::warn!("Failed to connect to Strava: {}", e);
@@ -345,7 +344,9 @@ impl StravaClient {
 
         // Handle unauthorized (401)
         if status_code == reqwest::StatusCode::UNAUTHORIZED {
-            tracing::warn!("Strava API returned 401 Unauthorized - token may be expired or revoked");
+            tracing::warn!(
+                "Strava API returned 401 Unauthorized - token may be expired or revoked"
+            );
             return Err(SyncError::TokenExpired);
         }
 
@@ -443,7 +444,10 @@ impl StravaClient {
             .await
             .map_err(|e| {
                 if e.is_timeout() {
-                    tracing::warn!("Strava status check timed out after {} seconds", DEFAULT_TIMEOUT_SECS);
+                    tracing::warn!(
+                        "Strava status check timed out after {} seconds",
+                        DEFAULT_TIMEOUT_SECS
+                    );
                     SyncError::Timeout(DEFAULT_TIMEOUT_SECS)
                 } else if e.is_connect() {
                     SyncError::NetworkError(format!("Connection failed: {}", e))
@@ -466,7 +470,9 @@ impl StravaClient {
 
         // Handle unauthorized (401)
         if status_code == reqwest::StatusCode::UNAUTHORIZED {
-            tracing::warn!("Strava API returned 401 Unauthorized - token may be expired or revoked");
+            tracing::warn!(
+                "Strava API returned 401 Unauthorized - token may be expired or revoked"
+            );
             return Err(SyncError::TokenExpired);
         }
 
@@ -510,7 +516,11 @@ impl StravaClient {
             if !error.is_empty() {
                 // Check for duplicate activity in processing error
                 if Self::is_duplicate_error(&error) {
-                    tracing::info!("Strava upload {} detected as duplicate: {}", upload_id, error);
+                    tracing::info!(
+                        "Strava upload {} detected as duplicate: {}",
+                        upload_id,
+                        error
+                    );
                     return Ok(UploadStatus::Duplicate { error });
                 }
                 tracing::warn!("Strava upload {} failed: {}", upload_id, error);
@@ -589,7 +599,9 @@ impl StravaClient {
 
         // Handle unauthorized (401)
         if status_code == reqwest::StatusCode::UNAUTHORIZED {
-            tracing::warn!("Strava API returned 401 Unauthorized - token may be expired or revoked");
+            tracing::warn!(
+                "Strava API returned 401 Unauthorized - token may be expired or revoked"
+            );
             return Err(SyncError::TokenExpired);
         }
 
@@ -614,16 +626,15 @@ impl StravaClient {
         }
 
         // Parse successful response
-        let athlete_response: StravaAthleteResponse = serde_json::from_str(&body).map_err(|e| {
-            SyncError::ApiError(format!("Failed to parse athlete response: {}", e))
-        })?;
+        let athlete_response: StravaAthleteResponse = serde_json::from_str(&body)
+            .map_err(|e| SyncError::ApiError(format!("Failed to parse athlete response: {}", e)))?;
 
         tracing::info!(
             "Fetched Strava athlete profile: {} (id: {})",
-            athlete_response
-                .username
-                .as_deref()
-                .unwrap_or(&format!("{} {}", athlete_response.firstname, athlete_response.lastname)),
+            athlete_response.username.as_deref().unwrap_or(&format!(
+                "{} {}",
+                athlete_response.firstname, athlete_response.lastname
+            )),
             athlete_response.id
         );
 
@@ -659,12 +670,7 @@ impl StravaClient {
         // POST to Strava's deauthorize endpoint (note: this is at oauth path, not api/v3)
         let url = format!("{}/deauthorize", self.oauth_base_url);
 
-        let response = self
-            .http_client
-            .post(url)
-            .bearer_auth(&token)
-            .send()
-            .await;
+        let response = self.http_client.post(url).bearer_auth(&token).send().await;
 
         // Always clear local token, even if the API call fails
         // This ensures the user can disconnect even with network issues
@@ -930,10 +936,7 @@ mod tests {
         };
 
         assert_eq!(processing, UploadStatus::Processing);
-        assert_eq!(
-            ready,
-            UploadStatus::Ready { activity_id: 12345 }
-        );
+        assert_eq!(ready, UploadStatus::Ready { activity_id: 12345 });
         assert_eq!(
             error,
             UploadStatus::Error {
@@ -975,7 +978,10 @@ mod tests {
         assert_eq!(response.lastname, "Doe");
         assert_eq!(
             response.profile_medium,
-            Some("https://dgalywyr863hv.cloudfront.net/pictures/athletes/12345678/medium.jpg".to_string())
+            Some(
+                "https://dgalywyr863hv.cloudfront.net/pictures/athletes/12345678/medium.jpg"
+                    .to_string()
+            )
         );
     }
 
@@ -1066,7 +1072,7 @@ mod tests {
         data[5] = 0x00;
         data[6] = 0x00;
         data[7] = 0x00; // Data size MSB
-        // ".FIT" signature at bytes 8-11
+                        // ".FIT" signature at bytes 8-11
         data[8] = b'.';
         data[9] = b'F';
         data[10] = b'I';
@@ -1112,14 +1118,16 @@ mod tests {
         data[10] = b'I';
         data[11] = b'T';
         let result = StravaClient::validate_fit_file(&data);
-        assert!(matches!(result, Err(SyncError::InvalidFitFile(msg)) if msg.contains("Invalid header size")));
+        assert!(
+            matches!(result, Err(SyncError::InvalidFitFile(msg)) if msg.contains("Invalid header size"))
+        );
     }
 
     #[test]
     fn test_validate_fit_file_missing_signature() {
         let mut data = vec![0u8; 16];
         data[0] = 14; // Header size
-        // Missing ".FIT" signature - just zeros
+                      // Missing ".FIT" signature - just zeros
         let result = StravaClient::validate_fit_file(&data);
         assert!(matches!(result, Err(SyncError::InvalidFitFile(msg)) if msg.contains("signature")));
     }
@@ -1142,10 +1150,16 @@ mod tests {
 
     #[test]
     fn test_is_duplicate_error_detection() {
-        assert!(StravaClient::is_duplicate_error("The activity appears to be a duplicate."));
+        assert!(StravaClient::is_duplicate_error(
+            "The activity appears to be a duplicate."
+        ));
         assert!(StravaClient::is_duplicate_error("Activity already exists"));
-        assert!(StravaClient::is_duplicate_error("This file has already uploaded"));
-        assert!(StravaClient::is_duplicate_error("DUPLICATE activity detected"));
+        assert!(StravaClient::is_duplicate_error(
+            "This file has already uploaded"
+        ));
+        assert!(StravaClient::is_duplicate_error(
+            "DUPLICATE activity detected"
+        ));
 
         // Should not match non-duplicate errors
         assert!(!StravaClient::is_duplicate_error("Invalid file format"));
@@ -1218,7 +1232,7 @@ mod http_mocked_tests {
         data[5] = 0x00;
         data[6] = 0x00;
         data[7] = 0x00; // Data size MSB
-        // ".FIT" signature at bytes 8-11
+                        // ".FIT" signature at bytes 8-11
         data[8] = b'.';
         data[9] = b'F';
         data[10] = b'I';
@@ -1285,7 +1299,9 @@ mod http_mocked_tests {
         let ride_id = Uuid::new_v4();
         let fit_data = create_valid_fit_data();
 
-        let result = client.upload_activity(&ride_id, &fit_data, None, None).await;
+        let result = client
+            .upload_activity(&ride_id, &fit_data, None, None)
+            .await;
 
         assert!(matches!(result, Err(SyncError::RateLimited)));
     }
@@ -1306,7 +1322,9 @@ mod http_mocked_tests {
         let ride_id = Uuid::new_v4();
         let fit_data = create_valid_fit_data();
 
-        let result = client.upload_activity(&ride_id, &fit_data, None, None).await;
+        let result = client
+            .upload_activity(&ride_id, &fit_data, None, None)
+            .await;
 
         assert!(matches!(result, Err(SyncError::TokenExpired)));
     }
@@ -1334,7 +1352,9 @@ mod http_mocked_tests {
         let ride_id = Uuid::new_v4();
         let fit_data = create_valid_fit_data();
 
-        let result = client.upload_activity(&ride_id, &fit_data, None, None).await;
+        let result = client
+            .upload_activity(&ride_id, &fit_data, None, None)
+            .await;
 
         assert!(matches!(result, Err(SyncError::UploadFailed(msg)) if msg.contains("Bad Request")));
     }
@@ -1355,7 +1375,9 @@ mod http_mocked_tests {
         let ride_id = Uuid::new_v4();
         let fit_data = create_valid_fit_data();
 
-        let result = client.upload_activity(&ride_id, &fit_data, None, None).await;
+        let result = client
+            .upload_activity(&ride_id, &fit_data, None, None)
+            .await;
 
         assert!(matches!(result, Err(SyncError::UploadFailed(msg)) if msg.contains("500")));
     }
@@ -1384,7 +1406,9 @@ mod http_mocked_tests {
         let fit_data = create_valid_fit_data();
 
         // Test without name and description
-        let result = client.upload_activity(&ride_id, &fit_data, None, None).await;
+        let result = client
+            .upload_activity(&ride_id, &fit_data, None, None)
+            .await;
 
         assert!(result.is_ok());
         let record = result.unwrap();
@@ -1412,9 +1436,14 @@ mod http_mocked_tests {
         let ride_id = Uuid::new_v4();
         let fit_data = create_valid_fit_data();
 
-        let result = client.upload_activity(&ride_id, &fit_data, None, None).await;
+        let result = client
+            .upload_activity(&ride_id, &fit_data, None, None)
+            .await;
 
-        assert!(matches!(result, Err(SyncError::DuplicateActivity(SyncPlatform::Strava))));
+        assert!(matches!(
+            result,
+            Err(SyncError::DuplicateActivity(SyncPlatform::Strava))
+        ));
     }
 
     // ============================================================================
@@ -1554,7 +1583,9 @@ mod http_mocked_tests {
         let result = client.check_upload_status("12345").await;
 
         assert!(result.is_ok());
-        assert!(matches!(result.unwrap(), UploadStatus::Duplicate { error } if error.contains("duplicate")));
+        assert!(
+            matches!(result.unwrap(), UploadStatus::Duplicate { error } if error.contains("duplicate"))
+        );
     }
 
     #[tokio::test]
@@ -1774,7 +1805,9 @@ mod http_mocked_tests {
 
         let result = client.get_athlete().await;
 
-        assert!(matches!(result, Err(SyncError::ApiError(msg)) if msg.contains("Resource Not Found")));
+        assert!(
+            matches!(result, Err(SyncError::ApiError(msg)) if msg.contains("Resource Not Found"))
+        );
     }
 
     // ============================================================================
@@ -1788,7 +1821,9 @@ mod http_mocked_tests {
         Mock::given(method("POST"))
             .and(path("/deauthorize"))
             .and(bearer_token("test_token"))
-            .respond_with(ResponseTemplate::new(200).set_body_string(r#"{"access_token": "revoked"}"#))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_string(r#"{"access_token": "revoked"}"#),
+            )
             .mount(&mock_server)
             .await;
 

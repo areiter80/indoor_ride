@@ -156,7 +156,10 @@ impl CompanionServer {
     ///
     /// This enables workout control commands to directly interact with
     /// the daemon's session state.
-    pub fn set_daemon_state(&mut self, daemon_state: Arc<RwLock<crate::daemon::state::DaemonState>>) {
+    pub fn set_daemon_state(
+        &mut self,
+        daemon_state: Arc<RwLock<crate::daemon::state::DaemonState>>,
+    ) {
         self.daemon_state = Some(daemon_state);
     }
 
@@ -336,7 +339,8 @@ impl CompanionServer {
 
         // Create client state
         let session_id = Uuid::new_v4();
-        let (client_tx, mut client_rx) = mpsc::channel::<CompanionResponse>(CLIENT_CHANNEL_CAPACITY);
+        let (client_tx, mut client_rx) =
+            mpsc::channel::<CompanionResponse>(CLIENT_CHANNEL_CAPACITY);
 
         let client_state = ClientState {
             session_id,
@@ -348,10 +352,7 @@ impl CompanionServer {
         };
 
         // Register the client
-        clients
-            .write()
-            .await
-            .insert(session_id, client_state);
+        clients.write().await.insert(session_id, client_state);
 
         tracing::info!("Client {} registered with session {}", addr, session_id);
 
@@ -441,7 +442,15 @@ impl CompanionServer {
                                     }
                                     CompanionResponse::UnsubscribedMetrics
                                 }
-                                _ => handle_request(request, session_id, is_authenticated, daemon_state.clone()).await,
+                                _ => {
+                                    handle_request(
+                                        request,
+                                        session_id,
+                                        is_authenticated,
+                                        daemon_state.clone(),
+                                    )
+                                    .await
+                                }
                             };
 
                             // Send response through the client channel
@@ -697,7 +706,10 @@ impl CompanionServer {
     /// // Stop when session ends
     /// streamer.stop().await;
     /// ```
-    pub fn create_metrics_streamer(&self, config: Option<MetricsStreamerConfig>) -> MetricsStreamer {
+    pub fn create_metrics_streamer(
+        &self,
+        config: Option<MetricsStreamerConfig>,
+    ) -> MetricsStreamer {
         MetricsStreamer::new(self.event_tx.clone(), config)
     }
 
@@ -741,9 +753,9 @@ impl CompanionServer {
     /// }
     /// ```
     pub fn generate_qr_code(&self) -> Result<CompanionQrCode, QrCodeError> {
-        let url = self.get_url().ok_or_else(|| {
-            QrCodeError::GenerationFailed("Server not running".to_string())
-        })?;
+        let url = self
+            .get_url()
+            .ok_or_else(|| QrCodeError::GenerationFailed("Server not running".to_string()))?;
         let pin = self.get_pin();
         CompanionQrCode::from_url_and_pin(url, pin)
     }

@@ -526,7 +526,11 @@ mod tests {
         }
     }
 
-    fn create_test_weather_data(condition: WeatherCondition, wind_speed: f32, wind_dir: u16) -> WeatherData {
+    fn create_test_weather_data(
+        condition: WeatherCondition,
+        wind_speed: f32,
+        wind_dir: u16,
+    ) -> WeatherData {
         WeatherData {
             temperature: 20.0,
             feels_like: 18.0,
@@ -545,7 +549,8 @@ mod tests {
     #[test]
     fn test_weather_bridge_creation() {
         let provider = Arc::new(MockWeatherProvider::new());
-        let bridge: WeatherBridge<MockWeatherProvider> = WeatherBridge::new(provider, WeatherUnits::Metric);
+        let bridge: WeatherBridge<MockWeatherProvider> =
+            WeatherBridge::new(provider, WeatherUnits::Metric);
 
         assert!(bridge.current_weather_type().is_none());
     }
@@ -553,7 +558,8 @@ mod tests {
     #[test]
     fn test_weather_bridge_wind_speed_conversion_metric() {
         let provider = Arc::new(MockWeatherProvider::new());
-        let bridge: WeatherBridge<MockWeatherProvider> = WeatherBridge::new(provider, WeatherUnits::Metric);
+        let bridge: WeatherBridge<MockWeatherProvider> =
+            WeatherBridge::new(provider, WeatherUnits::Metric);
 
         // 10 m/s should convert to 36 km/h
         let converted = bridge.convert_wind_speed(10.0);
@@ -567,7 +573,8 @@ mod tests {
     #[test]
     fn test_weather_bridge_wind_speed_conversion_imperial() {
         let provider = Arc::new(MockWeatherProvider::new());
-        let bridge: WeatherBridge<MockWeatherProvider> = WeatherBridge::new(provider, WeatherUnits::Imperial);
+        let bridge: WeatherBridge<MockWeatherProvider> =
+            WeatherBridge::new(provider, WeatherUnits::Imperial);
 
         // 10 mph should convert to ~16.0934 km/h
         let converted = bridge.convert_wind_speed(10.0);
@@ -619,11 +626,7 @@ mod tests {
     #[tokio::test]
     async fn test_weather_bridge_sync_no_change_returns_false() {
         let provider = Arc::new(MockWeatherProvider::new());
-        provider.set_weather_data(create_test_weather_data(
-            WeatherCondition::Clear,
-            5.0,
-            0,
-        ));
+        provider.set_weather_data(create_test_weather_data(WeatherCondition::Clear, 5.0, 0));
 
         let mut bridge = WeatherBridge::new(provider, WeatherUnits::Metric);
         let mut controller = WeatherController::new();
@@ -644,27 +647,22 @@ mod tests {
         let mut controller = WeatherController::new();
 
         // First: Clear weather
-        provider.set_weather_data(create_test_weather_data(
-            WeatherCondition::Clear,
-            5.0,
-            0,
-        ));
+        provider.set_weather_data(create_test_weather_data(WeatherCondition::Clear, 5.0, 0));
         bridge.sync(&mut controller).await.unwrap();
         assert_eq!(controller.state().weather, WeatherType::Clear);
         assert_eq!(controller.state().previous_weather, None);
         assert!((controller.state().transition_progress - 1.0).abs() < 0.001);
 
         // Second: Change to Rain - should trigger transition
-        provider.set_weather_data(create_test_weather_data(
-            WeatherCondition::Rain,
-            8.0,
-            90,
-        ));
+        provider.set_weather_data(create_test_weather_data(WeatherCondition::Rain, 8.0, 90));
         let changed = bridge.sync(&mut controller).await.unwrap();
 
         assert!(changed);
         assert_eq!(controller.state().weather, WeatherType::Rain);
-        assert_eq!(controller.state().previous_weather, Some(WeatherType::Clear));
+        assert_eq!(
+            controller.state().previous_weather,
+            Some(WeatherType::Clear)
+        );
         assert!((controller.state().transition_progress - 0.0).abs() < 0.001);
     }
 
@@ -684,11 +682,7 @@ mod tests {
     #[test]
     fn test_weather_bridge_sync_from_cache() {
         let provider = Arc::new(MockWeatherProvider::new());
-        provider.set_weather_data(create_test_weather_data(
-            WeatherCondition::Cloudy,
-            3.0,
-            45,
-        ));
+        provider.set_weather_data(create_test_weather_data(WeatherCondition::Cloudy, 3.0, 45));
 
         let mut bridge = WeatherBridge::new(provider, WeatherUnits::Metric);
         let mut controller = WeatherController::new();

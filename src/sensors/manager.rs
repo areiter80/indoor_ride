@@ -10,18 +10,24 @@
 use crate::sensors::ant::dongle::{AntDongle, AntDongleManager, DefaultDongleManager};
 use crate::sensors::ant::{AntConfig, AntDeviceType, AntEvent};
 use crate::sensors::cache::SensorCache;
-use crate::sensors::conflict::{ConflictDetector, ConflictDetectorConfig, DataType, FailoverResult};
+use crate::sensors::conflict::{
+    ConflictDetector, ConflictDetectorConfig, DataType, FailoverResult,
+};
 use crate::sensors::connection_queue::{ConnectionQueue, ConnectionQueueEntry, SensorPriority};
-use crate::sensors::health::{ConnectionHealthConfig, ConnectionHealthMonitor, HealthStats, HealthStatus};
-use crate::sensors::persistence::{ConnectionSessionManager, SessionSensor};
-use crate::sensors::power_meter::{PowerMeterWakeUpConfig, PowerMeterWakeUpDetector, WakeUpHint};
-use crate::sensors::quality::{ConnectionQualityConfig, ConnectionQualityMonitor, QualityLevel, QualityStats};
-use crate::sensors::reconnection::{ExponentialBackoff, ExponentialBackoffConfig};
 use crate::sensors::ftms::{
     parse_cycling_power_measurement, parse_heart_rate_measurement, parse_indoor_bike_data,
     CYCLING_POWER_MEASUREMENT_UUID, CYCLING_POWER_SERVICE_UUID, FTMS_SERVICE_UUID,
     HEART_RATE_MEASUREMENT_UUID, HEART_RATE_SERVICE_UUID, INDOOR_BIKE_DATA_UUID,
 };
+use crate::sensors::health::{
+    ConnectionHealthConfig, ConnectionHealthMonitor, HealthStats, HealthStatus,
+};
+use crate::sensors::persistence::{ConnectionSessionManager, SessionSensor};
+use crate::sensors::power_meter::{PowerMeterWakeUpConfig, PowerMeterWakeUpDetector, WakeUpHint};
+use crate::sensors::quality::{
+    ConnectionQualityConfig, ConnectionQualityMonitor, QualityLevel, QualityStats,
+};
+use crate::sensors::reconnection::{ExponentialBackoff, ExponentialBackoffConfig};
 use crate::sensors::types::{
     ConnectionState, DiscoveredSensor, DiscoveryPhase, DiscoveryProgress, ParallelDiscoveryResult,
     ProgressiveTimeoutConfig, ProgressiveTimeoutState, Protocol, SensorConfig, SensorError,
@@ -384,7 +390,9 @@ impl SensorManager {
     ///
     /// This method ensures both protocols start scanning at exactly the same time,
     /// maximizing the parallelism and reducing total discovery time.
-    pub async fn start_concurrent_discovery(&mut self) -> Result<ParallelDiscoveryResult, SensorError> {
+    pub async fn start_concurrent_discovery(
+        &mut self,
+    ) -> Result<ParallelDiscoveryResult, SensorError> {
         let adapter = self.adapter.as_ref().ok_or(SensorError::AdapterNotFound)?;
 
         {
@@ -452,7 +460,11 @@ impl SensorManager {
             "Concurrent discovery started in {:?} (BLE: {}, ANT+: {})",
             elapsed,
             if result.ble_started { "OK" } else { "Failed" },
-            if result.ant_started { "OK" } else { "Disabled/Failed" }
+            if result.ant_started {
+                "OK"
+            } else {
+                "Disabled/Failed"
+            }
         );
 
         self.send_event(SensorEvent::ScanStarted);
@@ -463,7 +475,7 @@ impl SensorManager {
         // Return error only if both protocols failed
         if !result.ble_started && !result.ant_started && ant_enabled {
             return Err(SensorError::ScanFailed(
-                "Both BLE and ANT+ discovery failed to start".to_string()
+                "Both BLE and ANT+ discovery failed to start".to_string(),
             ));
         }
 
@@ -594,12 +606,17 @@ impl SensorManager {
                             let elapsed_secs = elapsed.as_secs();
 
                             // Check if we should extend for power meters
-                            if reason == StopReason::MaxTimeReached || reason == StopReason::IdleTimeout {
+                            if reason == StopReason::MaxTimeReached
+                                || reason == StopReason::IdleTimeout
+                            {
                                 let pm_detector = power_meter_detector.lock().await;
                                 let should_extend = pm_detector.should_use_extended_discovery();
                                 let power_meter_max = config.power_meter_max_secs;
 
-                                if should_extend && elapsed_secs < power_meter_max && !power_meter_extended {
+                                if should_extend
+                                    && elapsed_secs < power_meter_max
+                                    && !power_meter_extended
+                                {
                                     // Extend discovery for power meters
                                     power_meter_extended = true;
                                     let missing_names = pm_detector.get_missing_power_meter_names();
@@ -1188,10 +1205,10 @@ impl SensorManager {
             let mut health_monitor = self.health_monitor.lock().await;
             // Use strict config for trainers and power meters, relaxed for others
             let health_config = match sensor_type_for_health {
-                Some(SensorType::Trainer) | Some(SensorType::SmartTrainer) | Some(SensorType::PowerMeter) => {
-                    ConnectionHealthConfig::strict()
-                }
-                _ => ConnectionHealthConfig::default()
+                Some(SensorType::Trainer)
+                | Some(SensorType::SmartTrainer)
+                | Some(SensorType::PowerMeter) => ConnectionHealthConfig::strict(),
+                _ => ConnectionHealthConfig::default(),
             };
             health_monitor.start_monitoring_with_config(device_id, health_config);
         }
@@ -1201,13 +1218,13 @@ impl SensorManager {
             let mut quality_monitor = self.quality_monitor.lock().await;
             // Use strict config for trainers and power meters, relaxed for others
             let quality_config = match sensor_type_for_health {
-                Some(SensorType::Trainer) | Some(SensorType::SmartTrainer) | Some(SensorType::PowerMeter) => {
-                    ConnectionQualityConfig::strict()
-                }
-                Some(SensorType::HeartRate) | Some(SensorType::Cadence) | Some(SensorType::CadenceSensor) => {
-                    ConnectionQualityConfig::relaxed()
-                }
-                _ => ConnectionQualityConfig::default()
+                Some(SensorType::Trainer)
+                | Some(SensorType::SmartTrainer)
+                | Some(SensorType::PowerMeter) => ConnectionQualityConfig::strict(),
+                Some(SensorType::HeartRate)
+                | Some(SensorType::Cadence)
+                | Some(SensorType::CadenceSensor) => ConnectionQualityConfig::relaxed(),
+                _ => ConnectionQualityConfig::default(),
             };
             quality_monitor.start_monitoring_with_config(device_id, quality_config);
         }
@@ -1314,7 +1331,12 @@ impl SensorManager {
                 }
 
                 // Reset exponential backoff on successful data
-                if let Some(backoff) = ctx.reconnection_backoff.lock().await.get_mut(&ctx.device_id) {
+                if let Some(backoff) = ctx
+                    .reconnection_backoff
+                    .lock()
+                    .await
+                    .get_mut(&ctx.device_id)
+                {
                     backoff.reset();
                 }
 
@@ -1348,11 +1370,21 @@ impl SensorManager {
 
                 // Check if exhausted before recording attempt
                 if backoff.is_exhausted() {
-                    (std::time::Duration::ZERO, backoff.current_attempt(), true, ctx.backoff_config.max_attempts)
+                    (
+                        std::time::Duration::ZERO,
+                        backoff.current_attempt(),
+                        true,
+                        ctx.backoff_config.max_attempts,
+                    )
                 } else {
                     // Record attempt and get delay with exponential backoff
                     let delay = backoff.record_attempt();
-                    (delay, backoff.current_attempt(), false, ctx.backoff_config.max_attempts)
+                    (
+                        delay,
+                        backoff.current_attempt(),
+                        false,
+                        ctx.backoff_config.max_attempts,
+                    )
                 }
             };
 
@@ -1388,7 +1420,9 @@ impl SensorManager {
                     // Check if we're now exhausted after this failed attempt
                     let now_exhausted = {
                         let backoffs = ctx.reconnection_backoff.lock().await;
-                        backoffs.get(&ctx.device_id).map_or(false, |b| b.is_exhausted())
+                        backoffs
+                            .get(&ctx.device_id)
+                            .map_or(false, |b| b.is_exhausted())
                     };
 
                     // Send final disconnected state if all attempts exhausted
@@ -1439,7 +1473,12 @@ impl SensorManager {
                     }
 
                     // Reset backoff on successful reconnect
-                    if let Some(backoff) = ctx.reconnection_backoff.lock().await.get_mut(&ctx.device_id) {
+                    if let Some(backoff) = ctx
+                        .reconnection_backoff
+                        .lock()
+                        .await
+                        .get_mut(&ctx.device_id)
+                    {
                         backoff.reset();
                     }
 
@@ -1474,7 +1513,12 @@ impl SensorManager {
             );
 
             // Update the new primary's is_primary flag in sensor states
-            if let Some(state) = ctx.sensor_states.lock().await.get_mut(&failover.to_device_id) {
+            if let Some(state) = ctx
+                .sensor_states
+                .lock()
+                .await
+                .get_mut(&failover.to_device_id)
+            {
                 state.is_primary = true;
             }
 
@@ -1598,7 +1642,12 @@ impl SensorManager {
                 );
 
                 // Update the new primary's is_primary flag in sensor states
-                if let Some(state) = self.sensor_states.lock().await.get_mut(&failover.to_device_id) {
+                if let Some(state) = self
+                    .sensor_states
+                    .lock()
+                    .await
+                    .get_mut(&failover.to_device_id)
+                {
                     state.is_primary = true;
                 }
 
@@ -1619,7 +1668,10 @@ impl SensorManager {
         }
 
         // Remove from session (intentional disconnect)
-        self.session_manager.lock().await.sensor_disconnected(device_id);
+        self.session_manager
+            .lock()
+            .await
+            .sensor_disconnected(device_id);
 
         // Send disconnected event
         self.send_event(SensorEvent::ConnectionChanged {
@@ -1784,7 +1836,11 @@ impl SensorManager {
         sensor_type: SensorType,
     ) -> Vec<crate::sensors::cache::CachedSensor> {
         let cache = self.sensor_cache.lock().await;
-        cache.sensors_of_type(sensor_type).into_iter().cloned().collect()
+        cache
+            .sensors_of_type(sensor_type)
+            .into_iter()
+            .cloned()
+            .collect()
     }
 
     /// Check if a sensor is in the cache.
@@ -2003,7 +2059,10 @@ impl SensorManager {
 
         for sensor in discovered.into_values() {
             // Check if this sensor is preferred in the cache
-            if cache.get(&sensor.device_id).map_or(false, |c| c.is_preferred) {
+            if cache
+                .get(&sensor.device_id)
+                .map_or(false, |c| c.is_preferred)
+            {
                 queue.enqueue_preferred(sensor);
             } else {
                 queue.enqueue(sensor);
@@ -2072,10 +2131,7 @@ impl SensorManager {
         }
 
         if !connected.is_empty() {
-            tracing::info!(
-                "Connected to {} sensors in priority order",
-                connected.len()
-            );
+            tracing::info!("Connected to {} sensors in priority order", connected.len());
         }
 
         connected
@@ -2123,9 +2179,11 @@ impl SensorManager {
 
     /// Peek at the next sensor in the queue without removing it.
     pub async fn peek_connection_queue(&self) -> Option<(String, SensorPriority)> {
-        self.connection_queue.lock().await.peek().map(|entry| {
-            (entry.sensor.device_id.clone(), entry.priority)
-        })
+        self.connection_queue
+            .lock()
+            .await
+            .peek()
+            .map(|entry| (entry.sensor.device_id.clone(), entry.priority))
     }
 
     // =========================================================================
@@ -2167,7 +2225,10 @@ impl SensorManager {
 
     /// Get devices that need attention (degraded or stale connections).
     pub async fn get_connections_needing_attention(&self) -> Vec<String> {
-        self.health_monitor.lock().await.get_devices_needing_attention()
+        self.health_monitor
+            .lock()
+            .await
+            .get_devices_needing_attention()
     }
 
     /// Check if a sensor's connection is healthy.
@@ -2274,7 +2335,10 @@ impl SensorManager {
     /// Returns true if a session exists that is not stale (< 24 hours old)
     /// and contains at least one sensor.
     pub async fn has_reconnectable_session(&self) -> bool {
-        self.session_manager.lock().await.has_reconnectable_session()
+        self.session_manager
+            .lock()
+            .await
+            .has_reconnectable_session()
     }
 
     /// Get sensors from the previous session that should be reconnected.
@@ -2357,11 +2421,7 @@ impl SensorManager {
                     connected.push(device_id);
                 }
                 Err(e) => {
-                    tracing::warn!(
-                        "Failed to reconnect to session sensor {}: {}",
-                        device_id,
-                        e
-                    );
+                    tracing::warn!("Failed to reconnect to session sensor {}: {}", device_id, e);
                 }
             }
         }
@@ -2459,7 +2519,10 @@ impl SensorManager {
 
             // Get connected peripherals
             let peripherals: Vec<(String, Peripheral)> = {
-                connected.lock().await.iter()
+                connected
+                    .lock()
+                    .await
+                    .iter()
                     .map(|(id, p)| (id.clone(), p.clone()))
                     .collect()
             };
@@ -2489,11 +2552,7 @@ impl SensorManager {
                                 }
                             }
 
-                            tracing::trace!(
-                                "RSSI poll for {}: {} dBm",
-                                device_id,
-                                rssi
-                            );
+                            tracing::trace!("RSSI poll for {}: {} dBm", device_id, rssi);
                         }
                     }
                     Ok(None) => {
@@ -2586,7 +2645,10 @@ impl SensorManager {
     /// This marks the sensor as the preferred source for the specified data type
     /// (e.g., Power, HeartRate). The preference is persisted across sessions.
     pub async fn set_primary_sensor(&self, data_type: DataType, device_id: &str) -> bool {
-        self.conflict_detector.lock().await.set_primary(data_type, device_id)
+        self.conflict_detector
+            .lock()
+            .await
+            .set_primary(data_type, device_id)
     }
 
     /// Get the primary sensor for a data type.
@@ -2610,7 +2672,10 @@ impl SensorManager {
     /// Returns true if there's at least one connected secondary sensor that
     /// could take over if the primary disconnects.
     pub async fn has_failover_available(&self, data_type: DataType) -> bool {
-        self.conflict_detector.lock().await.has_failover_available(data_type)
+        self.conflict_detector
+            .lock()
+            .await
+            .has_failover_available(data_type)
     }
 
     /// Get data types that have failover protection.
@@ -2618,7 +2683,10 @@ impl SensorManager {
     /// Returns a list of data types where at least one secondary sensor
     /// is connected and could take over if the primary fails.
     pub async fn get_protected_data_types(&self) -> Vec<DataType> {
-        self.conflict_detector.lock().await.get_protected_data_types()
+        self.conflict_detector
+            .lock()
+            .await
+            .get_protected_data_types()
     }
 
     /// Get data types that are at risk (primary connected, no failover).
@@ -2664,7 +2732,10 @@ impl SensorManager {
     /// Call this when a sensor is forgotten or removed.
     /// Returns a list of data types that are no longer in conflict.
     pub async fn unregister_sensor_from_conflicts(&self, device_id: &str) -> Vec<DataType> {
-        self.conflict_detector.lock().await.unregister_sensor(device_id)
+        self.conflict_detector
+            .lock()
+            .await
+            .unregister_sensor(device_id)
     }
 
     /// Manually trigger failover for a sensor.
@@ -2688,7 +2759,12 @@ impl SensorManager {
             );
 
             // Update the new primary's is_primary flag
-            if let Some(state) = self.sensor_states.lock().await.get_mut(&failover.to_device_id) {
+            if let Some(state) = self
+                .sensor_states
+                .lock()
+                .await
+                .get_mut(&failover.to_device_id)
+            {
                 state.is_primary = true;
             }
 
@@ -2713,7 +2789,9 @@ impl SensorManager {
     ///
     /// Returns conflicts that are active and haven't been notified to the user yet.
     /// Use this to alert users about new conflicts that require resolution.
-    pub async fn get_conflicts_needing_attention(&self) -> Vec<crate::sensors::conflict::SensorConflict> {
+    pub async fn get_conflicts_needing_attention(
+        &self,
+    ) -> Vec<crate::sensors::conflict::SensorConflict> {
         self.conflict_detector
             .lock()
             .await
@@ -2740,7 +2818,10 @@ impl SensorManager {
     /// Get a specific conflict by data type.
     ///
     /// Returns the conflict for the given data type if it exists and is active.
-    pub async fn get_conflict(&self, data_type: DataType) -> Option<crate::sensors::conflict::SensorConflict> {
+    pub async fn get_conflict(
+        &self,
+        data_type: DataType,
+    ) -> Option<crate::sensors::conflict::SensorConflict> {
         self.conflict_detector
             .lock()
             .await
@@ -2778,14 +2859,19 @@ impl SensorManager {
     /// This loads saved primary sensor preferences and applies them to
     /// any matching sensors that are currently registered.
     pub async fn apply_saved_conflict_preferences(&self) {
-        self.conflict_detector.lock().await.apply_saved_preferences();
+        self.conflict_detector
+            .lock()
+            .await
+            .apply_saved_preferences();
     }
 
     /// Save conflict preferences to disk.
     ///
     /// This persists the current primary sensor selections so they
     /// are remembered across app restarts.
-    pub async fn save_conflict_preferences(&self) -> Result<(), crate::sensors::conflict::ConflictError> {
+    pub async fn save_conflict_preferences(
+        &self,
+    ) -> Result<(), crate::sensors::conflict::ConflictError> {
         self.conflict_detector.lock().await.save_preferences()
     }
 
@@ -2886,12 +2972,7 @@ impl SensorManager {
     ///
     /// This is useful when you want to expect a power meter that isn't
     /// in the cache (e.g., from user preferences or previous sessions).
-    pub async fn expect_power_meter(
-        &self,
-        device_id: String,
-        name: String,
-        protocol: Protocol,
-    ) {
+    pub async fn expect_power_meter(&self, device_id: String, name: String, protocol: Protocol) {
         self.power_meter_detector
             .lock()
             .await

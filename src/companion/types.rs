@@ -755,26 +755,54 @@ mod tests {
 
     #[test]
     fn test_session_state_serialization() {
-        assert!(serde_json::to_string(&SessionState::Idle).unwrap().contains("idle"));
-        assert!(serde_json::to_string(&SessionState::Starting).unwrap().contains("starting"));
-        assert!(serde_json::to_string(&SessionState::Active).unwrap().contains("active"));
-        assert!(serde_json::to_string(&SessionState::Paused).unwrap().contains("paused"));
-        assert!(serde_json::to_string(&SessionState::Stopping).unwrap().contains("stopping"));
-        assert!(serde_json::to_string(&SessionState::Completed).unwrap().contains("completed"));
+        assert!(serde_json::to_string(&SessionState::Idle)
+            .unwrap()
+            .contains("idle"));
+        assert!(serde_json::to_string(&SessionState::Starting)
+            .unwrap()
+            .contains("starting"));
+        assert!(serde_json::to_string(&SessionState::Active)
+            .unwrap()
+            .contains("active"));
+        assert!(serde_json::to_string(&SessionState::Paused)
+            .unwrap()
+            .contains("paused"));
+        assert!(serde_json::to_string(&SessionState::Stopping)
+            .unwrap()
+            .contains("stopping"));
+        assert!(serde_json::to_string(&SessionState::Completed)
+            .unwrap()
+            .contains("completed"));
     }
 
     // ========== CompanionErrorCode Tests ==========
 
     #[test]
     fn test_error_code_serialization() {
-        assert!(serde_json::to_string(&CompanionErrorCode::AuthRequired).unwrap().contains("AUTH_REQUIRED"));
-        assert!(serde_json::to_string(&CompanionErrorCode::InvalidPin).unwrap().contains("INVALID_PIN"));
-        assert!(serde_json::to_string(&CompanionErrorCode::NoSession).unwrap().contains("NO_SESSION"));
-        assert!(serde_json::to_string(&CompanionErrorCode::SessionActive).unwrap().contains("SESSION_ACTIVE"));
-        assert!(serde_json::to_string(&CompanionErrorCode::UnknownCommand).unwrap().contains("UNKNOWN_COMMAND"));
-        assert!(serde_json::to_string(&CompanionErrorCode::InvalidParams).unwrap().contains("INVALID_PARAMS"));
-        assert!(serde_json::to_string(&CompanionErrorCode::RateLimited).unwrap().contains("RATE_LIMITED"));
-        assert!(serde_json::to_string(&CompanionErrorCode::InternalError).unwrap().contains("INTERNAL_ERROR"));
+        assert!(serde_json::to_string(&CompanionErrorCode::AuthRequired)
+            .unwrap()
+            .contains("AUTH_REQUIRED"));
+        assert!(serde_json::to_string(&CompanionErrorCode::InvalidPin)
+            .unwrap()
+            .contains("INVALID_PIN"));
+        assert!(serde_json::to_string(&CompanionErrorCode::NoSession)
+            .unwrap()
+            .contains("NO_SESSION"));
+        assert!(serde_json::to_string(&CompanionErrorCode::SessionActive)
+            .unwrap()
+            .contains("SESSION_ACTIVE"));
+        assert!(serde_json::to_string(&CompanionErrorCode::UnknownCommand)
+            .unwrap()
+            .contains("UNKNOWN_COMMAND"));
+        assert!(serde_json::to_string(&CompanionErrorCode::InvalidParams)
+            .unwrap()
+            .contains("INVALID_PARAMS"));
+        assert!(serde_json::to_string(&CompanionErrorCode::RateLimited)
+            .unwrap()
+            .contains("RATE_LIMITED"));
+        assert!(serde_json::to_string(&CompanionErrorCode::InternalError)
+            .unwrap()
+            .contains("INTERNAL_ERROR"));
     }
 
     // ========== CompanionClient Tests ==========

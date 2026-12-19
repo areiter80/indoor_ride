@@ -3,7 +3,10 @@
 //! Provides MQTT broker connection using rumqttc.
 
 use super::{MqttConfig, MqttCredentialStore, MqttError, MqttEvent, QoS};
-use rumqttc::{AsyncClient, Event, EventLoop, Incoming, MqttOptions, QoS as RumqttcQoS, TlsConfiguration, Transport};
+use rumqttc::{
+    AsyncClient, Event, EventLoop, Incoming, MqttOptions, QoS as RumqttcQoS, TlsConfiguration,
+    Transport,
+};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -387,11 +390,8 @@ impl DefaultMqttClient {
                 }
 
                 // Create new MQTT options and client
-                let mut mqtt_options = MqttOptions::new(
-                    &cfg.client_id,
-                    &cfg.broker_host,
-                    cfg.broker_port,
-                );
+                let mut mqtt_options =
+                    MqttOptions::new(&cfg.client_id, &cfg.broker_host, cfg.broker_port);
                 mqtt_options.set_keep_alive(Duration::from_secs(cfg.keep_alive_secs as u64));
                 mqtt_options.set_connection_timeout(cfg.connection_timeout_secs.into());
 
@@ -520,11 +520,8 @@ impl MqttClient for DefaultMqttClient {
         );
 
         // Create MQTT options with broker configuration
-        let mut mqtt_options = MqttOptions::new(
-            &config.client_id,
-            &config.broker_host,
-            config.broker_port,
-        );
+        let mut mqtt_options =
+            MqttOptions::new(&config.client_id, &config.broker_host, config.broker_port);
         mqtt_options.set_keep_alive(Duration::from_secs(config.keep_alive_secs as u64));
         mqtt_options.set_connection_timeout(config.connection_timeout_secs.into());
 
@@ -608,9 +605,7 @@ impl MqttClient for DefaultMqttClient {
         }
 
         let client_guard = self.client.read().await;
-        let client = client_guard
-            .as_ref()
-            .ok_or(MqttError::NotConnected)?;
+        let client = client_guard.as_ref().ok_or(MqttError::NotConnected)?;
 
         tracing::debug!("Publishing to {}: {}", topic, payload);
 
@@ -633,9 +628,7 @@ impl MqttClient for DefaultMqttClient {
         }
 
         let client_guard = self.client.read().await;
-        let client = client_guard
-            .as_ref()
-            .ok_or(MqttError::NotConnected)?;
+        let client = client_guard.as_ref().ok_or(MqttError::NotConnected)?;
 
         tracing::debug!("Subscribing to {} with QoS {:?}", topic, qos);
 
@@ -657,9 +650,7 @@ impl MqttClient for DefaultMqttClient {
         }
 
         let client_guard = self.client.read().await;
-        let client = client_guard
-            .as_ref()
-            .ok_or(MqttError::NotConnected)?;
+        let client = client_guard.as_ref().ok_or(MqttError::NotConnected)?;
 
         tracing::debug!("Unsubscribing from {}", topic);
 
@@ -715,14 +706,15 @@ pub async fn test_mqtt_connection(config: &MqttConfig) -> MqttTestResult {
     }
 
     // Create test client ID (unique for this test)
-    let test_client_id = format!("{}-test-{}", config.client_id, uuid::Uuid::new_v4().as_simple());
+    let test_client_id = format!(
+        "{}-test-{}",
+        config.client_id,
+        uuid::Uuid::new_v4().as_simple()
+    );
 
     // Create MQTT options for the test connection
-    let mut mqtt_options = MqttOptions::new(
-        &test_client_id,
-        &config.broker_host,
-        config.broker_port,
-    );
+    let mut mqtt_options =
+        MqttOptions::new(&test_client_id, &config.broker_host, config.broker_port);
     mqtt_options.set_keep_alive(Duration::from_secs(config.keep_alive_secs as u64));
 
     // Use a shorter timeout for testing (max 10 seconds)
@@ -866,14 +858,15 @@ pub async fn test_fan(
     }
 
     // Create test client ID (unique for this test)
-    let test_client_id = format!("{}-fantest-{}", config.client_id, uuid::Uuid::new_v4().as_simple());
+    let test_client_id = format!(
+        "{}-fantest-{}",
+        config.client_id,
+        uuid::Uuid::new_v4().as_simple()
+    );
 
     // Create MQTT options for the test connection
-    let mut mqtt_options = MqttOptions::new(
-        &test_client_id,
-        &config.broker_host,
-        config.broker_port,
-    );
+    let mut mqtt_options =
+        MqttOptions::new(&test_client_id, &config.broker_host, config.broker_port);
     mqtt_options.set_keep_alive(Duration::from_secs(config.keep_alive_secs as u64));
 
     // Use a shorter timeout for testing (max 10 seconds)
@@ -953,9 +946,17 @@ pub async fn test_fan(
         let is_on = *speed > 0;
         let payload = profile.format_payload(*speed, is_on);
 
-        tracing::debug!("Fan test: setting speed to {}% (topic: {}, payload: {})", speed, topic, payload);
+        tracing::debug!(
+            "Fan test: setting speed to {}% (topic: {}, payload: {})",
+            speed,
+            topic,
+            payload
+        );
 
-        if let Err(e) = client.publish(&topic, RumqttcQoS::AtLeastOnce, false, payload.as_bytes()).await {
+        if let Err(e) = client
+            .publish(&topic, RumqttcQoS::AtLeastOnce, false, payload.as_bytes())
+            .await
+        {
             return FanTestResult {
                 success: false,
                 message: format!("Failed to publish speed {}: {}", speed, e),
@@ -1001,9 +1002,18 @@ mod tests {
 
     #[test]
     fn test_qos_conversion() {
-        assert!(matches!(qos_to_rumqttc(QoS::AtMostOnce), RumqttcQoS::AtMostOnce));
-        assert!(matches!(qos_to_rumqttc(QoS::AtLeastOnce), RumqttcQoS::AtLeastOnce));
-        assert!(matches!(qos_to_rumqttc(QoS::ExactlyOnce), RumqttcQoS::ExactlyOnce));
+        assert!(matches!(
+            qos_to_rumqttc(QoS::AtMostOnce),
+            RumqttcQoS::AtMostOnce
+        ));
+        assert!(matches!(
+            qos_to_rumqttc(QoS::AtLeastOnce),
+            RumqttcQoS::AtLeastOnce
+        ));
+        assert!(matches!(
+            qos_to_rumqttc(QoS::ExactlyOnce),
+            RumqttcQoS::ExactlyOnce
+        ));
     }
 
     #[tokio::test]
@@ -1050,7 +1060,10 @@ mod tests {
         // Verify ConnectionState variants are distinguishable
         assert_eq!(ConnectionState::Disconnected, ConnectionState::Disconnected);
         assert_ne!(ConnectionState::Disconnected, ConnectionState::Connected);
-        assert_ne!(ConnectionState::Disconnected, ConnectionState::ConnectionLost);
+        assert_ne!(
+            ConnectionState::Disconnected,
+            ConnectionState::ConnectionLost
+        );
         assert_ne!(ConnectionState::Connected, ConnectionState::Connecting);
         assert_eq!(
             ConnectionState::Reconnecting { attempt: 1 },

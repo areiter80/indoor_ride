@@ -43,7 +43,11 @@ fn make_ant_sensor(name: &str, device_number: u16, sensor_type: SensorType) -> D
     };
 
     DiscoveredSensor {
-        device_id: format!("ant+:{}:{}", device_number, name.to_lowercase().replace(' ', "_")),
+        device_id: format!(
+            "ant+:{}:{}",
+            device_number,
+            name.to_lowercase().replace(' ', "_")
+        ),
         name: name.to_string(),
         sensor_type,
         protocol,
@@ -527,7 +531,9 @@ fn test_conflict_detector_conflicts_needing_attention() {
 
     let needs_attention2 = detector.conflicts_needing_attention();
     // Power conflict no longer needs attention
-    assert!(!needs_attention2.iter().any(|c| c.data_type == DataType::Power));
+    assert!(!needs_attention2
+        .iter()
+        .any(|c| c.data_type == DataType::Power));
 }
 
 #[test]
@@ -1039,15 +1045,21 @@ fn test_conflict_alerting_workflow() {
     // Conflict should need attention
     let needing_attention = detector.conflicts_needing_attention();
     assert!(!needing_attention.is_empty());
-    assert!(needing_attention.iter().any(|c| c.data_type == DataType::Power));
+    assert!(needing_attention
+        .iter()
+        .any(|c| c.data_type == DataType::Power));
 
     // After showing alert, mark as notified
     detector.mark_notified(DataType::Power);
 
     // Should no longer need attention
     let needing_attention_after = detector.conflicts_needing_attention();
-    assert!(needing_attention_after.is_empty() ||
-            !needing_attention_after.iter().any(|c| c.data_type == DataType::Power));
+    assert!(
+        needing_attention_after.is_empty()
+            || !needing_attention_after
+                .iter()
+                .any(|c| c.data_type == DataType::Power)
+    );
 }
 
 #[test]

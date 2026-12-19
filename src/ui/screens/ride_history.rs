@@ -85,8 +85,8 @@ impl RideSyncStatus {
         match self {
             RideSyncStatus::NotSynced => Color32::TRANSPARENT,
             RideSyncStatus::Pending { .. } => Color32::from_rgb(251, 188, 4), // Yellow/amber
-            RideSyncStatus::Synced { .. } => Color32::from_rgb(52, 168, 83), // Green
-            RideSyncStatus::Failed { .. } => Color32::from_rgb(234, 67, 53), // Red
+            RideSyncStatus::Synced { .. } => Color32::from_rgb(52, 168, 83),  // Green
+            RideSyncStatus::Failed { .. } => Color32::from_rgb(234, 67, 53),  // Red
             RideSyncStatus::Retrying { .. } => Color32::from_rgb(251, 188, 4), // Yellow/amber
         }
     }
@@ -648,7 +648,10 @@ impl RideHistoryScreen {
                     if response.hovered() {
                         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
                     }
-                    if response.on_hover_text(format!("Open {} activity", platform)).clicked() {
+                    if response
+                        .on_hover_text(format!("Open {} activity", platform))
+                        .clicked()
+                    {
                         if let Err(e) = open::that(&url) {
                             tracing::warn!("Failed to open Strava activity: {}", e);
                         }

@@ -48,13 +48,13 @@ impl CalibrationDialogState {
     }
 
     /// Open the dialog to start a new calibration.
-    pub fn open(
-        &mut self,
-        device_id: String,
-        device_name: String,
-        protocol: Protocol,
-    ) {
-        self.open_with_type(device_id, device_name, protocol, CalibrationType::ZeroOffset);
+    pub fn open(&mut self, device_id: String, device_name: String, protocol: Protocol) {
+        self.open_with_type(
+            device_id,
+            device_name,
+            protocol,
+            CalibrationType::ZeroOffset,
+        );
     }
 
     /// Open the dialog with a specific calibration type.
@@ -261,7 +261,9 @@ impl<'a> CalibrationDialog<'a> {
                     ui.add_space(12.0);
 
                     // Calibration type selection (if enabled)
-                    if self.state.show_type_selection && process.current_step == CalibrationStep::Instructions {
+                    if self.state.show_type_selection
+                        && process.current_step == CalibrationStep::Instructions
+                    {
                         action = self.render_type_selection(ui);
                         ui.add_space(12.0);
                         ui.separator();
@@ -272,7 +274,9 @@ impl<'a> CalibrationDialog<'a> {
                     let step_action = match process.current_step {
                         CalibrationStep::Instructions => self.render_instructions(ui, &process),
                         CalibrationStep::Preparing => self.render_preparing(ui, &process),
-                        CalibrationStep::SendingCommand => self.render_sending_command(ui, &process),
+                        CalibrationStep::SendingCommand => {
+                            self.render_sending_command(ui, &process)
+                        }
                         CalibrationStep::WaitingForResult => self.render_waiting(ui, &process),
                         CalibrationStep::Completed => self.render_completed(ui, &process),
                         CalibrationStep::Failed => self.render_failed(ui, &process),
@@ -327,9 +331,24 @@ impl<'a> CalibrationDialog<'a> {
         ui.add_space(8.0);
 
         let types = [
-            (CalibrationType::ZeroOffset, "Zero Offset", "Standard calibration - resets the baseline torque reading", true),
-            (CalibrationType::ManualCalibration, "Manual", "Advanced calibration with known weight (if supported)", false),
-            (CalibrationType::AutomaticCalibration, "Automatic", "Let the power meter calibrate automatically", false),
+            (
+                CalibrationType::ZeroOffset,
+                "Zero Offset",
+                "Standard calibration - resets the baseline torque reading",
+                true,
+            ),
+            (
+                CalibrationType::ManualCalibration,
+                "Manual",
+                "Advanced calibration with known weight (if supported)",
+                false,
+            ),
+            (
+                CalibrationType::AutomaticCalibration,
+                "Automatic",
+                "Let the power meter calibrate automatically",
+                false,
+            ),
         ];
 
         for (cal_type, name, description, recommended) in types {
@@ -349,7 +368,10 @@ impl<'a> CalibrationDialog<'a> {
 
             let frame = egui::Frame::new()
                 .fill(bg_color)
-                .stroke(Stroke::new(if is_selected { 2.0 } else { 1.0 }, border_color))
+                .stroke(Stroke::new(
+                    if is_selected { 2.0 } else { 1.0 },
+                    border_color,
+                ))
                 .inner_margin(10.0)
                 .corner_radius(6.0);
 
@@ -359,10 +381,7 @@ impl<'a> CalibrationDialog<'a> {
                 ui.horizontal(|ui| {
                     // Selection indicator
                     if is_selected {
-                        ui.label(
-                            RichText::new("●")
-                                .color(Color32::from_rgb(66, 133, 244)),
-                        );
+                        ui.label(RichText::new("●").color(Color32::from_rgb(66, 133, 244)));
                     } else {
                         ui.label(RichText::new("○").weak());
                     }
@@ -386,7 +405,11 @@ impl<'a> CalibrationDialog<'a> {
             });
 
             let rect = response.response.rect;
-            let response = ui.interact(rect, ui.id().with(format!("cal_type_{:?}", cal_type)), Sense::click());
+            let response = ui.interact(
+                rect,
+                ui.id().with(format!("cal_type_{:?}", cal_type)),
+                Sense::click(),
+            );
 
             if response.clicked() {
                 self.state.change_calibration_type(cal_type);
@@ -399,7 +422,11 @@ impl<'a> CalibrationDialog<'a> {
     }
 
     /// Render the instructions step.
-    fn render_instructions(&mut self, ui: &mut Ui, process: &CalibrationProcess) -> CalibrationDialogAction {
+    fn render_instructions(
+        &mut self,
+        ui: &mut Ui,
+        process: &CalibrationProcess,
+    ) -> CalibrationDialogAction {
         let mut action = CalibrationDialogAction::None;
 
         // Step list with icons
@@ -409,7 +436,11 @@ impl<'a> CalibrationDialog<'a> {
         for (i, step) in process.instructions.steps.iter().enumerate() {
             ui.horizontal(|ui| {
                 let step_num = format!("{}.", i + 1);
-                ui.label(RichText::new(step_num).strong().color(Color32::from_rgb(66, 133, 244)));
+                ui.label(
+                    RichText::new(step_num)
+                        .strong()
+                        .color(Color32::from_rgb(66, 133, 244)),
+                );
                 ui.add_space(4.0);
                 ui.label(step);
             });
@@ -464,10 +495,9 @@ impl<'a> CalibrationDialog<'a> {
             }
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let button = egui::Button::new(
-                    RichText::new("Start Calibration").color(Color32::WHITE),
-                )
-                .fill(Color32::from_rgb(66, 133, 244));
+                let button =
+                    egui::Button::new(RichText::new("Start Calibration").color(Color32::WHITE))
+                        .fill(Color32::from_rgb(66, 133, 244));
 
                 if ui.add(button).clicked() {
                     if let Some(p) = &self.state.process {
@@ -485,7 +515,11 @@ impl<'a> CalibrationDialog<'a> {
     }
 
     /// Render the preparing step.
-    fn render_preparing(&mut self, ui: &mut Ui, _process: &CalibrationProcess) -> CalibrationDialogAction {
+    fn render_preparing(
+        &mut self,
+        ui: &mut Ui,
+        _process: &CalibrationProcess,
+    ) -> CalibrationDialogAction {
         ui.vertical_centered(|ui| {
             ui.add_space(20.0);
 
@@ -507,16 +541,20 @@ impl<'a> CalibrationDialog<'a> {
     }
 
     /// Render the sending command step.
-    fn render_sending_command(&mut self, ui: &mut Ui, process: &CalibrationProcess) -> CalibrationDialogAction {
+    fn render_sending_command(
+        &mut self,
+        ui: &mut Ui,
+        process: &CalibrationProcess,
+    ) -> CalibrationDialogAction {
         ui.vertical_centered(|ui| {
             ui.add_space(20.0);
 
             ui.label(RichText::new("Sending calibration command...").size(18.0));
             ui.add_space(8.0);
             ui.label(
-                RichText::new(format!("Sending {} command to {}",
-                    process.calibration_type,
-                    process.device_name
+                RichText::new(format!(
+                    "Sending {} command to {}",
+                    process.calibration_type, process.device_name
                 ))
                 .weak(),
             );
@@ -530,7 +568,11 @@ impl<'a> CalibrationDialog<'a> {
     }
 
     /// Render the waiting for result step.
-    fn render_waiting(&mut self, ui: &mut Ui, process: &CalibrationProcess) -> CalibrationDialogAction {
+    fn render_waiting(
+        &mut self,
+        ui: &mut Ui,
+        process: &CalibrationProcess,
+    ) -> CalibrationDialogAction {
         ui.vertical_centered(|ui| {
             ui.add_space(20.0);
 
@@ -545,40 +587,32 @@ impl<'a> CalibrationDialog<'a> {
             let bar_width = 300.0;
             let bar_height = 8.0;
 
-            let (rect, _response) = ui.allocate_exact_size(
-                Vec2::new(bar_width, bar_height),
-                Sense::hover(),
-            );
+            let (rect, _response) =
+                ui.allocate_exact_size(Vec2::new(bar_width, bar_height), Sense::hover());
 
             if ui.is_rect_visible(rect) {
                 let painter = ui.painter();
 
                 // Background
-                painter.rect_filled(
-                    rect,
-                    4.0,
-                    Color32::from_gray(60),
-                );
+                painter.rect_filled(rect, 4.0, Color32::from_gray(60));
 
                 // Progress fill
                 let fill_width = bar_width * progress;
                 if fill_width > 0.0 {
-                    let fill_rect = egui::Rect::from_min_size(
-                        rect.min,
-                        Vec2::new(fill_width, bar_height),
-                    );
-                    painter.rect_filled(
-                        fill_rect,
-                        4.0,
-                        Color32::from_rgb(66, 133, 244),
-                    );
+                    let fill_rect =
+                        egui::Rect::from_min_size(rect.min, Vec2::new(fill_width, bar_height));
+                    painter.rect_filled(fill_rect, 4.0, Color32::from_rgb(66, 133, 244));
                 }
             }
 
             ui.add_space(12.0);
 
             let elapsed = process.elapsed_secs();
-            ui.label(RichText::new(format!("Elapsed: {:.1}s", elapsed)).weak().small());
+            ui.label(
+                RichText::new(format!("Elapsed: {:.1}s", elapsed))
+                    .weak()
+                    .small(),
+            );
 
             ui.add_space(20.0);
 
@@ -589,7 +623,11 @@ impl<'a> CalibrationDialog<'a> {
     }
 
     /// Render the completed step.
-    fn render_completed(&mut self, ui: &mut Ui, process: &CalibrationProcess) -> CalibrationDialogAction {
+    fn render_completed(
+        &mut self,
+        ui: &mut Ui,
+        process: &CalibrationProcess,
+    ) -> CalibrationDialogAction {
         let mut action = CalibrationDialogAction::None;
 
         let result = match &process.result {
@@ -601,7 +639,11 @@ impl<'a> CalibrationDialog<'a> {
             ui.add_space(8.0);
 
             // Success icon
-            ui.label(RichText::new("✓").size(48.0).color(Color32::from_rgb(52, 168, 83)));
+            ui.label(
+                RichText::new("✓")
+                    .size(48.0)
+                    .color(Color32::from_rgb(52, 168, 83)),
+            );
 
             ui.add_space(8.0);
 
@@ -618,7 +660,11 @@ impl<'a> CalibrationDialog<'a> {
             }
 
             ui.horizontal(|ui| {
-                ui.label(RichText::new(format!("Completed in {:.1}s", result.duration_secs)).weak().small());
+                ui.label(
+                    RichText::new(format!("Completed in {:.1}s", result.duration_secs))
+                        .weak()
+                        .small(),
+                );
             });
         });
 
@@ -652,10 +698,8 @@ impl<'a> CalibrationDialog<'a> {
             }
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let button = egui::Button::new(
-                    RichText::new("Save & Close").color(Color32::WHITE),
-                )
-                .fill(Color32::from_rgb(52, 168, 83));
+                let button = egui::Button::new(RichText::new("Save & Close").color(Color32::WHITE))
+                    .fill(Color32::from_rgb(52, 168, 83));
 
                 if ui.add(button).clicked() {
                     action = CalibrationDialogAction::Close {
@@ -671,7 +715,11 @@ impl<'a> CalibrationDialog<'a> {
     }
 
     /// Render the failed step.
-    fn render_failed(&mut self, ui: &mut Ui, process: &CalibrationProcess) -> CalibrationDialogAction {
+    fn render_failed(
+        &mut self,
+        ui: &mut Ui,
+        process: &CalibrationProcess,
+    ) -> CalibrationDialogAction {
         let mut action = CalibrationDialogAction::None;
 
         let result = match &process.result {
@@ -683,7 +731,11 @@ impl<'a> CalibrationDialog<'a> {
             ui.add_space(8.0);
 
             // Failure icon
-            ui.label(RichText::new("✗").size(48.0).color(Color32::from_rgb(234, 67, 53)));
+            ui.label(
+                RichText::new("✗")
+                    .size(48.0)
+                    .color(Color32::from_rgb(234, 67, 53)),
+            );
 
             ui.add_space(8.0);
 
@@ -742,10 +794,9 @@ impl<'a> CalibrationDialog<'a> {
             }
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let button = egui::Button::new(
-                    RichText::new("Retry Calibration").color(Color32::WHITE),
-                )
-                .fill(Color32::from_rgb(66, 133, 244));
+                let button =
+                    egui::Button::new(RichText::new("Retry Calibration").color(Color32::WHITE))
+                        .fill(Color32::from_rgb(66, 133, 244));
 
                 if ui.add(button).clicked() {
                     if let Some(p) = &self.state.process {
@@ -816,16 +867,21 @@ impl CalibrationReminderButton {
             ("Calibrate".to_string(), Color32::from_rgb(66, 133, 244))
         } else if self.is_overdue {
             let days = self.days_since.unwrap_or(0);
-            (format!("Overdue ({} days)", days), Color32::from_rgb(234, 67, 53))
+            (
+                format!("Overdue ({} days)", days),
+                Color32::from_rgb(234, 67, 53),
+            )
         } else {
             let days = self.days_since.unwrap_or(0);
-            (format!("Calibrate ({} days)", days), Color32::from_rgb(251, 188, 4))
+            (
+                format!("Calibrate ({} days)", days),
+                Color32::from_rgb(251, 188, 4),
+            )
         };
 
-        let button = egui::Button::new(
-            RichText::new(format!("⚡ {}", label)).color(color),
-        )
-        .fill(Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 30));
+        let button = egui::Button::new(RichText::new(format!("⚡ {}", label)).color(color)).fill(
+            Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 30),
+        );
 
         ui.add(button).clicked()
     }

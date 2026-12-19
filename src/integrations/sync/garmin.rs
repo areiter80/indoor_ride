@@ -634,7 +634,9 @@ impl GarminClient {
                             // If refresh fails with AuthorizationRequired, propagate that
                             // Otherwise, return the original TokenExpired error
                             return Err(match refresh_error {
-                                SyncError::AuthorizationRequired => SyncError::AuthorizationRequired,
+                                SyncError::AuthorizationRequired => {
+                                    SyncError::AuthorizationRequired
+                                }
                                 _ => SyncError::TokenExpired,
                             });
                         }
@@ -702,10 +704,7 @@ impl GarminClient {
     /// - 401 Unauthorized → TokenExpired
     /// - 403 Forbidden → TokenExpired (often means invalid token)
     /// - 409 Conflict → DuplicateActivity
-    fn handle_error_status(
-        status: reqwest::StatusCode,
-        context: &str,
-    ) -> Option<SyncError> {
+    fn handle_error_status(status: reqwest::StatusCode, context: &str) -> Option<SyncError> {
         match status {
             reqwest::StatusCode::TOO_MANY_REQUESTS => {
                 tracing::warn!("Garmin Connect API rate limit exceeded during {}", context);
@@ -726,7 +725,10 @@ impl GarminClient {
                 Some(SyncError::TokenExpired)
             }
             reqwest::StatusCode::CONFLICT => {
-                tracing::info!("Garmin Connect returned 409 Conflict during {} - likely duplicate", context);
+                tracing::info!(
+                    "Garmin Connect returned 409 Conflict during {} - likely duplicate",
+                    context
+                );
                 Some(SyncError::DuplicateActivity(SyncPlatform::GarminConnect))
             }
             _ => None,
@@ -748,10 +750,18 @@ impl GarminClient {
             );
             SyncError::Timeout(timeout_secs)
         } else if err.is_connect() {
-            tracing::warn!("Failed to connect to Garmin Connect during {}: {}", context, err);
+            tracing::warn!(
+                "Failed to connect to Garmin Connect during {}: {}",
+                context,
+                err
+            );
             SyncError::NetworkError(format!("Connection failed: {}", err))
         } else {
-            tracing::warn!("Failed to send {} request to Garmin Connect: {}", context, err);
+            tracing::warn!(
+                "Failed to send {} request to Garmin Connect: {}",
+                context,
+                err
+            );
             SyncError::NetworkError(format!("Request failed: {}", err))
         }
     }
@@ -761,18 +771,18 @@ impl GarminClient {
     /// Attempts to parse the body as a Garmin API error response. If parsing
     /// succeeds, checks for duplicate activity indicators before returning
     /// a generic upload error.
-    fn parse_error_response(
-        status: reqwest::StatusCode,
-        body: &str,
-        context: &str,
-    ) -> SyncError {
+    fn parse_error_response(status: reqwest::StatusCode, body: &str, context: &str) -> SyncError {
         // Try to parse as Garmin error response
         if let Ok(error_response) = serde_json::from_str::<GarminApiError>(body) {
             let error_msg = error_response.to_string();
 
             // Check for duplicate activity error
             if Self::is_duplicate_error(&error_msg) {
-                tracing::info!("Garmin Connect {} detected as duplicate: {}", context, error_msg);
+                tracing::info!(
+                    "Garmin Connect {} detected as duplicate: {}",
+                    context,
+                    error_msg
+                );
                 return SyncError::DuplicateActivity(SyncPlatform::GarminConnect);
             }
 
@@ -973,7 +983,10 @@ impl GarminClient {
 
         // Handle conflict (409) - usually means duplicate
         if status_code == reqwest::StatusCode::CONFLICT {
-            tracing::info!("Activity {} already exists on Garmin Connect (409 Conflict)", ride_id);
+            tracing::info!(
+                "Activity {} already exists on Garmin Connect (409 Conflict)",
+                ride_id
+            );
             return Err(SyncError::DuplicateActivity(SyncPlatform::GarminConnect));
         }
 
@@ -1009,7 +1022,11 @@ impl GarminClient {
 
         // Parse successful response
         let upload_response: GarminUploadResponse = serde_json::from_str(&body).map_err(|e| {
-            tracing::warn!("Failed to parse Garmin upload response: {}. Body: {}", e, body);
+            tracing::warn!(
+                "Failed to parse Garmin upload response: {}. Body: {}",
+                e,
+                body
+            );
             SyncError::UploadFailed(format!("Failed to parse upload response: {}", e))
         })?;
 
@@ -1165,10 +1182,8 @@ impl GarminClient {
         }
 
         // Parse successful response
-        let profile_response: GarminSocialProfileResponse =
-            serde_json::from_str(&body).map_err(|e| {
-                SyncError::ApiError(format!("Failed to parse profile response: {}", e))
-            })?;
+        let profile_response: GarminSocialProfileResponse = serde_json::from_str(&body)
+            .map_err(|e| SyncError::ApiError(format!("Failed to parse profile response: {}", e)))?;
 
         tracing::info!(
             "Fetched Garmin Connect user profile: {} (id: {})",
@@ -1241,12 +1256,7 @@ impl GarminClient {
         // Note: Garmin Connect OAuth may not support standard revocation
         let url = format!("{}/revoke", self.oauth_base_url);
 
-        let response = self
-            .http_client
-            .post(&url)
-            .bearer_auth(&token)
-            .send()
-            .await;
+        let response = self.http_client.post(&url).bearer_auth(&token).send().await;
 
         // Always clear local token, even if the API call fails
         // This ensures the user can disconnect even with network issues
@@ -1278,15 +1288,15 @@ impl GarminClient {
 
         // Handle unauthorized (401) - token was already invalid/revoked
         if status_code == reqwest::StatusCode::UNAUTHORIZED {
-            tracing::info!("Garmin Connect token was already invalid or revoked. Local token cleared.");
+            tracing::info!(
+                "Garmin Connect token was already invalid or revoked. Local token cleared."
+            );
             return Ok(());
         }
 
         // Handle not found (404) - endpoint may not exist
         if status_code == reqwest::StatusCode::NOT_FOUND {
-            tracing::info!(
-                "Garmin Connect revoke endpoint not found. Local token cleared."
-            );
+            tracing::info!("Garmin Connect revoke endpoint not found. Local token cleared.");
             return Ok(());
         }
 
@@ -1651,7 +1661,10 @@ mod tests {
 
     #[test]
     fn test_error_category_max_retry_attempts() {
-        assert_eq!(ErrorCategory::Transient.max_retry_attempts(), MAX_RETRY_ATTEMPTS);
+        assert_eq!(
+            ErrorCategory::Transient.max_retry_attempts(),
+            MAX_RETRY_ATTEMPTS
+        );
         assert_eq!(ErrorCategory::RateLimited.max_retry_attempts(), 1);
         assert_eq!(ErrorCategory::Server.max_retry_attempts(), 2);
         assert_eq!(ErrorCategory::Client.max_retry_attempts(), 0);
@@ -1778,8 +1791,14 @@ mod tests {
 
     #[test]
     fn test_sync_error_ext_retry_delay() {
-        assert_eq!(SyncError::NetworkError("test".to_string()).retry_delay_secs(), 5);
-        assert_eq!(SyncError::RateLimited.retry_delay_secs(), DEFAULT_RATE_LIMIT_RETRY_SECS);
+        assert_eq!(
+            SyncError::NetworkError("test".to_string()).retry_delay_secs(),
+            5
+        );
+        assert_eq!(
+            SyncError::RateLimited.retry_delay_secs(),
+            DEFAULT_RATE_LIMIT_RETRY_SECS
+        );
         assert_eq!(
             SyncError::UploadFailed("500 error".to_string()).retry_delay_secs(),
             30
@@ -1793,37 +1812,27 @@ mod tests {
 
     #[test]
     fn test_handle_error_status_rate_limit() {
-        let result = GarminClient::handle_error_status(
-            reqwest::StatusCode::TOO_MANY_REQUESTS,
-            "upload",
-        );
+        let result =
+            GarminClient::handle_error_status(reqwest::StatusCode::TOO_MANY_REQUESTS, "upload");
         assert!(matches!(result, Some(SyncError::RateLimited)));
     }
 
     #[test]
     fn test_handle_error_status_unauthorized() {
-        let result = GarminClient::handle_error_status(
-            reqwest::StatusCode::UNAUTHORIZED,
-            "profile fetch",
-        );
+        let result =
+            GarminClient::handle_error_status(reqwest::StatusCode::UNAUTHORIZED, "profile fetch");
         assert!(matches!(result, Some(SyncError::TokenExpired)));
     }
 
     #[test]
     fn test_handle_error_status_forbidden() {
-        let result = GarminClient::handle_error_status(
-            reqwest::StatusCode::FORBIDDEN,
-            "upload",
-        );
+        let result = GarminClient::handle_error_status(reqwest::StatusCode::FORBIDDEN, "upload");
         assert!(matches!(result, Some(SyncError::TokenExpired)));
     }
 
     #[test]
     fn test_handle_error_status_conflict() {
-        let result = GarminClient::handle_error_status(
-            reqwest::StatusCode::CONFLICT,
-            "upload",
-        );
+        let result = GarminClient::handle_error_status(reqwest::StatusCode::CONFLICT, "upload");
         assert!(matches!(
             result,
             Some(SyncError::DuplicateActivity(SyncPlatform::GarminConnect))
@@ -1832,38 +1841,29 @@ mod tests {
 
     #[test]
     fn test_handle_error_status_other() {
-        let result = GarminClient::handle_error_status(
-            reqwest::StatusCode::BAD_REQUEST,
-            "upload",
-        );
+        let result = GarminClient::handle_error_status(reqwest::StatusCode::BAD_REQUEST, "upload");
         assert!(result.is_none());
 
-        let result = GarminClient::handle_error_status(
-            reqwest::StatusCode::INTERNAL_SERVER_ERROR,
-            "upload",
-        );
+        let result =
+            GarminClient::handle_error_status(reqwest::StatusCode::INTERNAL_SERVER_ERROR, "upload");
         assert!(result.is_none());
     }
 
     #[test]
     fn test_parse_error_response_with_garmin_error() {
         let body = r#"{"message": "Invalid file format", "errors": []}"#;
-        let error = GarminClient::parse_error_response(
-            reqwest::StatusCode::BAD_REQUEST,
-            body,
-            "upload",
+        let error =
+            GarminClient::parse_error_response(reqwest::StatusCode::BAD_REQUEST, body, "upload");
+        assert!(
+            matches!(error, SyncError::UploadFailed(msg) if msg.contains("Invalid file format"))
         );
-        assert!(matches!(error, SyncError::UploadFailed(msg) if msg.contains("Invalid file format")));
     }
 
     #[test]
     fn test_parse_error_response_with_duplicate() {
         let body = r#"{"message": "Activity already exists", "errors": []}"#;
-        let error = GarminClient::parse_error_response(
-            reqwest::StatusCode::BAD_REQUEST,
-            body,
-            "upload",
-        );
+        let error =
+            GarminClient::parse_error_response(reqwest::StatusCode::BAD_REQUEST, body, "upload");
         assert!(matches!(
             error,
             SyncError::DuplicateActivity(SyncPlatform::GarminConnect)
@@ -2105,8 +2105,8 @@ mod tests {
             "profileImageUrlSmall": "https://example.com/small.jpg"
         }"#;
 
-        let response: GarminSocialProfileResponse = serde_json::from_str(json)
-            .expect("Deserialization should succeed with extra fields");
+        let response: GarminSocialProfileResponse =
+            serde_json::from_str(json).expect("Deserialization should succeed with extra fields");
 
         assert_eq!(response.user_id, 12345678);
         assert_eq!(response.display_name, "cyclist123");
@@ -2135,7 +2135,7 @@ mod tests {
         data[5] = 0x00;
         data[6] = 0x00;
         data[7] = 0x00; // Data size MSB
-        // ".FIT" signature at bytes 8-11
+                        // ".FIT" signature at bytes 8-11
         data[8] = b'.';
         data[9] = b'F';
         data[10] = b'I';
@@ -2181,14 +2181,16 @@ mod tests {
         data[10] = b'I';
         data[11] = b'T';
         let result = GarminClient::validate_fit_file(&data);
-        assert!(matches!(result, Err(SyncError::InvalidFitFile(msg)) if msg.contains("Invalid header size")));
+        assert!(
+            matches!(result, Err(SyncError::InvalidFitFile(msg)) if msg.contains("Invalid header size"))
+        );
     }
 
     #[test]
     fn test_validate_fit_file_missing_signature() {
         let mut data = vec![0u8; 16];
         data[0] = 14; // Header size
-        // Missing ".FIT" signature - just zeros
+                      // Missing ".FIT" signature - just zeros
         let result = GarminClient::validate_fit_file(&data);
         assert!(matches!(result, Err(SyncError::InvalidFitFile(msg)) if msg.contains("signature")));
     }
@@ -2218,7 +2220,9 @@ mod tests {
         assert!(GarminClient::is_duplicate_error(
             "This file has already uploaded"
         ));
-        assert!(GarminClient::is_duplicate_error("DUPLICATE activity detected"));
+        assert!(GarminClient::is_duplicate_error(
+            "DUPLICATE activity detected"
+        ));
         assert!(GarminClient::is_duplicate_error("identical file detected"));
 
         // Should not match non-duplicate errors
@@ -2455,9 +2459,7 @@ mod tests {
         }
 
         let client = GarminClient::new();
-        client
-            .set_token_refresher(Arc::new(FailingRefresher))
-            .await;
+        client.set_token_refresher(Arc::new(FailingRefresher)).await;
 
         let result = client.attempt_token_refresh().await;
 
@@ -2565,9 +2567,7 @@ mod tests {
 
         impl TokenRefresher for FailingRefresher {
             fn refresh_token(&self) -> TokenRefreshResult {
-                Box::pin(async {
-                    Err(SyncError::RefreshFailed("refresh failed".to_string()))
-                })
+                Box::pin(async { Err(SyncError::RefreshFailed("refresh failed".to_string())) })
             }
         }
 
@@ -2634,7 +2634,10 @@ mod tests {
             .await;
 
         // Should only attempt refresh MAX_AUTO_REFRESH_ATTEMPTS times (1)
-        assert_eq!(refresh_count.load(Ordering::SeqCst), MAX_AUTO_REFRESH_ATTEMPTS);
+        assert_eq!(
+            refresh_count.load(Ordering::SeqCst),
+            MAX_AUTO_REFRESH_ATTEMPTS
+        );
         assert!(matches!(result, Err(SyncError::TokenExpired)));
     }
 }
@@ -2657,7 +2660,7 @@ mod http_mocked_tests {
         data[5] = 0x00;
         data[6] = 0x00;
         data[7] = 0x00; // Data size MSB
-        // ".FIT" signature at bytes 8-11
+                        // ".FIT" signature at bytes 8-11
         data[8] = b'.';
         data[9] = b'F';
         data[10] = b'I';
@@ -3524,9 +3527,7 @@ mod http_mocked_tests {
         let ride_id = Uuid::new_v4();
         let fit_data = create_valid_fit_data();
 
-        let result = client
-            .upload_activity_with_refresh(ride_id, fit_data)
-            .await;
+        let result = client.upload_activity_with_refresh(ride_id, fit_data).await;
 
         assert!(result.is_ok());
         let record = result.unwrap();
@@ -3592,9 +3593,7 @@ mod http_mocked_tests {
         let ride_id = Uuid::new_v4();
         let fit_data = create_valid_fit_data();
 
-        let result = client
-            .upload_activity_with_refresh(ride_id, fit_data)
-            .await;
+        let result = client.upload_activity_with_refresh(ride_id, fit_data).await;
 
         assert!(result.is_ok());
         let record = result.unwrap();
@@ -3628,7 +3627,9 @@ mod http_mocked_tests {
 
         // Should return an error when JSON parsing fails
         assert!(result.is_err());
-        assert!(matches!(result, Err(SyncError::UploadFailed(msg)) if msg.contains("parse") || msg.contains("JSON") || msg.contains("json")));
+        assert!(
+            matches!(result, Err(SyncError::UploadFailed(msg)) if msg.contains("parse") || msg.contains("JSON") || msg.contains("json"))
+        );
     }
 
     #[tokio::test]
@@ -3672,7 +3673,9 @@ mod http_mocked_tests {
 
         // Should return an error when JSON parsing fails
         assert!(result.is_err());
-        assert!(matches!(result, Err(SyncError::ApiError(msg)) if msg.contains("parse") || msg.contains("JSON") || msg.contains("json")));
+        assert!(
+            matches!(result, Err(SyncError::ApiError(msg)) if msg.contains("parse") || msg.contains("JSON") || msg.contains("json"))
+        );
     }
 
     #[tokio::test]
@@ -3746,17 +3749,13 @@ mod http_mocked_tests {
         }
 
         let client = GarminClient::with_base_url(mock_server.uri(), mock_server.uri());
-        client
-            .set_access_token("expired_token".to_string())
-            .await;
+        client.set_access_token("expired_token".to_string()).await;
         client.set_token_refresher(Arc::new(ReauthRefresher)).await;
 
         let ride_id = Uuid::new_v4();
         let fit_data = create_valid_fit_data();
 
-        let result = client
-            .upload_activity_with_refresh(ride_id, fit_data)
-            .await;
+        let result = client.upload_activity_with_refresh(ride_id, fit_data).await;
 
         assert!(matches!(result, Err(SyncError::AuthorizationRequired)));
     }

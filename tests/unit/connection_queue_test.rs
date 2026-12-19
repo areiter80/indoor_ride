@@ -452,7 +452,7 @@ fn test_queue_count_by_priority() {
 
     let (primary, secondary) = queue.count_by_priority();
 
-    assert_eq!(primary, 2);   // trainer + power meter
+    assert_eq!(primary, 2); // trainer + power meter
     assert_eq!(secondary, 3); // hr + cadence + speed
 }
 

@@ -187,6 +187,7 @@ use std::time::Duration;
 use thiserror::Error;
 
 // Re-export main types
+pub use achievement_bridge::{AchievementAudioBridge, AchievementAudioBridgeConfig};
 pub use alerts::{
     AlertCategory, AlertConfig, AlertContext, AlertData, AlertManager, AlertType,
     DefaultAlertManager,
@@ -197,14 +198,15 @@ pub use backend::{
 };
 pub use cues::{CueBuilder, CueTemplate};
 pub use engine::{AudioEngine, DefaultAudioEngine};
+pub use milestone_bridge::{
+    MilestoneAudioBridge, MilestoneAudioBridgeConfig, MilestoneData, MilestoneType,
+};
+pub use sounds::{SoundAsset, SoundCatalog, SoundCategory, SoundDefinition};
 pub use tones::{
     CuePattern, Tone, ToneError, ToneGenerator, ZoneChange, ZoneChangeDetector, ZoneDirection,
 };
 pub use tts::{DefaultTtsProvider, ThreadSafeTtsProvider, TtsProvider, VoiceInfo};
-pub use sounds::{SoundAsset, SoundCatalog, SoundCategory, SoundDefinition};
 pub use workout_bridge::{WorkoutAudioBridge, WorkoutAudioBridgeConfig};
-pub use achievement_bridge::{AchievementAudioBridge, AchievementAudioBridgeConfig};
-pub use milestone_bridge::{MilestoneAudioBridge, MilestoneAudioBridgeConfig, MilestoneData, MilestoneType};
 
 // Volume control types
 // AudioCategory is re-exported through the enum defined in this module
@@ -516,10 +518,7 @@ pub enum AudioEvent {
     /// Audio error occurred
     Error { message: String },
     /// Audio item expired before playback
-    ItemExpired {
-        audio_type: String,
-        age_ms: u64,
-    },
+    ItemExpired { audio_type: String, age_ms: u64 },
     /// Audio item dropped due to queue pressure
     ItemDropped {
         audio_type: String,
@@ -1266,7 +1265,10 @@ mod tests {
         let item = AudioItem::countdown_tone(880, 100);
         assert_eq!(item.category, Some(AudioCategory::Countdown));
         match item.audio_type {
-            AudioType::Tone { frequency_hz, duration_ms } => {
+            AudioType::Tone {
+                frequency_hz,
+                duration_ms,
+            } => {
                 assert_eq!(frequency_hz, 880);
                 assert_eq!(duration_ms, 100);
             }
@@ -1634,7 +1636,10 @@ mod tests {
 
         let deserialized: AudioTimingConfig = serde_json::from_str(&json).unwrap();
         assert_eq!(deserialized.max_queue_size, timing.max_queue_size);
-        assert_eq!(deserialized.countdown_max_age_ms, timing.countdown_max_age_ms);
+        assert_eq!(
+            deserialized.countdown_max_age_ms,
+            timing.countdown_max_age_ms
+        );
     }
 
     #[test]

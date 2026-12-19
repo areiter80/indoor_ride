@@ -25,11 +25,11 @@ use crate::integrations::weather::{WeatherData, WeatherUnits};
 use crate::metrics::analytics::sweet_spot::SweetSpotRecommender;
 use crate::metrics::calculator::AggregatedMetrics;
 use crate::recording::types::RecordingStatus;
+use crate::sensors::quality::QualityStats;
 use crate::sensors::smo2::SmO2Reading;
 use crate::sensors::{CyclingDynamicsData, DynamicsAverages};
 use crate::storage::config::{DashboardLayout, MetricType};
 use crate::ui::theme::zone_colors;
-use crate::sensors::quality::QualityStats;
 use crate::ui::widgets::{
     BalanceBar, HudConnectionState, InlineHudSensorStatus, MetricDisplay, MetricSize, SmO2Display,
     SmO2Placeholder, SmO2WidgetSize, WeatherPlaceholder, WeatherWidget, WeatherWidgetSize,
@@ -343,7 +343,7 @@ impl RideScreen {
             Some(MqttConnectionState::Connected) => Color32::from_rgb(52, 168, 83), // Green
             Some(MqttConnectionState::Connecting) => Color32::from_rgb(66, 133, 244), // Blue
             Some(MqttConnectionState::Reconnecting { .. }) => Color32::from_rgb(251, 188, 4), // Yellow
-            Some(MqttConnectionState::ConnectionLost) => Color32::from_rgb(234, 67, 53), // Red
+            Some(MqttConnectionState::ConnectionLost) => Color32::from_rgb(234, 67, 53),      // Red
             Some(MqttConnectionState::Disconnected) | None => Color32::GRAY,
         }
     }
@@ -1121,7 +1121,8 @@ impl RideScreen {
                     // T009-3.5: Connection quality indicator in full-screen mode
                     if self.connection_quality_state.should_show() {
                         ui.add_space(12.0);
-                        InlineHudSensorStatus::from_state(self.connection_quality_state.clone()).show(ui);
+                        InlineHudSensorStatus::from_state(self.connection_quality_state.clone())
+                            .show(ui);
                     }
 
                     // MQTT/Fan control status indicator in full-screen mode
@@ -1800,7 +1801,11 @@ impl RideScreen {
         ui.horizontal(|ui| {
             ui.label(RichText::new(icon).size(12.0).color(color));
             if show_text {
-                ui.label(RichText::new(self.mqtt_status_text()).size(10.0).color(color));
+                ui.label(
+                    RichText::new(self.mqtt_status_text())
+                        .size(10.0)
+                        .color(color),
+                );
             }
         });
     }
@@ -1911,17 +1916,23 @@ impl RideScreen {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new("Quick:").size(11.0).weak());
 
-                    for (label, speed) in [("Off", 0), ("Low", 25), ("Med", 50), ("High", 75), ("Max", 100)] {
+                    for (label, speed) in [
+                        ("Off", 0),
+                        ("Low", 25),
+                        ("Med", 50),
+                        ("High", 75),
+                        ("Max", 100),
+                    ] {
                         if ui
-                            .add(egui::Button::new(RichText::new(label).size(10.0)).min_size(Vec2::new(36.0, 20.0)))
+                            .add(
+                                egui::Button::new(RichText::new(label).size(10.0))
+                                    .min_size(Vec2::new(36.0, 20.0)),
+                            )
                             .clicked()
                         {
                             self.manual_speed_value = speed;
                             if let Some(id) = self.selected_fan_id {
-                                action = Some(FanControlAction::SetSpeed {
-                                    fan_id: id,
-                                    speed,
-                                });
+                                action = Some(FanControlAction::SetSpeed { fan_id: id, speed });
                             }
                         }
                     }
@@ -1973,13 +1984,13 @@ impl RideScreen {
                         for (idx, id) in fan_ids.iter().enumerate() {
                             let is_selected = Some(*id) == self.selected_fan_id;
                             let button = egui::Button::new(
-                                RichText::new(format!("Fan {}", idx + 1))
-                                    .size(10.0)
-                                    .color(if is_selected {
+                                RichText::new(format!("Fan {}", idx + 1)).size(10.0).color(
+                                    if is_selected {
                                         Color32::WHITE
                                     } else {
                                         ui.visuals().text_color()
-                                    }),
+                                    },
+                                ),
                             )
                             .fill(if is_selected {
                                 Color32::from_rgb(66, 133, 244)

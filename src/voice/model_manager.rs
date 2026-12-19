@@ -205,11 +205,18 @@ impl ModelLifecycleEvent {
     pub fn progress_percent(&self) -> Option<u8> {
         match self {
             ModelLifecycleEvent::DownloadProgress { percent, .. } => Some(*percent),
-            ModelLifecycleEvent::StateChanged { to: ModelState::Downloading { progress_percent }, .. } => {
-                Some(*progress_percent)
-            }
-            ModelLifecycleEvent::StateChanged { to: ModelState::Extracting, .. } => Some(95),
-            ModelLifecycleEvent::StateChanged { to: ModelState::Ready, .. } => Some(100),
+            ModelLifecycleEvent::StateChanged {
+                to: ModelState::Downloading { progress_percent },
+                ..
+            } => Some(*progress_percent),
+            ModelLifecycleEvent::StateChanged {
+                to: ModelState::Extracting,
+                ..
+            } => Some(95),
+            ModelLifecycleEvent::StateChanged {
+                to: ModelState::Ready,
+                ..
+            } => Some(100),
             ModelLifecycleEvent::InstallationComplete { .. } => Some(100),
             _ => None,
         }
@@ -219,7 +226,11 @@ impl ModelLifecycleEvent {
     pub fn status_message(&self) -> String {
         match self {
             ModelLifecycleEvent::StateChanged { to, .. } => to.to_string(),
-            ModelLifecycleEvent::DownloadProgress { percent, bytes_received, total_bytes } => {
+            ModelLifecycleEvent::DownloadProgress {
+                percent,
+                bytes_received,
+                total_bytes,
+            } => {
                 if let Some(total) = total_bytes {
                     format!(
                         "Downloading: {}% ({} / {})",
@@ -234,20 +245,27 @@ impl ModelLifecycleEvent {
                     )
                 }
             }
-            ModelLifecycleEvent::ExtractionProgress { files_extracted, total_files } => {
+            ModelLifecycleEvent::ExtractionProgress {
+                files_extracted,
+                total_files,
+            } => {
                 if let Some(total) = total_files {
                     format!("Extracting: {}/{} files", files_extracted, total)
                 } else {
                     format!("Extracting: {} files", files_extracted)
                 }
             }
-            ModelLifecycleEvent::DownloadResuming { bytes_already_downloaded } => {
+            ModelLifecycleEvent::DownloadResuming {
+                bytes_already_downloaded,
+            } => {
                 format!(
                     "Resuming download from {}",
                     super::download::format_bytes(*bytes_already_downloaded)
                 )
             }
-            ModelLifecycleEvent::InstallationComplete { .. } => "Model installed successfully".to_string(),
+            ModelLifecycleEvent::InstallationComplete { .. } => {
+                "Model installed successfully".to_string()
+            }
             ModelLifecycleEvent::Error { message, .. } => format!("Error: {}", message),
         }
     }
@@ -698,7 +716,10 @@ impl VoskModelManager {
     ///     }
     /// }).await?;
     /// ```
-    pub async fn download_model<F>(&mut self, progress_callback: F) -> Result<(), super::download::DownloadError>
+    pub async fn download_model<F>(
+        &mut self,
+        progress_callback: F,
+    ) -> Result<(), super::download::DownloadError>
     where
         F: Fn(super::download::DownloadProgress) + Send + Sync,
     {
@@ -728,9 +749,18 @@ impl VoskModelManager {
         // Create wrapper callback that updates our state
         let progress_wrapper = |progress: DownloadProgress| {
             match &progress {
-                DownloadProgress::Downloading { bytes_received, total_bytes } => {
+                DownloadProgress::Downloading {
+                    bytes_received,
+                    total_bytes,
+                } => {
                     let percent = total_bytes
-                        .map(|total| if total > 0 { (bytes_received * 100 / total) as u8 } else { 0 })
+                        .map(|total| {
+                            if total > 0 {
+                                (bytes_received * 100 / total) as u8
+                            } else {
+                                0
+                            }
+                        })
                         .unwrap_or(0);
                     // Note: Can't update self.state here since we're in a closure
                     tracing::trace!("Download progress: {}%", percent);
@@ -755,7 +785,10 @@ impl VoskModelManager {
         let downloader = ModelDownloader::new();
 
         // Perform download and installation
-        match downloader.download_and_install(&download_path, &model_path, progress_wrapper).await {
+        match downloader
+            .download_and_install(&download_path, &model_path, progress_wrapper)
+            .await
+        {
             Ok(()) => {
                 self.set_ready();
                 Ok(())
@@ -788,8 +821,10 @@ impl VoskModelManager {
     /// ```
     pub async fn download_model_with_channel(
         &mut self,
-    ) -> Result<tokio::sync::mpsc::Receiver<super::download::DownloadProgress>, super::download::DownloadError>
-    {
+    ) -> Result<
+        tokio::sync::mpsc::Receiver<super::download::DownloadProgress>,
+        super::download::DownloadError,
+    > {
         use super::download::{DownloadProgress, ModelDownloader};
 
         // Check if already ready
@@ -822,7 +857,10 @@ impl VoskModelManager {
         let downloader = ModelDownloader::new();
 
         // Perform download and installation
-        match downloader.download_and_install(&download_path, &model_path, move |p| callback(p)).await {
+        match downloader
+            .download_and_install(&download_path, &model_path, move |p| callback(p))
+            .await
+        {
             Ok(()) => {
                 self.set_ready();
                 Ok(rx)
@@ -1091,7 +1129,9 @@ impl ModelLifecycleStateMachine {
         self.manager.ensure_directory()?;
 
         // Transition to downloading state
-        self.transition_to(ModelState::Downloading { progress_percent: 0 });
+        self.transition_to(ModelState::Downloading {
+            progress_percent: 0,
+        });
 
         let download_path = self.manager.download_path();
         let model_path = self.manager.model_path();
@@ -1104,11 +1144,22 @@ impl ModelLifecycleStateMachine {
             let event = match &progress {
                 DownloadProgress::Starting => Some(ModelLifecycleEvent::StateChanged {
                     from: ModelState::NotInstalled,
-                    to: ModelState::Downloading { progress_percent: 0 },
+                    to: ModelState::Downloading {
+                        progress_percent: 0,
+                    },
                 }),
-                DownloadProgress::Downloading { bytes_received, total_bytes } => {
+                DownloadProgress::Downloading {
+                    bytes_received,
+                    total_bytes,
+                } => {
                     let percent = total_bytes
-                        .map(|total| if total > 0 { (bytes_received * 100 / total) as u8 } else { 0 })
+                        .map(|total| {
+                            if total > 0 {
+                                (bytes_received * 100 / total) as u8
+                            } else {
+                                0
+                            }
+                        })
                         .unwrap_or(0);
                     Some(ModelLifecycleEvent::DownloadProgress {
                         bytes_received: *bytes_received,
@@ -1117,11 +1168,15 @@ impl ModelLifecycleStateMachine {
                     })
                 }
                 DownloadProgress::Verifying => Some(ModelLifecycleEvent::StateChanged {
-                    from: ModelState::Downloading { progress_percent: 100 },
+                    from: ModelState::Downloading {
+                        progress_percent: 100,
+                    },
                     to: ModelState::Extracting,
                 }),
                 DownloadProgress::Extracting => Some(ModelLifecycleEvent::StateChanged {
-                    from: ModelState::Downloading { progress_percent: 100 },
+                    from: ModelState::Downloading {
+                        progress_percent: 100,
+                    },
                     to: ModelState::Extracting,
                 }),
                 DownloadProgress::Installing => None, // Covered by Extracting
@@ -1179,7 +1234,8 @@ impl ModelLifecycleStateMachine {
         if self.manager.is_installing() {
             let old_state = self.manager.state();
             self.manager.reset_to_not_installed();
-            self.manager.set_last_error(Some("Download cancelled".to_string()));
+            self.manager
+                .set_last_error(Some("Download cancelled".to_string()));
 
             self.emit_event(ModelLifecycleEvent::StateChanged {
                 from: old_state,
@@ -1364,9 +1420,7 @@ mod tests {
 
         let download_path = manager.download_path();
         assert!(download_path.to_string_lossy().ends_with(".zip"));
-        assert!(download_path
-            .to_string_lossy()
-            .contains(DEFAULT_MODEL_NAME));
+        assert!(download_path.to_string_lossy().contains(DEFAULT_MODEL_NAME));
     }
 
     #[test]
@@ -1586,13 +1640,17 @@ mod tests {
         // State change to downloading
         let event = ModelLifecycleEvent::StateChanged {
             from: ModelState::NotInstalled,
-            to: ModelState::Downloading { progress_percent: 25 },
+            to: ModelState::Downloading {
+                progress_percent: 25,
+            },
         };
         assert_eq!(event.progress_percent(), Some(25));
 
         // State change to extracting
         let event = ModelLifecycleEvent::StateChanged {
-            from: ModelState::Downloading { progress_percent: 100 },
+            from: ModelState::Downloading {
+                progress_percent: 100,
+            },
             to: ModelState::Extracting,
         };
         assert_eq!(event.progress_percent(), Some(95));
@@ -1623,7 +1681,7 @@ mod tests {
     fn test_lifecycle_event_status_message() {
         // Download progress with known total
         let event = ModelLifecycleEvent::DownloadProgress {
-            bytes_received: 1048576, // 1 MB
+            bytes_received: 1048576,     // 1 MB
             total_bytes: Some(52428800), // 50 MB
             percent: 2,
         };
@@ -1753,10 +1811,8 @@ mod tests {
             event_count_clone.fetch_add(1, Ordering::SeqCst);
         });
 
-        let state_machine = ModelLifecycleStateMachine::with_base_dir_and_callback(
-            model_dir,
-            callback,
-        );
+        let state_machine =
+            ModelLifecycleStateMachine::with_base_dir_and_callback(model_dir, callback);
 
         assert_eq!(state_machine.state(), ModelState::NotInstalled);
     }
@@ -1766,7 +1822,8 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let model_dir = temp_dir.path().join("vosk-model");
 
-        let (state_machine, _rx) = ModelLifecycleStateMachine::with_base_dir_and_channel(model_dir.clone());
+        let (state_machine, _rx) =
+            ModelLifecycleStateMachine::with_base_dir_and_channel(model_dir.clone());
 
         assert_eq!(state_machine.model_path(), model_dir);
     }
@@ -1797,7 +1854,8 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let model_dir = temp_dir.path().join("vosk-model");
 
-        let (mut state_machine, _rx) = ModelLifecycleStateMachine::with_base_dir_and_channel(model_dir.clone());
+        let (mut state_machine, _rx) =
+            ModelLifecycleStateMachine::with_base_dir_and_channel(model_dir.clone());
 
         // Initially not installed
         assert_eq!(state_machine.state(), ModelState::NotInstalled);
@@ -1816,7 +1874,8 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let model_dir = temp_dir.path().join("vosk-model");
 
-        let (mut state_machine, _rx) = ModelLifecycleStateMachine::with_base_dir_and_channel(model_dir);
+        let (mut state_machine, _rx) =
+            ModelLifecycleStateMachine::with_base_dir_and_channel(model_dir);
 
         // Not installing, cancel should do nothing
         state_machine.cancel_download();
@@ -1900,19 +1959,29 @@ mod tests {
         assert_eq!(ModelState::Unknown, ModelState::Unknown);
         assert_eq!(ModelState::Ready, ModelState::Ready);
         assert_eq!(
-            ModelState::Downloading { progress_percent: 50 },
-            ModelState::Downloading { progress_percent: 50 }
+            ModelState::Downloading {
+                progress_percent: 50
+            },
+            ModelState::Downloading {
+                progress_percent: 50
+            }
         );
         assert_ne!(
-            ModelState::Downloading { progress_percent: 50 },
-            ModelState::Downloading { progress_percent: 75 }
+            ModelState::Downloading {
+                progress_percent: 50
+            },
+            ModelState::Downloading {
+                progress_percent: 75
+            }
         );
         assert_ne!(ModelState::Ready, ModelState::Error);
     }
 
     #[test]
     fn test_model_state_copy() {
-        let state = ModelState::Downloading { progress_percent: 50 };
+        let state = ModelState::Downloading {
+            progress_percent: 50,
+        };
         let copied = state;
         assert_eq!(state, copied);
     }
@@ -2094,7 +2163,8 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let model_dir = temp_dir.path().join("vosk-model");
 
-        let (mut state_machine, _rx) = ModelLifecycleStateMachine::with_base_dir_and_channel(model_dir.clone());
+        let (mut state_machine, _rx) =
+            ModelLifecycleStateMachine::with_base_dir_and_channel(model_dir.clone());
 
         // Test immutable accessor
         assert_eq!(state_machine.manager().model_path(), model_dir);
@@ -2103,7 +2173,9 @@ mod tests {
         state_machine.manager_mut().set_downloading(25);
         assert_eq!(
             state_machine.state(),
-            ModelState::Downloading { progress_percent: 25 }
+            ModelState::Downloading {
+                progress_percent: 25
+            }
         );
     }
 
@@ -2112,7 +2184,8 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let model_dir = temp_dir.path().join("vosk-model");
 
-        let (mut state_machine, _rx) = ModelLifecycleStateMachine::with_base_dir_and_channel(model_dir);
+        let (mut state_machine, _rx) =
+            ModelLifecycleStateMachine::with_base_dir_and_channel(model_dir);
 
         // Initially no error
         assert!(state_machine.last_error().is_none());
@@ -2127,7 +2200,8 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let model_dir = temp_dir.path().join("vosk-model");
 
-        let (mut state_machine, mut rx) = ModelLifecycleStateMachine::with_base_dir_and_channel(model_dir);
+        let (mut state_machine, mut rx) =
+            ModelLifecycleStateMachine::with_base_dir_and_channel(model_dir);
 
         // Set to downloading state
         state_machine.manager_mut().set_downloading(50);
@@ -2168,10 +2242,8 @@ mod tests {
             }
         });
 
-        let mut state_machine = ModelLifecycleStateMachine::with_base_dir_and_callback(
-            model_dir.clone(),
-            callback,
-        );
+        let mut state_machine =
+            ModelLifecycleStateMachine::with_base_dir_and_callback(model_dir.clone(), callback);
 
         // Create valid model structure
         fs::create_dir_all(model_dir.join("am")).unwrap();
@@ -2189,7 +2261,8 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let model_dir = temp_dir.path().join("vosk-model");
 
-        let (mut state_machine, mut rx) = ModelLifecycleStateMachine::with_base_dir_and_channel(model_dir);
+        let (mut state_machine, mut rx) =
+            ModelLifecycleStateMachine::with_base_dir_and_channel(model_dir);
 
         // Initial state
         assert_eq!(state_machine.state(), ModelState::NotInstalled);
@@ -2199,7 +2272,9 @@ mod tests {
 
         assert_eq!(
             state_machine.state(),
-            ModelState::Downloading { progress_percent: 25 }
+            ModelState::Downloading {
+                progress_percent: 25
+            }
         );
 
         // Channel should not have events from direct manager state changes

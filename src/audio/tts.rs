@@ -211,7 +211,9 @@ impl ThreadSafeTtsProvider {
                                 #[cfg(target_os = "macos")]
                                 tracing::info!("TTS initialized with macOS speech backend");
                                 #[cfg(target_os = "linux")]
-                                tracing::info!("TTS initialized with Linux speech-dispatcher backend");
+                                tracing::info!(
+                                    "TTS initialized with Linux speech-dispatcher backend"
+                                );
 
                                 tts_engine = Some(engine);
                             }
@@ -237,7 +239,9 @@ impl ThreadSafeTtsProvider {
                                 loop {
                                     match engine.is_speaking() {
                                         Ok(true) => {
-                                            std::thread::sleep(std::time::Duration::from_millis(50));
+                                            std::thread::sleep(std::time::Duration::from_millis(
+                                                50,
+                                            ));
                                         }
                                         Ok(false) => break,
                                         Err(e) => {
@@ -338,8 +342,7 @@ impl ThreadSafeTtsProvider {
                     let result = if let Some(ref mut engine) = tts_engine {
                         match engine.voices() {
                             Ok(voices) => {
-                                if let Some(voice) =
-                                    voices.into_iter().find(|v| v.id() == voice_id)
+                                if let Some(voice) = voices.into_iter().find(|v| v.id() == voice_id)
                                 {
                                     match engine.set_voice(&voice) {
                                         Ok(_) => {
@@ -385,8 +388,9 @@ impl ThreadSafeTtsProvider {
     fn send_command(&self, command: TtsCommand) -> Result<(), AudioError> {
         let guard = self.command_tx.lock().unwrap();
         if let Some(ref tx) = *guard {
-            tx.send(command)
-                .map_err(|_| AudioError::TtsInitFailed("TTS worker thread not responding".to_string()))
+            tx.send(command).map_err(|_| {
+                AudioError::TtsInitFailed("TTS worker thread not responding".to_string())
+            })
         } else {
             Err(AudioError::TtsInitFailed(
                 "TTS worker thread not started".to_string(),
@@ -459,7 +463,9 @@ impl TtsProvider for ThreadSafeTtsProvider {
                 Ok(())
             }
             Ok(Err(e)) => Err(AudioError::VoiceNotAvailable(e)),
-            Err(_) => Err(AudioError::TtsInitFailed("Voice selection timed out".to_string())),
+            Err(_) => Err(AudioError::TtsInitFailed(
+                "Voice selection timed out".to_string(),
+            )),
         }
     }
 
@@ -875,7 +881,9 @@ impl TtsProvider for DefaultTtsProvider {
                                     tracing::warn!("Error checking TTS speaking state: {}", e);
                                     // Estimate duration based on text length as fallback
                                     let estimated_ms = (text.len() as u64 * 60).min(10000);
-                                    std::thread::sleep(std::time::Duration::from_millis(estimated_ms));
+                                    std::thread::sleep(std::time::Duration::from_millis(
+                                        estimated_ms,
+                                    ));
                                     break;
                                 }
                             }
@@ -888,7 +896,9 @@ impl TtsProvider for DefaultTtsProvider {
                     }
                 }
             } else {
-                Err(AudioError::TtsInitFailed("TTS engine not initialized".to_string()))
+                Err(AudioError::TtsInitFailed(
+                    "TTS engine not initialized".to_string(),
+                ))
             }
         };
 
@@ -930,7 +940,9 @@ impl TtsProvider for DefaultTtsProvider {
                     }
                 }
             } else {
-                Err(AudioError::TtsInitFailed("TTS engine not initialized".to_string()))
+                Err(AudioError::TtsInitFailed(
+                    "TTS engine not initialized".to_string(),
+                ))
             }
         };
 
@@ -952,7 +964,8 @@ impl TtsProvider for DefaultTtsProvider {
                             tracing::warn!("Error checking TTS speaking state: {}", e);
                             // Assume not speaking on error, fall back to time-based wait
                             let estimated_ms = (text.len() as u64 * 60).min(10000);
-                            tokio::time::sleep(std::time::Duration::from_millis(estimated_ms)).await;
+                            tokio::time::sleep(std::time::Duration::from_millis(estimated_ms))
+                                .await;
                             false
                         }
                     }

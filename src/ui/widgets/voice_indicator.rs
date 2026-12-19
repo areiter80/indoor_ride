@@ -340,7 +340,10 @@ impl VoiceIndicator {
                     painter.circle_stroke(
                         center,
                         radius + 6.0 + fast_pulse * 3.0,
-                        Stroke::new(1.0, Color32::from_rgba_unmultiplied(50, 200, 50, (fast_pulse * 80.0) as u8)),
+                        Stroke::new(
+                            1.0,
+                            Color32::from_rgba_unmultiplied(50, 200, 50, (fast_pulse * 80.0) as u8),
+                        ),
                     );
                 } else {
                     // Normal pulse when waiting for wake word
@@ -1076,22 +1079,19 @@ mod tests {
 
     #[test]
     fn test_voice_indicator_with_partial_text() {
-        let indicator = VoiceIndicator::new()
-            .with_partial_text("hello");
+        let indicator = VoiceIndicator::new().with_partial_text("hello");
         assert_eq!(indicator.partial_text(), Some("hello"));
     }
 
     #[test]
     fn test_voice_indicator_with_recognized_text() {
-        let indicator = VoiceIndicator::new()
-            .with_recognized_text("pause");
+        let indicator = VoiceIndicator::new().with_recognized_text("pause");
         assert_eq!(indicator.recognized_text(), Some("pause"));
     }
 
     #[test]
     fn test_voice_indicator_with_wake_word_active() {
-        let indicator = VoiceIndicator::new()
-            .with_wake_word_active(true);
+        let indicator = VoiceIndicator::new().with_wake_word_active(true);
         assert!(indicator.is_wake_word_active());
     }
 

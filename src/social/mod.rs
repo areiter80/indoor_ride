@@ -15,6 +15,6 @@ pub use types::*;
 
 // Re-export profile export/import types
 pub use export::{
-    AvatarExport, ConflictResolution, FtpHistoryEntry, ProfileConflict, ProfileData,
-    ProfileExport, ProfileExportError, ProfileExporter, ProfileImportResult,
+    AvatarExport, ConflictResolution, FtpHistoryEntry, ProfileConflict, ProfileData, ProfileExport,
+    ProfileExportError, ProfileExporter, ProfileImportResult,
 };

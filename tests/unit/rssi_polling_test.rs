@@ -356,13 +356,23 @@ fn test_monitor_reset_clears_rssi_data() {
         monitor.record_rssi("sensor_a", -50);
     }
 
-    assert!(monitor.get_stats("sensor_a").unwrap().metrics.rssi_avg.is_some());
+    assert!(monitor
+        .get_stats("sensor_a")
+        .unwrap()
+        .metrics
+        .rssi_avg
+        .is_some());
 
     // Reset the sensor
     monitor.reset("sensor_a");
 
     // RSSI data should be cleared
-    assert!(monitor.get_stats("sensor_a").unwrap().metrics.rssi_avg.is_none());
+    assert!(monitor
+        .get_stats("sensor_a")
+        .unwrap()
+        .metrics
+        .rssi_avg
+        .is_none());
 }
 
 #[test]

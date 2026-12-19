@@ -832,9 +832,15 @@ mod tests {
     #[test]
     fn test_event_variants() {
         let _e1 = PushToTalkEvent::Activated;
-        let _e2 = PushToTalkEvent::Deactivated { hold_duration_ms: 500 };
+        let _e2 = PushToTalkEvent::Deactivated {
+            hold_duration_ms: 500,
+        };
         let _e3 = PushToTalkEvent::Cancelled;
-        let _e4 = PushToTalkEvent::TimedOut { hold_duration_ms: 30000 };
-        let _e5 = PushToTalkEvent::KeyBindingChanged { key: PushToTalkKey::default() };
+        let _e4 = PushToTalkEvent::TimedOut {
+            hold_duration_ms: 30000,
+        };
+        let _e5 = PushToTalkEvent::KeyBindingChanged {
+            key: PushToTalkKey::default(),
+        };
     }
 }

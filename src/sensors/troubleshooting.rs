@@ -504,7 +504,10 @@ impl TroubleshootingGuide {
 
     /// Get tips for a specific category.
     pub fn tips_for_category(&self, category: TroubleshootingCategory) -> Vec<&TroubleshootingTip> {
-        self.tips.iter().filter(|t| t.category == category).collect()
+        self.tips
+            .iter()
+            .filter(|t| t.category == category)
+            .collect()
     }
 
     /// Get tips at or above a priority level.
@@ -587,7 +590,12 @@ impl IssueDetector {
     }
 
     /// Record an issue for connection health.
-    pub fn record_health_issue(&mut self, device_id: &str, sensor_name: &str, status: HealthStatus) {
+    pub fn record_health_issue(
+        &mut self,
+        device_id: &str,
+        sensor_name: &str,
+        status: HealthStatus,
+    ) {
         let issue = match status {
             HealthStatus::Stale => Some(DetectedIssue::new(
                 TroubleshootingCategory::Connection,
@@ -601,9 +609,8 @@ impl IssueDetector {
         };
 
         if let Some(issue) = issue {
-            self.detected_issues.push(
-                issue.with_device(device_id).with_sensor_name(sensor_name),
-            );
+            self.detected_issues
+                .push(issue.with_device(device_id).with_sensor_name(sensor_name));
         }
     }
 
@@ -618,8 +625,11 @@ impl IssueDetector {
             TroubleshootingCategory::Discovery
         };
 
-        let issue = DetectedIssue::new(category, format!("{} not found during discovery", sensor_name))
-            .with_sensor_name(sensor_name);
+        let issue = DetectedIssue::new(
+            category,
+            format!("{} not found during discovery", sensor_name),
+        )
+        .with_sensor_name(sensor_name);
         self.detected_issues.push(issue);
     }
 
@@ -672,11 +682,8 @@ impl IssueDetector {
 
     /// Get relevant tips for the currently detected issues.
     pub fn get_relevant_tips(&self) -> Vec<&TroubleshootingTip> {
-        let categories: std::collections::HashSet<_> = self
-            .detected_issues
-            .iter()
-            .map(|i| i.category)
-            .collect();
+        let categories: std::collections::HashSet<_> =
+            self.detected_issues.iter().map(|i| i.category).collect();
 
         self.guide
             .all_tips()
@@ -690,9 +697,7 @@ impl IssueDetector {
         let relevant = self.get_relevant_tips();
 
         // Return highest priority tip
-        relevant
-            .into_iter()
-            .max_by_key(|t| t.priority)
+        relevant.into_iter().max_by_key(|t| t.priority)
     }
 
     /// Generate contextual tips based on detected issues.
@@ -815,7 +820,10 @@ pub fn get_calibration_tips() -> Vec<&'static str> {
 /// Get tips for a specific protocol.
 pub fn get_protocol_specific_tips(protocol: Protocol) -> Vec<&'static str> {
     match protocol {
-        Protocol::BleFtms | Protocol::BleCyclingPower | Protocol::BleHeartRate | Protocol::BleCsc => {
+        Protocol::BleFtms
+        | Protocol::BleCyclingPower
+        | Protocol::BleHeartRate
+        | Protocol::BleCsc => {
             vec![
                 "Ensure Bluetooth is enabled",
                 "Close other Bluetooth apps that might be connected",
@@ -823,7 +831,10 @@ pub fn get_protocol_specific_tips(protocol: Protocol) -> Vec<&'static str> {
                 "BLE may have slightly higher latency than ANT+",
             ]
         }
-        Protocol::AntFec | Protocol::AntPower | Protocol::AntHeartRate | Protocol::AntSpeedCadence => {
+        Protocol::AntFec
+        | Protocol::AntPower
+        | Protocol::AntHeartRate
+        | Protocol::AntSpeedCadence => {
             vec![
                 "Ensure ANT+ USB dongle is connected",
                 "Use USB 2.0 port for better stability",
@@ -840,8 +851,14 @@ mod tests {
 
     #[test]
     fn test_category_display() {
-        assert_eq!(TroubleshootingCategory::Signal.to_string(), "Signal Quality");
-        assert_eq!(TroubleshootingCategory::Connection.to_string(), "Connection");
+        assert_eq!(
+            TroubleshootingCategory::Signal.to_string(),
+            "Signal Quality"
+        );
+        assert_eq!(
+            TroubleshootingCategory::Connection.to_string(),
+            "Connection"
+        );
         assert_eq!(TroubleshootingCategory::Discovery.to_string(), "Discovery");
     }
 
@@ -952,13 +969,10 @@ mod tests {
 
     #[test]
     fn test_detected_issue() {
-        let issue = DetectedIssue::new(
-            TroubleshootingCategory::Signal,
-            "Test issue",
-        )
-        .with_device("device1")
-        .with_sensor_name("HR Sensor")
-        .with_data("RSSI: -80 dBm");
+        let issue = DetectedIssue::new(TroubleshootingCategory::Signal, "Test issue")
+            .with_device("device1")
+            .with_sensor_name("HR Sensor")
+            .with_data("RSSI: -80 dBm");
 
         assert_eq!(issue.category, TroubleshootingCategory::Signal);
         assert_eq!(issue.device_id, Some("device1".to_string()));

@@ -413,7 +413,8 @@ impl ThreadSafeRecognizer {
                     response_tx,
                 } => {
                     // Recreating recognizer with new grammar requires model reference
-                    let result = Self::handle_set_grammar(&config, &model, &mut recognizer, grammar);
+                    let result =
+                        Self::handle_set_grammar(&config, &model, &mut recognizer, grammar);
                     let _ = response_tx.send(result);
                 }
                 RecognizerCommand::Shutdown => {
@@ -440,20 +441,20 @@ impl ThreadSafeRecognizer {
         tracing::info!("Loading Vosk model from: {:?}", config.model_path);
 
         // Load the model
-        let model_path_str = config
-            .model_path
-            .to_str()
-            .ok_or_else(|| RecognizerError::ModelLoadFailed {
-                path: config.model_path.clone(),
-                message: "Invalid UTF-8 in path".to_string(),
-            })?;
+        let model_path_str =
+            config
+                .model_path
+                .to_str()
+                .ok_or_else(|| RecognizerError::ModelLoadFailed {
+                    path: config.model_path.clone(),
+                    message: "Invalid UTF-8 in path".to_string(),
+                })?;
 
-        let loaded_model = vosk::Model::new(model_path_str).ok_or_else(|| {
-            RecognizerError::ModelLoadFailed {
+        let loaded_model =
+            vosk::Model::new(model_path_str).ok_or_else(|| RecognizerError::ModelLoadFailed {
                 path: config.model_path.clone(),
                 message: "Failed to load Vosk model".to_string(),
-            }
-        })?;
+            })?;
 
         // Create the recognizer with or without grammar
         let rec = if let Some(grammar) = &config.grammar {
@@ -472,9 +473,7 @@ impl ThreadSafeRecognizer {
                 })?
         } else {
             vosk::Recognizer::new(&loaded_model, config.sample_rate).ok_or_else(|| {
-                RecognizerError::RecognizerCreationFailed(
-                    "Failed to create recognizer".to_string(),
-                )
+                RecognizerError::RecognizerCreationFailed("Failed to create recognizer".to_string())
             })?
         };
 
@@ -490,9 +489,7 @@ impl ThreadSafeRecognizer {
         recognizer: &mut Option<vosk::Recognizer>,
         samples: &[i16],
     ) -> Result<bool, RecognizerError> {
-        let rec = recognizer
-            .as_mut()
-            .ok_or(RecognizerError::NotInitialized)?;
+        let rec = recognizer.as_mut().ok_or(RecognizerError::NotInitialized)?;
 
         // Vosk's accept_waveform returns true when it has a complete result ready
         let completed = rec.accept_waveform(samples);
@@ -504,9 +501,7 @@ impl ThreadSafeRecognizer {
     fn handle_partial_result(
         recognizer: &mut Option<vosk::Recognizer>,
     ) -> Result<RecognitionResult, RecognizerError> {
-        let rec = recognizer
-            .as_mut()
-            .ok_or(RecognizerError::NotInitialized)?;
+        let rec = recognizer.as_mut().ok_or(RecognizerError::NotInitialized)?;
 
         let result_json = rec.partial_result();
         Self::parse_result_json(result_json.partial, false)
@@ -516,17 +511,13 @@ impl ThreadSafeRecognizer {
     fn handle_final_result(
         recognizer: &mut Option<vosk::Recognizer>,
     ) -> Result<RecognitionResult, RecognizerError> {
-        let rec = recognizer
-            .as_mut()
-            .ok_or(RecognizerError::NotInitialized)?;
+        let rec = recognizer.as_mut().ok_or(RecognizerError::NotInitialized)?;
 
         let result = rec.final_result();
 
         // Handle either single or multiple results
         match result {
-            vosk::CompleteResult::Single(single) => {
-                Self::parse_result_json(single.text, true)
-            }
+            vosk::CompleteResult::Single(single) => Self::parse_result_json(single.text, true),
             vosk::CompleteResult::Multiple(multi) => {
                 // Get the best result (first alternative)
                 if let Some(alt) = multi.alternatives.first() {
@@ -567,17 +558,16 @@ impl ThreadSafeRecognizer {
                 ))
             })?;
 
-            vosk::Recognizer::new_with_grammar(mdl, config.sample_rate, &grammar_json)
-                .ok_or_else(|| {
+            vosk::Recognizer::new_with_grammar(mdl, config.sample_rate, &grammar_json).ok_or_else(
+                || {
                     RecognizerError::RecognizerCreationFailed(
                         "Failed to create recognizer with grammar".to_string(),
                     )
-                })?
+                },
+            )?
         } else {
             vosk::Recognizer::new(mdl, config.sample_rate).ok_or_else(|| {
-                RecognizerError::RecognizerCreationFailed(
-                    "Failed to create recognizer".to_string(),
-                )
+                RecognizerError::RecognizerCreationFailed("Failed to create recognizer".to_string())
             })?
         };
 

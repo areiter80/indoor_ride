@@ -4,9 +4,7 @@
 //! Test version field presence.
 
 use chrono::{TimeZone, Utc};
-use rustride::social::{
-    AvatarExport, FtpHistoryEntry, ProfileData, ProfileExport,
-};
+use rustride::social::{AvatarExport, FtpHistoryEntry, ProfileData, ProfileExport};
 use uuid::Uuid;
 
 /// Helper function to create a minimal ProfileData for testing.
@@ -23,12 +21,7 @@ fn create_test_profile_data() -> ProfileData {
 
 /// Helper function to create a ProfileExport with minimal data.
 fn create_test_profile_export() -> ProfileExport {
-    ProfileExport::new(
-        Uuid::new_v4(),
-        create_test_profile_data(),
-        Vec::new(),
-        None,
-    )
+    ProfileExport::new(Uuid::new_v4(), create_test_profile_data(), Vec::new(), None)
 }
 
 // =============================================================================
@@ -41,7 +34,11 @@ fn test_profile_export_serializes_to_valid_json() {
     let export = create_test_profile_export();
 
     let json = serde_json::to_string(&export);
-    assert!(json.is_ok(), "Failed to serialize ProfileExport: {:?}", json.err());
+    assert!(
+        json.is_ok(),
+        "Failed to serialize ProfileExport: {:?}",
+        json.err()
+    );
 
     let json_str = json.unwrap();
     assert!(!json_str.is_empty(), "Serialized JSON should not be empty");
@@ -53,11 +50,17 @@ fn test_profile_export_serializes_to_pretty_json() {
     let export = create_test_profile_export();
 
     let json = serde_json::to_string_pretty(&export);
-    assert!(json.is_ok(), "Failed to serialize ProfileExport to pretty JSON");
+    assert!(
+        json.is_ok(),
+        "Failed to serialize ProfileExport to pretty JSON"
+    );
 
     let json_str = json.unwrap();
     // Pretty JSON should contain newlines
-    assert!(json_str.contains('\n'), "Pretty JSON should contain newlines");
+    assert!(
+        json_str.contains('\n'),
+        "Pretty JSON should contain newlines"
+    );
 }
 
 /// Test that serialized JSON is valid by parsing it back as serde_json::Value.
@@ -68,7 +71,11 @@ fn test_profile_export_produces_valid_json_value() {
     let json_str = serde_json::to_string(&export).unwrap();
     let parsed: Result<serde_json::Value, _> = serde_json::from_str(&json_str);
 
-    assert!(parsed.is_ok(), "Serialized JSON should parse as valid JSON: {:?}", parsed.err());
+    assert!(
+        parsed.is_ok(),
+        "Serialized JSON should parse as valid JSON: {:?}",
+        parsed.err()
+    );
 }
 
 // =============================================================================
@@ -85,7 +92,10 @@ fn test_profile_export_round_trip_basic() {
 
     assert_eq!(deserialized.export_version, original.export_version);
     assert_eq!(deserialized.rider_id, original.rider_id);
-    assert_eq!(deserialized.profile.display_name, original.profile.display_name);
+    assert_eq!(
+        deserialized.profile.display_name,
+        original.profile.display_name
+    );
     assert_eq!(deserialized.profile.bio, original.profile.bio);
     assert_eq!(deserialized.profile.ftp, original.profile.ftp);
 }
@@ -135,12 +145,24 @@ fn test_profile_export_round_trip_with_all_fields() {
     // Verify all fields
     assert_eq!(deserialized.export_version, original.export_version);
     assert_eq!(deserialized.rider_id, original.rider_id);
-    assert_eq!(deserialized.profile.display_name, original.profile.display_name);
+    assert_eq!(
+        deserialized.profile.display_name,
+        original.profile.display_name
+    );
     assert_eq!(deserialized.profile.bio, original.profile.bio);
     assert_eq!(deserialized.profile.ftp, original.profile.ftp);
-    assert_eq!(deserialized.profile.total_distance_km, original.profile.total_distance_km);
-    assert_eq!(deserialized.profile.total_time_hours, original.profile.total_time_hours);
-    assert_eq!(deserialized.profile.sharing_enabled, original.profile.sharing_enabled);
+    assert_eq!(
+        deserialized.profile.total_distance_km,
+        original.profile.total_distance_km
+    );
+    assert_eq!(
+        deserialized.profile.total_time_hours,
+        original.profile.total_time_hours
+    );
+    assert_eq!(
+        deserialized.profile.sharing_enabled,
+        original.profile.sharing_enabled
+    );
 
     // Verify FTP history
     assert_eq!(deserialized.ftp_history.len(), 2);
@@ -161,12 +183,7 @@ fn test_profile_export_round_trip_with_all_fields() {
 /// Test round-trip with empty FTP history.
 #[test]
 fn test_profile_export_round_trip_empty_history() {
-    let original = ProfileExport::new(
-        Uuid::new_v4(),
-        create_test_profile_data(),
-        Vec::new(),
-        None,
-    );
+    let original = ProfileExport::new(Uuid::new_v4(), create_test_profile_data(), Vec::new(), None);
 
     let json = serde_json::to_string(&original).expect("Serialization failed");
     let deserialized: ProfileExport = serde_json::from_str(&json).expect("Deserialization failed");
@@ -214,7 +231,10 @@ fn test_version_field_present_in_json() {
 
     let json = serde_json::to_string(&export).expect("Serialization failed");
 
-    assert!(json.contains("export_version"), "JSON should contain export_version field");
+    assert!(
+        json.contains("export_version"),
+        "JSON should contain export_version field"
+    );
 }
 
 /// Test that export_version has correct current version value.
@@ -225,7 +245,8 @@ fn test_version_field_has_correct_value() {
     let json = serde_json::to_string(&export).expect("Serialization failed");
     let parsed: serde_json::Value = serde_json::from_str(&json).expect("Parse failed");
 
-    let version = parsed.get("export_version")
+    let version = parsed
+        .get("export_version")
         .expect("export_version field should exist")
         .as_str()
         .expect("export_version should be a string");
@@ -248,12 +269,7 @@ fn test_version_preserved_in_round_trip() {
 /// Test that ProfileExport::new() sets current version automatically.
 #[test]
 fn test_new_sets_current_version() {
-    let export = ProfileExport::new(
-        Uuid::new_v4(),
-        create_test_profile_data(),
-        Vec::new(),
-        None,
-    );
+    let export = ProfileExport::new(Uuid::new_v4(), create_test_profile_data(), Vec::new(), None);
 
     assert_eq!(export.export_version, ProfileExport::CURRENT_VERSION);
     assert_eq!(export.export_version, "1.0");
@@ -270,7 +286,10 @@ fn test_exported_at_field_present_in_json() {
 
     let json = serde_json::to_string(&export).expect("Serialization failed");
 
-    assert!(json.contains("exported_at"), "JSON should contain exported_at field");
+    assert!(
+        json.contains("exported_at"),
+        "JSON should contain exported_at field"
+    );
 }
 
 /// Test that exported_at is preserved during round-trip.
@@ -282,7 +301,9 @@ fn test_exported_at_preserved_in_round_trip() {
     let deserialized: ProfileExport = serde_json::from_str(&json).expect("Deserialization failed");
 
     // Allow small time difference due to serialization/deserialization
-    let diff = (deserialized.exported_at - original.exported_at).num_seconds().abs();
+    let diff = (deserialized.exported_at - original.exported_at)
+        .num_seconds()
+        .abs();
     assert!(diff < 1, "Timestamps should match within 1 second");
 }
 
@@ -320,7 +341,8 @@ fn test_profile_subobject_has_expected_structure() {
     let json = serde_json::to_string(&export).expect("Serialization failed");
     let parsed: serde_json::Value = serde_json::from_str(&json).expect("Parse failed");
 
-    let profile = parsed.get("profile")
+    let profile = parsed
+        .get("profile")
         .expect("profile field should exist")
         .as_object()
         .expect("profile should be an object");
@@ -328,9 +350,18 @@ fn test_profile_subobject_has_expected_structure() {
     assert!(profile.contains_key("display_name"), "Missing display_name");
     assert!(profile.contains_key("bio"), "Missing bio");
     assert!(profile.contains_key("ftp"), "Missing ftp");
-    assert!(profile.contains_key("total_distance_km"), "Missing total_distance_km");
-    assert!(profile.contains_key("total_time_hours"), "Missing total_time_hours");
-    assert!(profile.contains_key("sharing_enabled"), "Missing sharing_enabled");
+    assert!(
+        profile.contains_key("total_distance_km"),
+        "Missing total_distance_km"
+    );
+    assert!(
+        profile.contains_key("total_time_hours"),
+        "Missing total_time_hours"
+    );
+    assert!(
+        profile.contains_key("sharing_enabled"),
+        "Missing sharing_enabled"
+    );
 }
 
 /// Test that FTP history array has correct structure.
@@ -350,7 +381,8 @@ fn test_ftp_history_array_structure() {
     let json = serde_json::to_string(&export).expect("Serialization failed");
     let parsed: serde_json::Value = serde_json::from_str(&json).expect("Parse failed");
 
-    let history = parsed.get("ftp_history")
+    let history = parsed
+        .get("ftp_history")
         .expect("ftp_history field should exist")
         .as_array()
         .expect("ftp_history should be an array");
@@ -484,7 +516,8 @@ fn test_parse_valid_export_minimal() {
         "avatar": null
     }"#;
 
-    let parsed: ProfileExport = serde_json::from_str(json).expect("Should parse valid minimal export");
+    let parsed: ProfileExport =
+        serde_json::from_str(json).expect("Should parse valid minimal export");
 
     assert_eq!(parsed.export_version, "1.0");
     assert_eq!(parsed.profile.display_name, "Minimal Rider");
@@ -540,7 +573,8 @@ fn test_parse_valid_export_complete() {
         }
     }"##;
 
-    let parsed: ProfileExport = serde_json::from_str(json).expect("Should parse valid complete export");
+    let parsed: ProfileExport =
+        serde_json::from_str(json).expect("Should parse valid complete export");
 
     // Verify profile data
     assert_eq!(parsed.export_version, "1.0");
@@ -594,7 +628,8 @@ fn test_parse_valid_export_avatar_minimal() {
         }
     }"##;
 
-    let parsed: ProfileExport = serde_json::from_str(json).expect("Should parse export with minimal avatar");
+    let parsed: ProfileExport =
+        serde_json::from_str(json).expect("Should parse export with minimal avatar");
 
     let avatar = parsed.avatar.expect("Avatar should be present");
     assert_eq!(avatar.jersey_color, "#0000FF");
@@ -637,7 +672,8 @@ fn test_parse_valid_export_with_rejected_ftp() {
         "avatar": null
     }"#;
 
-    let parsed: ProfileExport = serde_json::from_str(json).expect("Should parse export with rejected FTP");
+    let parsed: ProfileExport =
+        serde_json::from_str(json).expect("Should parse export with rejected FTP");
 
     assert_eq!(parsed.ftp_history.len(), 2);
     assert!(!parsed.ftp_history[0].accepted);
@@ -660,7 +696,9 @@ fn test_parse_invalid_json_garbage() {
     let error = result.unwrap_err();
     let error_string = error.to_string();
     assert!(
-        error_string.contains("expected") || error_string.contains("EOF") || error_string.contains("value"),
+        error_string.contains("expected")
+            || error_string.contains("EOF")
+            || error_string.contains("value"),
         "Error should indicate parse failure: {}",
         error_string
     );
@@ -696,7 +734,10 @@ fn test_parse_invalid_json_trailing_comma() {
     }"#;
 
     let result: Result<ProfileExport, _> = serde_json::from_str(invalid_json);
-    assert!(result.is_err(), "Should fail to parse JSON with trailing comma");
+    assert!(
+        result.is_err(),
+        "Should fail to parse JSON with trailing comma"
+    );
 }
 
 /// Test parsing JSON with unquoted string values.
@@ -709,7 +750,10 @@ fn test_parse_invalid_json_unquoted_string() {
     }"#;
 
     let result: Result<ProfileExport, _> = serde_json::from_str(invalid_json);
-    assert!(result.is_err(), "Should fail when version is number instead of string");
+    assert!(
+        result.is_err(),
+        "Should fail when version is number instead of string"
+    );
 }
 
 /// Test parsing empty JSON object.
@@ -742,7 +786,10 @@ fn test_parse_invalid_json_array_root() {
     let invalid_json = r#"[{"export_version": "1.0"}]"#;
 
     let result: Result<ProfileExport, _> = serde_json::from_str(invalid_json);
-    assert!(result.is_err(), "Should fail when root is array instead of object");
+    assert!(
+        result.is_err(),
+        "Should fail when root is array instead of object"
+    );
 
     let error = result.unwrap_err();
     assert!(
@@ -894,7 +941,10 @@ fn test_parse_missing_export_version() {
     }"#;
 
     let result: Result<ProfileExport, _> = serde_json::from_str(json);
-    assert!(result.is_err(), "Should fail when export_version is missing");
+    assert!(
+        result.is_err(),
+        "Should fail when export_version is missing"
+    );
 
     let error = result.unwrap_err();
     assert!(
@@ -1061,7 +1111,10 @@ fn test_parse_missing_profile_sharing_enabled() {
     }"#;
 
     let result: Result<ProfileExport, _> = serde_json::from_str(json);
-    assert!(result.is_err(), "Should fail when sharing_enabled is missing");
+    assert!(
+        result.is_err(),
+        "Should fail when sharing_enabled is missing"
+    );
 
     let error = result.unwrap_err();
     assert!(
@@ -1095,7 +1148,10 @@ fn test_parse_missing_avatar_jersey_color() {
     }"#;
 
     let result: Result<ProfileExport, _> = serde_json::from_str(json);
-    assert!(result.is_err(), "Should fail when avatar jersey_color is missing");
+    assert!(
+        result.is_err(),
+        "Should fail when avatar jersey_color is missing"
+    );
 
     let error = result.unwrap_err();
     assert!(
@@ -1130,7 +1186,10 @@ fn test_parse_missing_ftp_history_fields() {
     }"#;
 
     let result: Result<ProfileExport, _> = serde_json::from_str(json);
-    assert!(result.is_err(), "Should fail when FTP history entry has missing fields");
+    assert!(
+        result.is_err(),
+        "Should fail when FTP history entry has missing fields"
+    );
 
     let error = result.unwrap_err();
     assert!(
@@ -1194,7 +1253,10 @@ fn test_parse_wrong_type_sharing_enabled() {
     }"#;
 
     let result: Result<ProfileExport, _> = serde_json::from_str(json);
-    assert!(result.is_err(), "Should fail when sharing_enabled is wrong type");
+    assert!(
+        result.is_err(),
+        "Should fail when sharing_enabled is wrong type"
+    );
 
     let error = result.unwrap_err();
     assert!(
@@ -1224,7 +1286,10 @@ fn test_parse_wrong_type_ftp_history() {
     }"#;
 
     let result: Result<ProfileExport, _> = serde_json::from_str(json);
-    assert!(result.is_err(), "Should fail when ftp_history is wrong type");
+    assert!(
+        result.is_err(),
+        "Should fail when ftp_history is wrong type"
+    );
 
     let error = result.unwrap_err();
     assert!(
@@ -1284,7 +1349,10 @@ fn test_parse_wrong_type_exported_at() {
     }"#;
 
     let result: Result<ProfileExport, _> = serde_json::from_str(json);
-    assert!(result.is_err(), "Should fail when exported_at is invalid datetime");
+    assert!(
+        result.is_err(),
+        "Should fail when exported_at is invalid datetime"
+    );
 }
 
 /// Test parsing with integer instead of float for distances.
@@ -1307,7 +1375,8 @@ fn test_parse_integer_for_float_fields() {
     }"#;
 
     // This should succeed - JSON integers are valid for float fields
-    let parsed: ProfileExport = serde_json::from_str(json).expect("Should parse integers as floats");
+    let parsed: ProfileExport =
+        serde_json::from_str(json).expect("Should parse integers as floats");
     assert!((parsed.profile.total_distance_km - 1000.0).abs() < f64::EPSILON);
     assert!((parsed.profile.total_time_hours - 50.0).abs() < f64::EPSILON);
 }
@@ -1339,7 +1408,8 @@ fn test_parse_very_long_display_name() {
         long_name
     );
 
-    let parsed: ProfileExport = serde_json::from_str(&json).expect("Should parse long display name");
+    let parsed: ProfileExport =
+        serde_json::from_str(&json).expect("Should parse long display name");
     assert_eq!(parsed.profile.display_name.len(), 1000);
 }
 

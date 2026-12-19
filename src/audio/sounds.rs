@@ -286,31 +286,31 @@ impl SoundAsset {
             ],
 
             SoundAsset::AchievementSilver => vec![
-                Tone::new(523.25, 80),  // C5
+                Tone::new(523.25, 80), // C5
                 Tone::pause(30),
-                Tone::new(659.25, 80),  // E5
+                Tone::new(659.25, 80), // E5
                 Tone::pause(30),
                 Tone::new(783.99, 150), // G5
             ],
 
             SoundAsset::AchievementGold => vec![
-                Tone::new(523.25, 80),   // C5
+                Tone::new(523.25, 80), // C5
                 Tone::pause(30),
-                Tone::new(659.25, 80),   // E5
+                Tone::new(659.25, 80), // E5
                 Tone::pause(30),
-                Tone::new(783.99, 80),   // G5
+                Tone::new(783.99, 80), // G5
                 Tone::pause(30),
                 Tone::new(1046.50, 200), // C6
             ],
 
             SoundAsset::AchievementPlatinum => vec![
-                Tone::new(523.25, 60),   // C5
+                Tone::new(523.25, 60), // C5
                 Tone::pause(20),
-                Tone::new(659.25, 60),   // E5
+                Tone::new(659.25, 60), // E5
                 Tone::pause(20),
-                Tone::new(783.99, 60),   // G5
+                Tone::new(783.99, 60), // G5
                 Tone::pause(20),
-                Tone::new(1046.50, 60),  // C6
+                Tone::new(1046.50, 60), // C6
                 Tone::pause(20),
                 Tone::new(1318.51, 300), // E6
             ],
@@ -347,11 +347,11 @@ impl SoundAsset {
             ],
 
             SoundAsset::PersonalRecord => vec![
-                Tone::new(783.99, 100),  // G5
+                Tone::new(783.99, 100), // G5
                 Tone::pause(50),
-                Tone::new(880.00, 100),  // A5
+                Tone::new(880.00, 100), // A5
                 Tone::pause(50),
-                Tone::new(987.77, 100),  // B5
+                Tone::new(987.77, 100), // B5
                 Tone::pause(50),
                 Tone::new(1046.50, 300), // C6
             ],

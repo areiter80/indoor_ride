@@ -1264,7 +1264,10 @@ impl Default for VoiceControlSettings {
 impl VoiceControlSettings {
     /// Create new voice control settings.
     pub fn new(enabled: bool, activation: VoiceActivation) -> Self {
-        Self { enabled, activation }
+        Self {
+            enabled,
+            activation,
+        }
     }
 
     /// Check if voice control is active (enabled and not Off).
@@ -1931,7 +1934,8 @@ mod tests {
             reduce_motion = false
         "#;
 
-        let settings: AccessibilitySettings = toml::from_str(toml_str).expect("Failed to deserialize");
+        let settings: AccessibilitySettings =
+            toml::from_str(toml_str).expect("Failed to deserialize");
         assert!(settings.voice_control_enabled);
         assert_eq!(settings.voice_activation, VoiceActivation::PushToTalk);
     }

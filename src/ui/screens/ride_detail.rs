@@ -338,7 +338,7 @@ impl RideDetailScreen {
                 });
 
                 // Normalized Power
-ui.group(|ui| {
+                ui.group(|ui| {
                     ui.vertical(|ui| {
                         let np = ride
                             .normalized_power

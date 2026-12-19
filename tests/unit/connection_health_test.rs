@@ -22,8 +22,14 @@ use std::time::Duration;
 fn test_default_config() {
     let config = ConnectionHealthConfig::default();
 
-    assert_eq!(config.stale_timeout, Duration::from_secs(DEFAULT_STALE_TIMEOUT_SECS));
-    assert_eq!(config.degraded_timeout, Duration::from_millis(DEFAULT_DEGRADED_TIMEOUT_MS));
+    assert_eq!(
+        config.stale_timeout,
+        Duration::from_secs(DEFAULT_STALE_TIMEOUT_SECS)
+    );
+    assert_eq!(
+        config.degraded_timeout,
+        Duration::from_millis(DEFAULT_DEGRADED_TIMEOUT_MS)
+    );
     assert_eq!(config.min_data_rate, 0.5);
     assert!(config.enabled);
 }
@@ -666,8 +672,8 @@ fn test_multiple_sensors_monitored_independently() {
     // Note: They might be degraded if 80ms > degraded_timeout
     // But they shouldn't need reconnection since they have recent data
     assert!(
-        trainer_status == Some(HealthStatus::Healthy) ||
-        trainer_status == Some(HealthStatus::Degraded)
+        trainer_status == Some(HealthStatus::Healthy)
+            || trainer_status == Some(HealthStatus::Degraded)
     );
 }
 

@@ -7,9 +7,7 @@
 //! - Reconnection priority ordering works as expected
 //! - Session staleness is detected correctly
 
-use rustride::sensors::persistence::{
-    ConnectionSession, ConnectionSessionManager, SessionSensor,
-};
+use rustride::sensors::persistence::{ConnectionSession, ConnectionSessionManager, SessionSensor};
 use rustride::sensors::types::{Protocol, SensorType};
 use std::path::PathBuf;
 use tempfile::tempdir;
@@ -522,12 +520,20 @@ fn test_session_manager_sensor_data_received() {
         false,
     );
 
-    let before = manager.session().get_sensor("device1").unwrap().last_data_at;
+    let before = manager
+        .session()
+        .get_sensor("device1")
+        .unwrap()
+        .last_data_at;
     assert!(before.is_none());
 
     manager.sensor_data_received("device1");
 
-    let after = manager.session().get_sensor("device1").unwrap().last_data_at;
+    let after = manager
+        .session()
+        .get_sensor("device1")
+        .unwrap()
+        .last_data_at;
     assert!(after.is_some());
 }
 

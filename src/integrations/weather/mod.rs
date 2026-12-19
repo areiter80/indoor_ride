@@ -359,8 +359,9 @@ impl WeatherCredentialStore {
 
     /// Create a keyring entry for the API key.
     fn entry(&self) -> Result<keyring::Entry, WeatherError> {
-        keyring::Entry::new(&self.service_name, WEATHER_API_KEY_ENTRY)
-            .map_err(|e| WeatherError::CredentialError(format!("Failed to create keyring entry: {}", e)))
+        keyring::Entry::new(&self.service_name, WEATHER_API_KEY_ENTRY).map_err(|e| {
+            WeatherError::CredentialError(format!("Failed to create keyring entry: {}", e))
+        })
     }
 
     /// Store the OpenWeatherMap API key securely.
@@ -369,9 +370,9 @@ impl WeatherCredentialStore {
     /// * `api_key` - The API key to store
     pub fn save_api_key(&self, api_key: &str) -> Result<(), WeatherError> {
         let entry = self.entry()?;
-        entry
-            .set_password(api_key)
-            .map_err(|e| WeatherError::CredentialError(format!("Failed to store API key: {}", e)))?;
+        entry.set_password(api_key).map_err(|e| {
+            WeatherError::CredentialError(format!("Failed to store API key: {}", e))
+        })?;
 
         tracing::debug!("Stored weather API key in OS keyring");
         Ok(())
@@ -516,8 +517,14 @@ mod tests {
     #[test]
     fn test_weather_condition_to_weather_type_clear() {
         use crate::world::weather::WeatherType;
-        assert_eq!(WeatherCondition::Clear.to_weather_type(), WeatherType::Clear);
-        assert_eq!(WeatherCondition::Windy.to_weather_type(), WeatherType::Clear);
+        assert_eq!(
+            WeatherCondition::Clear.to_weather_type(),
+            WeatherType::Clear
+        );
+        assert_eq!(
+            WeatherCondition::Windy.to_weather_type(),
+            WeatherType::Clear
+        );
     }
 
     #[test]
@@ -527,7 +534,10 @@ mod tests {
             WeatherCondition::PartlyCloudy.to_weather_type(),
             WeatherType::Cloudy
         );
-        assert_eq!(WeatherCondition::Cloudy.to_weather_type(), WeatherType::Cloudy);
+        assert_eq!(
+            WeatherCondition::Cloudy.to_weather_type(),
+            WeatherType::Cloudy
+        );
         assert_eq!(
             WeatherCondition::Overcast.to_weather_type(),
             WeatherType::Cloudy
@@ -537,7 +547,10 @@ mod tests {
     #[test]
     fn test_weather_condition_to_weather_type_rain() {
         use crate::world::weather::WeatherType;
-        assert_eq!(WeatherCondition::LightRain.to_weather_type(), WeatherType::Rain);
+        assert_eq!(
+            WeatherCondition::LightRain.to_weather_type(),
+            WeatherType::Rain
+        );
         assert_eq!(WeatherCondition::Rain.to_weather_type(), WeatherType::Rain);
     }
 
@@ -552,7 +565,10 @@ mod tests {
             WeatherCondition::Thunderstorm.to_weather_type(),
             WeatherType::HeavyRain
         );
-        assert_eq!(WeatherCondition::Hail.to_weather_type(), WeatherType::HeavyRain);
+        assert_eq!(
+            WeatherCondition::Hail.to_weather_type(),
+            WeatherType::HeavyRain
+        );
     }
 
     #[test]
@@ -755,11 +771,8 @@ mod tests {
 
     #[test]
     fn test_from_override_has_default_values() {
-        let weather = WeatherData::from_override(
-            WeatherCondition::Clear,
-            Some(22.0),
-            WeatherUnits::Metric,
-        );
+        let weather =
+            WeatherData::from_override(WeatherCondition::Clear, Some(22.0), WeatherUnits::Metric);
 
         // Check sensible defaults for other fields
         assert_eq!(weather.humidity, 50);
@@ -771,11 +784,8 @@ mod tests {
     #[test]
     fn test_from_override_has_current_timestamp() {
         let before = chrono::Utc::now();
-        let weather = WeatherData::from_override(
-            WeatherCondition::Cloudy,
-            Some(18.0),
-            WeatherUnits::Metric,
-        );
+        let weather =
+            WeatherData::from_override(WeatherCondition::Cloudy, Some(18.0), WeatherUnits::Metric);
         let after = chrono::Utc::now();
 
         // Timestamp should be between before and after
@@ -785,11 +795,8 @@ mod tests {
 
     #[test]
     fn test_from_override_description_includes_emoji() {
-        let weather = WeatherData::from_override(
-            WeatherCondition::Rain,
-            Some(12.0),
-            WeatherUnits::Metric,
-        );
+        let weather =
+            WeatherData::from_override(WeatherCondition::Rain, Some(12.0), WeatherUnits::Metric);
 
         // Description should include the condition emoji
         assert!(weather.description.contains(WeatherCondition::Rain.emoji()));

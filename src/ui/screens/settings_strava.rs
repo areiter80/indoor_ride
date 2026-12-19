@@ -259,10 +259,7 @@ impl StravaSettingsScreen {
                     ui.add_space(16.0);
                     ui.label(RichText::new("Connecting to Strava...").size(16.0));
                     ui.add_space(8.0);
-                    ui.label(
-                        RichText::new("Complete authorization in your browser")
-                            .weak(),
-                    );
+                    ui.label(RichText::new("Complete authorization in your browser").weak());
                 });
             });
     }
@@ -295,16 +292,10 @@ impl StravaSettingsScreen {
                                         profile.lastname.chars().next().unwrap_or('?')
                                     );
                                     ui.label(
-                                        RichText::new(initials)
-                                            .size(18.0)
-                                            .color(Color32::WHITE),
+                                        RichText::new(initials).size(18.0).color(Color32::WHITE),
                                     );
                                 } else {
-                                    ui.label(
-                                        RichText::new("?")
-                                            .size(18.0)
-                                            .color(Color32::WHITE),
-                                    );
+                                    ui.label(RichText::new("?").size(18.0).color(Color32::WHITE));
                                 }
                             });
                         });
@@ -314,17 +305,12 @@ impl StravaSettingsScreen {
                     ui.vertical(|ui| {
                         if let Some(ref profile) = self.athlete_profile {
                             // Athlete name
-                            ui.label(
-                                RichText::new(profile.display_name())
-                                    .size(18.0)
-                                    .strong(),
-                            );
+                            ui.label(RichText::new(profile.display_name()).size(18.0).strong());
 
                             // Username if available
                             if let Some(ref username) = profile.username {
                                 ui.label(
-                                    RichText::new(format!("@{}", username))
-                                        .color(Color32::GRAY),
+                                    RichText::new(format!("@{}", username)).color(Color32::GRAY),
                                 );
                             }
                         } else {
@@ -333,10 +319,7 @@ impl StravaSettingsScreen {
 
                         // Connection status
                         ui.horizontal(|ui| {
-                            ui.label(
-                                RichText::new("*")
-                                    .color(Color32::from_rgb(52, 168, 83)),
-                            );
+                            ui.label(RichText::new("*").color(Color32::from_rgb(52, 168, 83)));
                             ui.label(
                                 RichText::new("Connected to Strava")
                                     .color(Color32::from_rgb(52, 168, 83)),
@@ -420,10 +403,8 @@ impl StravaSettingsScreen {
                     ui.label(RichText::new("View your profile on Strava").weak());
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if let Some(ref profile) = self.athlete_profile {
-                            let profile_url = format!(
-                                "https://www.strava.com/athletes/{}",
-                                profile.id
-                            );
+                            let profile_url =
+                                format!("https://www.strava.com/athletes/{}", profile.id);
                             if ui.small_button("Open").clicked() {
                                 if let Err(e) = open::that(&profile_url) {
                                     tracing::warn!("Failed to open Strava profile: {}", e);
@@ -553,7 +534,10 @@ mod tests {
         screen.set_athlete_profile(Some(profile.clone()));
 
         assert!(screen.athlete_profile.is_some());
-        assert_eq!(screen.athlete_profile.as_ref().unwrap().display_name(), "cyclist_pro");
+        assert_eq!(
+            screen.athlete_profile.as_ref().unwrap().display_name(),
+            "cyclist_pro"
+        );
     }
 
     #[test]
@@ -614,7 +598,10 @@ mod tests {
     fn test_settings_action_equality() {
         assert_eq!(StravaSettingsAction::None, StravaSettingsAction::None);
         assert_eq!(StravaSettingsAction::Connect, StravaSettingsAction::Connect);
-        assert_eq!(StravaSettingsAction::Disconnect, StravaSettingsAction::Disconnect);
+        assert_eq!(
+            StravaSettingsAction::Disconnect,
+            StravaSettingsAction::Disconnect
+        );
         assert_eq!(
             StravaSettingsAction::ToggleAutoSync(true),
             StravaSettingsAction::ToggleAutoSync(true)

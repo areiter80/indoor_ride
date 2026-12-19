@@ -42,7 +42,11 @@ fn make_ant_sensor(name: &str, device_number: u16, sensor_type: SensorType) -> D
     };
 
     DiscoveredSensor {
-        device_id: format!("ant+:{}:{}", device_number, name.to_lowercase().replace(' ', "_")),
+        device_id: format!(
+            "ant+:{}:{}",
+            device_number,
+            name.to_lowercase().replace(' ', "_")
+        ),
         name: name.to_string(),
         sensor_type,
         protocol,
@@ -107,7 +111,11 @@ fn test_update_connection_status() {
 
     // Verify conflict sources have correct connection status
     let conflict = detector.get_conflict(DataType::Power).unwrap();
-    let pm_source = conflict.sources.iter().find(|s| s.device_id == pm.device_id).unwrap();
+    let pm_source = conflict
+        .sources
+        .iter()
+        .find(|s| s.device_id == pm.device_id)
+        .unwrap();
     assert!(pm_source.is_connected);
 }
 
@@ -129,11 +137,19 @@ fn test_update_connection_status_disconnect() {
     detector.update_connection_status(&pm.device_id, false);
 
     let conflict = detector.get_conflict(DataType::Power).unwrap();
-    let pm_source = conflict.sources.iter().find(|s| s.device_id == pm.device_id).unwrap();
+    let pm_source = conflict
+        .sources
+        .iter()
+        .find(|s| s.device_id == pm.device_id)
+        .unwrap();
     assert!(!pm_source.is_connected);
 
     // Trainer still connected
-    let trainer_source = conflict.sources.iter().find(|s| s.device_id == trainer.device_id).unwrap();
+    let trainer_source = conflict
+        .sources
+        .iter()
+        .find(|s| s.device_id == trainer.device_id)
+        .unwrap();
     assert!(trainer_source.is_connected);
 }
 
@@ -195,7 +211,10 @@ fn test_handle_primary_disconnect_with_secondary() {
     assert_eq!(failover.to_sensor_name, "KICKR Core");
 
     // New primary should be the trainer
-    assert_eq!(detector.get_primary(DataType::Power), Some(trainer.device_id.as_str()));
+    assert_eq!(
+        detector.get_primary(DataType::Power),
+        Some(trainer.device_id.as_str())
+    );
 }
 
 #[test]
@@ -293,7 +312,10 @@ fn test_handle_primary_disconnect_non_primary_sensor() {
     assert!(failovers.is_empty());
 
     // Trainer still primary
-    assert_eq!(detector.get_primary(DataType::Power), Some(trainer.device_id.as_str()));
+    assert_eq!(
+        detector.get_primary(DataType::Power),
+        Some(trainer.device_id.as_str())
+    );
 }
 
 // ============================================================================
@@ -481,11 +503,17 @@ fn test_power_meter_disconnect_failover_to_trainer() {
 
     // Should automatically switch to trainer power
     assert!(!failovers.is_empty());
-    let power_failover = failovers.iter().find(|f| f.data_type == DataType::Power).unwrap();
+    let power_failover = failovers
+        .iter()
+        .find(|f| f.data_type == DataType::Power)
+        .unwrap();
     assert_eq!(power_failover.to_sensor_name, "KICKR Core");
 
     // User can continue their workout with trainer power
-    assert_eq!(detector.get_primary(DataType::Power), Some(trainer.device_id.as_str()));
+    assert_eq!(
+        detector.get_primary(DataType::Power),
+        Some(trainer.device_id.as_str())
+    );
 }
 
 #[test]
@@ -513,7 +541,10 @@ fn test_hr_monitor_disconnect_failover_to_ant() {
 
     // Should automatically switch to ANT+ HR
     assert!(!failovers.is_empty());
-    let hr_failover = failovers.iter().find(|f| f.data_type == DataType::HeartRate).unwrap();
+    let hr_failover = failovers
+        .iter()
+        .find(|f| f.data_type == DataType::HeartRate)
+        .unwrap();
     assert_eq!(hr_failover.to_sensor_name, "Garmin HRM");
 }
 
@@ -610,7 +641,10 @@ fn test_auto_failover_on_unexpected_disconnect() {
 
     // Failover should automatically promote trainer
     assert!(!failovers.is_empty());
-    let power_failover = failovers.iter().find(|f| f.data_type == DataType::Power).unwrap();
+    let power_failover = failovers
+        .iter()
+        .find(|f| f.data_type == DataType::Power)
+        .unwrap();
 
     // Verify failover message is user-friendly for notification
     let message = power_failover.message();
@@ -619,7 +653,10 @@ fn test_auto_failover_on_unexpected_disconnect() {
     assert!(message.contains("KICKR Core"));
 
     // New primary should be the trainer
-    assert_eq!(detector.get_primary(DataType::Power), Some(trainer.device_id.as_str()));
+    assert_eq!(
+        detector.get_primary(DataType::Power),
+        Some(trainer.device_id.as_str())
+    );
 }
 
 #[test]
@@ -649,7 +686,10 @@ fn test_auto_failover_preserves_user_experience() {
     assert!(!failovers.is_empty());
 
     // Trainer is now primary - workout can continue
-    assert_eq!(detector.get_primary(DataType::Power), Some(trainer.device_id.as_str()));
+    assert_eq!(
+        detector.get_primary(DataType::Power),
+        Some(trainer.device_id.as_str())
+    );
 
     // Later, power meter reconnects
     detector.update_connection_status(&pm.device_id, true);
@@ -657,7 +697,10 @@ fn test_auto_failover_preserves_user_experience() {
     // User can manually switch back if they prefer
     let result = detector.set_primary(DataType::Power, &pm.device_id);
     assert!(result);
-    assert_eq!(detector.get_primary(DataType::Power), Some(pm.device_id.as_str()));
+    assert_eq!(
+        detector.get_primary(DataType::Power),
+        Some(pm.device_id.as_str())
+    );
 }
 
 #[test]
@@ -688,7 +731,10 @@ fn test_auto_failover_with_multiple_secondaries() {
     let failovers = detector.handle_primary_disconnect(&pm1.device_id);
 
     // Should failover to Quarq (power meter) not trainer (lower priority)
-    let power_failover = failovers.iter().find(|f| f.data_type == DataType::Power).unwrap();
+    let power_failover = failovers
+        .iter()
+        .find(|f| f.data_type == DataType::Power)
+        .unwrap();
     assert_eq!(power_failover.to_device_id, pm2.device_id);
     assert_eq!(power_failover.to_sensor_name, "Quarq DZero");
 }

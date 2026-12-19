@@ -176,12 +176,9 @@ impl LapData {
 
             // Only create a lap if we have samples in this range
             if current_index < end_index {
-                if let Some(lap) = LapData::from_samples(
-                    samples,
-                    current_index,
-                    end_index,
-                    ride_start_time,
-                ) {
+                if let Some(lap) =
+                    LapData::from_samples(samples, current_index, end_index, ride_start_time)
+                {
                     laps.push(lap);
                 }
             }

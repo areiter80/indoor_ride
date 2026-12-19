@@ -110,11 +110,7 @@ impl std::fmt::Display for TrainingPeaksApiError {
         if self.errors.is_empty() {
             write!(f, "{}", self.message)
         } else {
-            let details: Vec<String> = self
-                .errors
-                .iter()
-                .map(|e| format!("{}", e.code))
-                .collect();
+            let details: Vec<String> = self.errors.iter().map(|e| format!("{}", e.code)).collect();
             write!(f, "{} ({})", self.message, details.join(", "))
         }
     }
@@ -731,10 +727,8 @@ impl TrainingPeaksClient {
         }
 
         // Parse successful response
-        let athlete_response: TrainingPeaksAthleteResponse =
-            serde_json::from_str(&body).map_err(|e| {
-                SyncError::ApiError(format!("Failed to parse athlete response: {}", e))
-            })?;
+        let athlete_response: TrainingPeaksAthleteResponse = serde_json::from_str(&body)
+            .map_err(|e| SyncError::ApiError(format!("Failed to parse athlete response: {}", e)))?;
 
         tracing::info!(
             "Fetched TrainingPeaks athlete profile: {} {} (id: {})",
@@ -773,12 +767,7 @@ impl TrainingPeaksClient {
         // POST to TrainingPeaks' token revocation endpoint
         let url = format!("{}/oauth/deauthorize", self.oauth_base_url);
 
-        let response = self
-            .http_client
-            .post(url)
-            .bearer_auth(&token)
-            .send()
-            .await;
+        let response = self.http_client.post(url).bearer_auth(&token).send().await;
 
         // Always clear local token, even if the API call fails
         // This ensures the user can disconnect even with network issues
@@ -979,7 +968,10 @@ impl TrainingPeaksClient {
             .clone()
             .ok_or(SyncError::NotConfigured(SyncPlatform::TrainingPeaks))?;
 
-        tracing::debug!("Fetching TrainingPeaks workout details for ID {}", workout_id);
+        tracing::debug!(
+            "Fetching TrainingPeaks workout details for ID {}",
+            workout_id
+        );
 
         let url = format!("{}/workouts/{}", self.base_url, workout_id);
 
@@ -1049,9 +1041,8 @@ impl TrainingPeaksClient {
         }
 
         // Parse successful response - API returns a single workout object
-        let workout: TPWorkout = serde_json::from_str(&body).map_err(|e| {
-            SyncError::ApiError(format!("Failed to parse workout response: {}", e))
-        })?;
+        let workout: TPWorkout = serde_json::from_str(&body)
+            .map_err(|e| SyncError::ApiError(format!("Failed to parse workout response: {}", e)))?;
 
         tracing::info!(
             "Fetched workout details for TrainingPeaks workout {} ({})",
@@ -1316,9 +1307,7 @@ impl TPWorkout {
         let power_target = targets.iter().find(|t| t.target_type == "Power");
 
         match power_target {
-            Some(target) => {
-                self.extract_power_value_target(target, ftp, segment_type)
-            }
+            Some(target) => self.extract_power_value_target(target, ftp, segment_type),
             None => {
                 // No power target found, use defaults
                 Ok(self.default_power_for_segment(segment_type))
@@ -1331,24 +1320,15 @@ impl TPWorkout {
         match segment_type {
             SegmentType::Warmup => {
                 // Warmup: gradual increase from 40% to 75% FTP
-                PowerTarget::range(
-                    PowerTarget::percent_ftp(40),
-                    PowerTarget::percent_ftp(75),
-                )
+                PowerTarget::range(PowerTarget::percent_ftp(40), PowerTarget::percent_ftp(75))
             }
             SegmentType::Cooldown => {
                 // Cooldown: gradual decrease from 65% to 40% FTP
-                PowerTarget::range(
-                    PowerTarget::percent_ftp(65),
-                    PowerTarget::percent_ftp(40),
-                )
+                PowerTarget::range(PowerTarget::percent_ftp(65), PowerTarget::percent_ftp(40))
             }
             SegmentType::Ramp => {
                 // Ramp: default gradual increase
-                PowerTarget::range(
-                    PowerTarget::percent_ftp(50),
-                    PowerTarget::percent_ftp(100),
-                )
+                PowerTarget::range(PowerTarget::percent_ftp(50), PowerTarget::percent_ftp(100))
             }
             SegmentType::FreeRide => PowerTarget::PercentFtp { percent: 0 },
             _ => PowerTarget::PercentFtp { percent: 75 },
@@ -1489,14 +1469,14 @@ fn map_step_type_to_segment_type(step_type: &str) -> SegmentType {
 /// Returns (min_percent, max_percent) for the zone
 fn power_zone_to_percent_range(zone: u8) -> (u8, u8) {
     match zone {
-        1 => (0, 55),     // Active Recovery: <55%
-        2 => (55, 75),    // Endurance: 55-75%
-        3 => (75, 90),    // Tempo: 75-90%
-        4 => (90, 105),   // Threshold: 90-105%
-        5 => (105, 120),  // VO2max: 105-120%
-        6 => (120, 150),  // Anaerobic: 120-150%
-        7 => (150, 200),  // Neuromuscular: >150%
-        _ => (75, 90),    // Default to Tempo (Zone 3)
+        1 => (0, 55),    // Active Recovery: <55%
+        2 => (55, 75),   // Endurance: 55-75%
+        3 => (75, 90),   // Tempo: 75-90%
+        4 => (90, 105),  // Threshold: 90-105%
+        5 => (105, 120), // VO2max: 105-120%
+        6 => (120, 150), // Anaerobic: 120-150%
+        7 => (150, 200), // Neuromuscular: >150%
+        _ => (75, 90),   // Default to Tempo (Zone 3)
     }
 }
 
@@ -1809,7 +1789,9 @@ impl TrainingPeaksSyncManager {
     /// * `RateLimited` - If TrainingPeaks' rate limit was exceeded
     /// * `TokenExpired` - If the access token is invalid or expired
     /// * `NetworkError` - If a network error occurred
-    pub async fn sync_workouts(&self) -> Result<(Vec<ImportedWorkout>, WorkoutSyncResult), SyncError> {
+    pub async fn sync_workouts(
+        &self,
+    ) -> Result<(Vec<ImportedWorkout>, WorkoutSyncResult), SyncError> {
         let (start_date, end_date) = self.get_sync_date_range();
 
         tracing::info!(
@@ -1819,15 +1801,15 @@ impl TrainingPeaksSyncManager {
         );
 
         // Fetch workouts from TrainingPeaks
-        let tp_workouts = self.client.get_scheduled_workouts(start_date, end_date).await?;
+        let tp_workouts = self
+            .client
+            .get_scheduled_workouts(start_date, end_date)
+            .await?;
 
         let mut result = WorkoutSyncResult::new();
         result.workouts_fetched = tp_workouts.len();
 
-        tracing::debug!(
-            "Fetched {} workouts from TrainingPeaks",
-            tp_workouts.len()
-        );
+        tracing::debug!("Fetched {} workouts from TrainingPeaks", tp_workouts.len());
 
         let mut imported_workouts = Vec::new();
         let synced_ids = self.synced_workout_ids.read().await;
@@ -1854,9 +1836,14 @@ impl TrainingPeaksSyncManager {
 
                     // Parse scheduled date
                     let scheduled_date = NaiveDate::parse_from_str(
-                        &tp_workout.workout_day.split('T').next().unwrap_or(&tp_workout.workout_day),
+                        &tp_workout
+                            .workout_day
+                            .split('T')
+                            .next()
+                            .unwrap_or(&tp_workout.workout_day),
                         "%Y-%m-%d",
-                    ).ok();
+                    )
+                    .ok();
 
                     let imported = ImportedWorkout {
                         workout,
@@ -1877,10 +1864,9 @@ impl TrainingPeaksSyncManager {
                 }
                 Err(e) => {
                     result.conversion_errors += 1;
-                    result.errors.push(format!(
-                        "Failed to convert '{}': {}",
-                        tp_workout.title, e
-                    ));
+                    result
+                        .errors
+                        .push(format!("Failed to convert '{}': {}", tp_workout.title, e));
                     tracing::warn!(
                         "Failed to convert TrainingPeaks workout '{}': {}",
                         tp_workout.title,
@@ -1920,7 +1906,10 @@ impl TrainingPeaksSyncManager {
         );
 
         // Fetch workouts from TrainingPeaks
-        let tp_workouts = self.client.get_scheduled_workouts(start_date, end_date).await?;
+        let tp_workouts = self
+            .client
+            .get_scheduled_workouts(start_date, end_date)
+            .await?;
 
         let mut result = WorkoutSyncResult::new();
         result.workouts_fetched = tp_workouts.len();
@@ -1941,9 +1930,14 @@ impl TrainingPeaksSyncManager {
                     workout.source_format = Some(WorkoutFormat::TrainingPeaks);
 
                     let scheduled_date = NaiveDate::parse_from_str(
-                        &tp_workout.workout_day.split('T').next().unwrap_or(&tp_workout.workout_day),
+                        &tp_workout
+                            .workout_day
+                            .split('T')
+                            .next()
+                            .unwrap_or(&tp_workout.workout_day),
                         "%Y-%m-%d",
-                    ).ok();
+                    )
+                    .ok();
 
                     imported_workouts.push(ImportedWorkout {
                         workout,
@@ -1963,10 +1957,9 @@ impl TrainingPeaksSyncManager {
                 }
                 Err(e) => {
                     result.conversion_errors += 1;
-                    result.errors.push(format!(
-                        "Failed to convert '{}': {}",
-                        tp_workout.title, e
-                    ));
+                    result
+                        .errors
+                        .push(format!("Failed to convert '{}': {}", tp_workout.title, e));
                 }
             }
         }
@@ -1982,16 +1975,21 @@ impl TrainingPeaksSyncManager {
 
         let tp_workout = self.client.get_workout_details(workout_id).await?;
 
-        let mut workout = tp_workout.to_workout(self.config.ftp).map_err(|e| {
-            SyncError::ApiError(format!("Failed to convert workout: {}", e))
-        })?;
+        let mut workout = tp_workout
+            .to_workout(self.config.ftp)
+            .map_err(|e| SyncError::ApiError(format!("Failed to convert workout: {}", e)))?;
 
         workout.source_format = Some(WorkoutFormat::TrainingPeaks);
 
         let scheduled_date = NaiveDate::parse_from_str(
-            &tp_workout.workout_day.split('T').next().unwrap_or(&tp_workout.workout_day),
+            &tp_workout
+                .workout_day
+                .split('T')
+                .next()
+                .unwrap_or(&tp_workout.workout_day),
             "%Y-%m-%d",
-        ).ok();
+        )
+        .ok();
 
         Ok(ImportedWorkout {
             workout,
@@ -2283,7 +2281,7 @@ mod tests {
         data[5] = 0x00;
         data[6] = 0x00;
         data[7] = 0x00; // Data size MSB
-        // ".FIT" signature at bytes 8-11
+                        // ".FIT" signature at bytes 8-11
         data[8] = b'.';
         data[9] = b'F';
         data[10] = b'I';
@@ -2317,9 +2315,7 @@ mod tests {
     fn test_validate_fit_file_too_small() {
         let tiny_data = vec![0u8; 5];
         let result = TrainingPeaksClient::validate_fit_file(&tiny_data);
-        assert!(
-            matches!(result, Err(SyncError::InvalidFitFile(msg)) if msg.contains("too small"))
-        );
+        assert!(matches!(result, Err(SyncError::InvalidFitFile(msg)) if msg.contains("too small")));
     }
 
     #[test]
@@ -2340,7 +2336,7 @@ mod tests {
     fn test_validate_fit_file_missing_signature() {
         let mut data = vec![0u8; 16];
         data[0] = 14; // Header size
-        // Missing ".FIT" signature - just zeros
+                      // Missing ".FIT" signature - just zeros
         let result = TrainingPeaksClient::validate_fit_file(&data);
         assert!(matches!(result, Err(SyncError::InvalidFitFile(msg)) if msg.contains("signature")));
     }
@@ -2354,9 +2350,7 @@ mod tests {
         data[10] = b'I';
         data[11] = b'T';
         let result = TrainingPeaksClient::validate_fit_file(&data);
-        assert!(
-            matches!(result, Err(SyncError::InvalidFitFile(msg)) if msg.contains("truncated"))
-        );
+        assert!(matches!(result, Err(SyncError::InvalidFitFile(msg)) if msg.contains("truncated")));
     }
 
     // ========================================================================
@@ -2368,15 +2362,23 @@ mod tests {
         assert!(TrainingPeaksClient::is_duplicate_error(
             "The activity appears to be a duplicate."
         ));
-        assert!(TrainingPeaksClient::is_duplicate_error("Activity already exists"));
+        assert!(TrainingPeaksClient::is_duplicate_error(
+            "Activity already exists"
+        ));
         assert!(TrainingPeaksClient::is_duplicate_error(
             "This file has already uploaded"
         ));
-        assert!(TrainingPeaksClient::is_duplicate_error("DUPLICATE activity detected"));
+        assert!(TrainingPeaksClient::is_duplicate_error(
+            "DUPLICATE activity detected"
+        ));
 
         // Should not match non-duplicate errors
-        assert!(!TrainingPeaksClient::is_duplicate_error("Invalid file format"));
-        assert!(!TrainingPeaksClient::is_duplicate_error("Rate limit exceeded"));
+        assert!(!TrainingPeaksClient::is_duplicate_error(
+            "Invalid file format"
+        ));
+        assert!(!TrainingPeaksClient::is_duplicate_error(
+            "Rate limit exceeded"
+        ));
         assert!(!TrainingPeaksClient::is_duplicate_error("Server error"));
     }
 
@@ -2480,7 +2482,10 @@ mod tests {
 
         assert!(workout.structure.is_some());
         let structure = workout.structure.unwrap();
-        assert_eq!(structure.primary_intensity_metric, Some("Power".to_string()));
+        assert_eq!(
+            structure.primary_intensity_metric,
+            Some("Power".to_string())
+        );
         assert_eq!(structure.steps.len(), 2);
         assert_eq!(structure.steps[0].step_type, "Warmup");
         assert_eq!(structure.steps[1].step_type, "Interval");
@@ -2586,7 +2591,10 @@ mod tests {
             crate::workouts::types::SegmentType::Warmup
         );
         assert_eq!(workout.segments[0].duration_seconds, 600);
-        assert_eq!(workout.segments[0].text_event, Some("Easy spin".to_string()));
+        assert_eq!(
+            workout.segments[0].text_event,
+            Some("Easy spin".to_string())
+        );
 
         // Check interval segment
         assert_eq!(
@@ -2684,19 +2692,13 @@ mod tests {
         // Verify repeat structure (segments 1, 3, 5, 7, 9 should be intervals)
         for i in (1..11).step_by(2) {
             assert_eq!(workout.segments[i].duration_seconds, 180);
-            assert_eq!(
-                workout.segments[i].text_event,
-                Some("VO2max".to_string())
-            );
+            assert_eq!(workout.segments[i].text_event, Some("VO2max".to_string()));
         }
 
         // Segments 2, 4, 6, 8, 10 should be recovery
         for i in (2..11).step_by(2) {
             assert_eq!(workout.segments[i].duration_seconds, 180);
-            assert_eq!(
-                workout.segments[i].text_event,
-                Some("Recovery".to_string())
-            );
+            assert_eq!(workout.segments[i].text_event, Some("Recovery".to_string()));
         }
     }
 
@@ -2793,10 +2795,7 @@ mod tests {
 
         let result = tp_workout.to_workout(Some(250));
         assert!(result.is_err());
-        assert!(result
-            .unwrap_err()
-            .message
-            .contains("no valid segments"));
+        assert!(result.unwrap_err().message.contains("no valid segments"));
     }
 
     #[test]
@@ -3378,7 +3377,7 @@ mod http_mocked_tests {
         data[5] = 0x00;
         data[6] = 0x00;
         data[7] = 0x00; // Data size MSB
-        // ".FIT" signature at bytes 8-11
+                        // ".FIT" signature at bytes 8-11
         data[8] = b'.';
         data[9] = b'F';
         data[10] = b'I';
@@ -3445,7 +3444,9 @@ mod http_mocked_tests {
         let ride_id = Uuid::new_v4();
         let fit_data = create_valid_fit_data();
 
-        let result = client.upload_activity(&ride_id, &fit_data, None, None).await;
+        let result = client
+            .upload_activity(&ride_id, &fit_data, None, None)
+            .await;
 
         assert!(matches!(result, Err(SyncError::RateLimited)));
     }
@@ -3466,7 +3467,9 @@ mod http_mocked_tests {
         let ride_id = Uuid::new_v4();
         let fit_data = create_valid_fit_data();
 
-        let result = client.upload_activity(&ride_id, &fit_data, None, None).await;
+        let result = client
+            .upload_activity(&ride_id, &fit_data, None, None)
+            .await;
 
         assert!(matches!(result, Err(SyncError::TokenExpired)));
     }
@@ -3495,11 +3498,11 @@ mod http_mocked_tests {
         let ride_id = Uuid::new_v4();
         let fit_data = create_valid_fit_data();
 
-        let result = client.upload_activity(&ride_id, &fit_data, None, None).await;
+        let result = client
+            .upload_activity(&ride_id, &fit_data, None, None)
+            .await;
 
-        assert!(
-            matches!(result, Err(SyncError::UploadFailed(msg)) if msg.contains("Bad Request"))
-        );
+        assert!(matches!(result, Err(SyncError::UploadFailed(msg)) if msg.contains("Bad Request")));
     }
 
     #[tokio::test]
@@ -3524,7 +3527,9 @@ mod http_mocked_tests {
         let ride_id = Uuid::new_v4();
         let fit_data = create_valid_fit_data();
 
-        let result = client.upload_activity(&ride_id, &fit_data, None, None).await;
+        let result = client
+            .upload_activity(&ride_id, &fit_data, None, None)
+            .await;
 
         assert!(matches!(
             result,
@@ -4057,8 +4062,14 @@ mod http_mocked_tests {
         assert!(workout.structure.is_some());
 
         let structure = workout.structure.as_ref().unwrap();
-        assert_eq!(structure.primary_length_metric, Some("Duration".to_string()));
-        assert_eq!(structure.primary_intensity_metric, Some("Power".to_string()));
+        assert_eq!(
+            structure.primary_length_metric,
+            Some("Duration".to_string())
+        );
+        assert_eq!(
+            structure.primary_intensity_metric,
+            Some("Power".to_string())
+        );
         assert_eq!(structure.steps.len(), 2);
 
         assert_eq!(structure.steps[0].step_type, "Warmup");
@@ -4164,8 +4175,14 @@ mod http_mocked_tests {
         // Verify structure
         assert!(workout.structure.is_some());
         let structure = workout.structure.unwrap();
-        assert_eq!(structure.primary_length_metric, Some("Duration".to_string()));
-        assert_eq!(structure.primary_intensity_metric, Some("Power".to_string()));
+        assert_eq!(
+            structure.primary_length_metric,
+            Some("Duration".to_string())
+        );
+        assert_eq!(
+            structure.primary_intensity_metric,
+            Some("Power".to_string())
+        );
         assert_eq!(structure.steps.len(), 4);
 
         // Verify steps
@@ -4200,9 +4217,7 @@ mod http_mocked_tests {
 
         let result = client.get_workout_details(99999).await;
 
-        assert!(
-            matches!(result, Err(SyncError::ApiError(msg)) if msg.contains("not found"))
-        );
+        assert!(matches!(result, Err(SyncError::ApiError(msg)) if msg.contains("not found")));
     }
 
     #[tokio::test]
@@ -4736,7 +4751,9 @@ mod http_mocked_tests {
         ));
         client.set_access_token("test_token".to_string()).await;
 
-        let config = WorkoutSyncConfig::with_ftp(250).lookahead_days(7).lookback_days(1);
+        let config = WorkoutSyncConfig::with_ftp(250)
+            .lookahead_days(7)
+            .lookback_days(1);
         let manager = TrainingPeaksSyncManager::new(client, config);
 
         let result = manager.sync_workouts().await;
@@ -4872,7 +4889,10 @@ mod http_mocked_tests {
 
         assert_eq!(imported.external_id, 3001);
         assert_eq!(imported.workout.name, "Recovery Spin");
-        assert_eq!(imported.workout.source_format, Some(WorkoutFormat::TrainingPeaks));
+        assert_eq!(
+            imported.workout.source_format,
+            Some(WorkoutFormat::TrainingPeaks)
+        );
         assert_eq!(imported.planned_tss, Some(25.0));
         assert_eq!(imported.planned_if, Some(0.55));
         assert_eq!(

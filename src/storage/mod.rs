@@ -15,8 +15,8 @@ pub mod social_store;
 pub mod sync_store;
 pub mod xp_store;
 
-pub use analytics_store::AnalyticsStore;
 pub use crate::companion::types::CompanionConfig;
+pub use analytics_store::AnalyticsStore;
 pub use config::{AppConfig, DashboardLayout, MetricType, Theme, UiSettings, Units, UserProfile};
 pub use database::{Database, DatabaseError};
 pub use hardware_store::{
@@ -24,15 +24,15 @@ pub use hardware_store::{
     StoredDualProtocolBinding, StoredFanProfile, StoredHidDevice, StoredPlatformSync,
     StoredSyncRecord as HwStoredSyncRecord, StoredVideoSync,
 };
-pub use sync_store::{
-    delete_fit_from_queue, get_upload_queue_dir, load_fit_from_queue, save_fit_for_queue,
-    StoredSyncRecord, StoredUploadQueueEntry, SyncRecordStatus, SyncStore,
-    TrainingPeaksWorkoutSyncConfig, TrainingPeaksWorkoutSyncEntry, TrainingPeaksWorkoutSyncSummary,
-};
 pub use ml_store::{CachedPrediction, FatigueStateRecord, MlStore, WorkoutRecommendationRecord};
 pub use social_store::{
     ActivitySummary, ChatMessageRecord, Club, ClubMembership, GroupRideParticipant,
     GroupRideRecord, Rider, SocialStore,
+};
+pub use sync_store::{
+    delete_fit_from_queue, get_upload_queue_dir, load_fit_from_queue, save_fit_for_queue,
+    StoredSyncRecord, StoredUploadQueueEntry, SyncRecordStatus, SyncStore,
+    TrainingPeaksWorkoutSyncConfig, TrainingPeaksWorkoutSyncEntry, TrainingPeaksWorkoutSyncSummary,
 };
 
 // Competitive features storage (Feature 010)

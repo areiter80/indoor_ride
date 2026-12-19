@@ -757,24 +757,16 @@ impl VoiceFeedback {
 
         std::thread::spawn(move || {
             let result = match event {
-                VoiceFeedbackEvent::WakeWordDetected => {
-                    play_wake_word_tone(&backend, volume)
-                }
+                VoiceFeedbackEvent::WakeWordDetected => play_wake_word_tone(&backend, volume),
                 VoiceFeedbackEvent::CommandRecognized => {
                     play_command_recognized_tone(&backend, volume)
                 }
-                VoiceFeedbackEvent::CommandFailed => {
-                    play_command_failed_tone(&backend, volume)
-                }
+                VoiceFeedbackEvent::CommandFailed => play_command_failed_tone(&backend, volume),
                 VoiceFeedbackEvent::ListeningStarted => {
                     play_listening_started_tone(&backend, volume)
                 }
-                VoiceFeedbackEvent::ListeningEnded => {
-                    play_listening_ended_tone(&backend, volume)
-                }
-                VoiceFeedbackEvent::CooldownBlocked => {
-                    play_cooldown_blocked_tone(&backend, volume)
-                }
+                VoiceFeedbackEvent::ListeningEnded => play_listening_ended_tone(&backend, volume),
+                VoiceFeedbackEvent::CooldownBlocked => play_cooldown_blocked_tone(&backend, volume),
             };
 
             if let Err(e) = result {
@@ -801,7 +793,10 @@ fn play_wake_word_tone(backend: &RodioAudioBackend, volume: f32) -> Result<(), B
     Ok(())
 }
 
-fn play_command_recognized_tone(backend: &RodioAudioBackend, volume: f32) -> Result<(), BackendError> {
+fn play_command_recognized_tone(
+    backend: &RodioAudioBackend,
+    volume: f32,
+) -> Result<(), BackendError> {
     backend.play_tone_with_volume(
         frequencies::COMMAND_RECOGNIZED,
         Duration::from_millis(durations::COMMAND_RECOGNIZED),
@@ -825,7 +820,10 @@ fn play_command_failed_tone(backend: &RodioAudioBackend, volume: f32) -> Result<
     Ok(())
 }
 
-fn play_listening_started_tone(backend: &RodioAudioBackend, volume: f32) -> Result<(), BackendError> {
+fn play_listening_started_tone(
+    backend: &RodioAudioBackend,
+    volume: f32,
+) -> Result<(), BackendError> {
     backend.play_tone_with_volume(
         frequencies::LISTENING_START,
         Duration::from_millis(durations::LISTENING_TONE),
@@ -843,7 +841,10 @@ fn play_listening_ended_tone(backend: &RodioAudioBackend, volume: f32) -> Result
     Ok(())
 }
 
-fn play_cooldown_blocked_tone(backend: &RodioAudioBackend, volume: f32) -> Result<(), BackendError> {
+fn play_cooldown_blocked_tone(
+    backend: &RodioAudioBackend,
+    volume: f32,
+) -> Result<(), BackendError> {
     backend.play_tone_with_volume(
         frequencies::COOLDOWN_BLOCKED,
         Duration::from_millis(durations::COOLDOWN_BLOCKED),
@@ -960,7 +961,11 @@ mod tests {
         // Wake word feedback: 2 notes + 1 pause
         let total = durations::WAKE_WORD_NOTE * 2 + durations::WAKE_WORD_PAUSE;
         // Should be under 300ms for quick feedback
-        assert!(total < 300, "Wake word feedback is {}ms, should be < 300ms", total);
+        assert!(
+            total < 300,
+            "Wake word feedback is {}ms, should be < 300ms",
+            total
+        );
     }
 
     #[test]
@@ -968,7 +973,11 @@ mod tests {
         // Command failed feedback: 2 notes + 1 pause
         let total = durations::COMMAND_FAILED_NOTE * 2 + durations::COMMAND_FAILED_PAUSE;
         // Should be under 400ms
-        assert!(total < 400, "Command failed feedback is {}ms, should be < 400ms", total);
+        assert!(
+            total < 400,
+            "Command failed feedback is {}ms, should be < 400ms",
+            total
+        );
     }
 
     // ========================================================================

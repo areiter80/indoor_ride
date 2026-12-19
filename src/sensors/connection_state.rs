@@ -300,7 +300,11 @@ impl ConnectionStateMachine {
         if self.config.max_reconnect_attempts == 0 {
             None // Unlimited
         } else {
-            Some(self.config.max_reconnect_attempts.saturating_sub(self.reconnect_attempts))
+            Some(
+                self.config
+                    .max_reconnect_attempts
+                    .saturating_sub(self.reconnect_attempts),
+            )
         }
     }
 
@@ -406,7 +410,11 @@ impl ConnectionStateMachine {
     }
 
     /// Apply a validated transition to the state machine.
-    fn apply_transition(&mut self, transition: StateTransition, new_state: ConnectionLifecycleState) {
+    fn apply_transition(
+        &mut self,
+        transition: StateTransition,
+        new_state: ConnectionLifecycleState,
+    ) {
         let old_state = self.state;
         let now = Instant::now();
 
@@ -514,7 +522,10 @@ impl ConnectionStateStats {
         match self.current_state {
             ConnectionLifecycleState::Disconnected => {
                 if self.is_reconnection_exhausted {
-                    format!("Disconnected (gave up after {} attempts)", self.reconnect_attempts)
+                    format!(
+                        "Disconnected (gave up after {} attempts)",
+                        self.reconnect_attempts
+                    )
                 } else {
                     "Disconnected".to_string()
                 }
@@ -529,19 +540,14 @@ impl ConnectionStateStats {
                     "Connected".to_string()
                 }
             }
-            ConnectionLifecycleState::Reconnecting => {
-                match self.remaining_attempts {
-                    Some(remaining) => format!(
-                        "Reconnecting (attempt {}, {} remaining)",
-                        self.reconnect_attempts + 1,
-                        remaining
-                    ),
-                    None => format!(
-                        "Reconnecting (attempt {})",
-                        self.reconnect_attempts + 1
-                    ),
-                }
-            }
+            ConnectionLifecycleState::Reconnecting => match self.remaining_attempts {
+                Some(remaining) => format!(
+                    "Reconnecting (attempt {}, {} remaining)",
+                    self.reconnect_attempts + 1,
+                    remaining
+                ),
+                None => format!("Reconnecting (attempt {})", self.reconnect_attempts + 1),
+            },
         }
     }
 }
@@ -576,10 +582,12 @@ impl ConnectionStateManager {
     pub fn get_or_create(&mut self, device_id: &str) -> &mut ConnectionStateMachine {
         self.machines
             .entry(device_id.to_string())
-            .or_insert_with(|| ConnectionStateMachine::with_config(
-                device_id.to_string(),
-                self.default_config.clone(),
-            ))
+            .or_insert_with(|| {
+                ConnectionStateMachine::with_config(
+                    device_id.to_string(),
+                    self.default_config.clone(),
+                )
+            })
     }
 
     /// Get a state machine for a device if it exists.
@@ -593,11 +601,7 @@ impl ConnectionStateManager {
     }
 
     /// Apply a transition to a device's state machine.
-    pub fn transition(
-        &mut self,
-        device_id: &str,
-        transition: StateTransition,
-    ) -> TransitionResult {
+    pub fn transition(&mut self, device_id: &str, transition: StateTransition) -> TransitionResult {
         self.get_or_create(device_id).transition(transition)
     }
 

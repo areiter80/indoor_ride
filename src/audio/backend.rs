@@ -804,14 +804,12 @@ impl RodioAudioBackend {
 
     /// Load sound data from a specific file path
     fn load_sound_from_path(&self, path: &Path) -> Result<CachedSound, BackendError> {
-        let file = File::open(path).map_err(|e| {
-            BackendError::SoundFileNotFound(format!("{}: {}", path.display(), e))
-        })?;
+        let file = File::open(path)
+            .map_err(|e| BackendError::SoundFileNotFound(format!("{}: {}", path.display(), e)))?;
 
         let reader = BufReader::new(file);
-        let decoder = Decoder::new(reader).map_err(|e| {
-            BackendError::DecodeFailed(format!("{}: {}", path.display(), e))
-        })?;
+        let decoder = Decoder::new(reader)
+            .map_err(|e| BackendError::DecodeFailed(format!("{}: {}", path.display(), e)))?;
 
         let sample_rate = decoder.sample_rate();
         let channels = decoder.channels();
@@ -881,12 +879,10 @@ impl RodioAudioBackend {
         volume_override: Option<f32>,
     ) -> Result<(), BackendError> {
         let handle_guard = self.stream_handle.read().unwrap();
-        let handle = handle_guard
-            .as_ref()
-            .ok_or(BackendError::NotInitialized)?;
+        let handle = handle_guard.as_ref().ok_or(BackendError::NotInitialized)?;
 
-        let sink = Sink::try_new(handle)
-            .map_err(|e| BackendError::PlaybackFailed(e.to_string()))?;
+        let sink =
+            Sink::try_new(handle).map_err(|e| BackendError::PlaybackFailed(e.to_string()))?;
 
         // Create a source from the cached samples
         let source = CachedSoundSource::new(cached.clone());
@@ -962,12 +958,10 @@ impl RodioAudioBackend {
         }
 
         let handle_guard = self.stream_handle.read().unwrap();
-        let handle = handle_guard
-            .as_ref()
-            .ok_or(BackendError::NotInitialized)?;
+        let handle = handle_guard.as_ref().ok_or(BackendError::NotInitialized)?;
 
-        let sink = Sink::try_new(handle)
-            .map_err(|e| BackendError::PlaybackFailed(e.to_string()))?;
+        let sink =
+            Sink::try_new(handle).map_err(|e| BackendError::PlaybackFailed(e.to_string()))?;
 
         let volume = volume_override.unwrap_or_else(|| self.volume());
         let source = SineWave::new(frequency_hz)
@@ -1064,7 +1058,9 @@ impl Source for CachedSoundSource {
     fn total_duration(&self) -> Option<Duration> {
         let total_samples = self.samples.len() as u64;
         let samples_per_second = self.sample_rate as u64 * self.channels as u64;
-        Some(Duration::from_millis((total_samples * 1000) / samples_per_second))
+        Some(Duration::from_millis(
+            (total_samples * 1000) / samples_per_second,
+        ))
     }
 }
 
@@ -1174,7 +1170,10 @@ mod tests {
         );
         assert_eq!(Platform::MacOS.audio_backend_name(), "CoreAudio");
         assert_eq!(Platform::Linux.audio_backend_name(), "ALSA/PulseAudio");
-        assert_eq!(Platform::Unknown.audio_backend_name(), "Unknown audio backend");
+        assert_eq!(
+            Platform::Unknown.audio_backend_name(),
+            "Unknown audio backend"
+        );
     }
 
     #[test]

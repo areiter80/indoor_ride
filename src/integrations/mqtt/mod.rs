@@ -10,11 +10,23 @@ use thiserror::Error;
 use uuid::Uuid;
 
 // Re-export main types
-pub use client::{ConnectionState, DefaultMqttClient, FanTestResult, MqttClient, MqttTestResult, test_fan, test_mqtt_connection};
+pub use client::{
+    test_fan, test_mqtt_connection, ConnectionState, DefaultMqttClient, FanTestResult, MqttClient,
+    MqttTestResult,
+};
 pub use fan::{
-    DefaultFanController, FanController, FanProfile, FanProfileSettings, FanState, PayloadFormat,
     // Database helper functions
-    delete_fan_profile, load_active_fan_profile, load_fan_profiles, save_fan_profile, save_fan_profiles,
+    delete_fan_profile,
+    load_active_fan_profile,
+    load_fan_profiles,
+    save_fan_profile,
+    save_fan_profiles,
+    DefaultFanController,
+    FanController,
+    FanProfile,
+    FanProfileSettings,
+    FanState,
+    PayloadFormat,
 };
 
 // MqttCredentialStore is defined in this module (below)
@@ -181,8 +193,9 @@ impl MqttCredentialStore {
         host: &str,
     ) -> Result<keyring::Entry, MqttError> {
         let key = self.key_for_credentials(username, host);
-        keyring::Entry::new(&self.service_name, &key)
-            .map_err(|e| MqttError::CredentialError(format!("Failed to create keyring entry: {}", e)))
+        keyring::Entry::new(&self.service_name, &key).map_err(|e| {
+            MqttError::CredentialError(format!("Failed to create keyring entry: {}", e))
+        })
     }
 
     /// Store a password for the given username and host.
@@ -202,7 +215,11 @@ impl MqttCredentialStore {
             .set_password(password)
             .map_err(|e| MqttError::CredentialError(format!("Failed to store password: {}", e)))?;
 
-        tracing::debug!("Stored MQTT password for {}@{} in OS keyring", username, host);
+        tracing::debug!(
+            "Stored MQTT password for {}@{} in OS keyring",
+            username,
+            host
+        );
         Ok(())
     }
 
@@ -221,15 +238,28 @@ impl MqttCredentialStore {
 
         match entry.get_password() {
             Ok(password) => {
-                tracing::debug!("Retrieved MQTT password for {}@{} from OS keyring", username, host);
+                tracing::debug!(
+                    "Retrieved MQTT password for {}@{} from OS keyring",
+                    username,
+                    host
+                );
                 Ok(Some(password))
             }
             Err(keyring::Error::NoEntry) => {
-                tracing::debug!("No MQTT password found for {}@{} in OS keyring", username, host);
+                tracing::debug!(
+                    "No MQTT password found for {}@{} in OS keyring",
+                    username,
+                    host
+                );
                 Ok(None)
             }
             Err(e) => {
-                tracing::error!("Failed to retrieve MQTT password for {}@{}: {}", username, host, e);
+                tracing::error!(
+                    "Failed to retrieve MQTT password for {}@{}: {}",
+                    username,
+                    host,
+                    e
+                );
                 Err(MqttError::CredentialError(format!(
                     "Failed to retrieve password: {}",
                     e
@@ -248,7 +278,11 @@ impl MqttCredentialStore {
 
         match entry.delete_credential() {
             Ok(()) => {
-                tracing::debug!("Deleted MQTT password for {}@{} from OS keyring", username, host);
+                tracing::debug!(
+                    "Deleted MQTT password for {}@{} from OS keyring",
+                    username,
+                    host
+                );
                 Ok(())
             }
             Err(keyring::Error::NoEntry) => {
@@ -257,7 +291,12 @@ impl MqttCredentialStore {
                 Ok(())
             }
             Err(e) => {
-                tracing::error!("Failed to delete MQTT password for {}@{}: {}", username, host, e);
+                tracing::error!(
+                    "Failed to delete MQTT password for {}@{}: {}",
+                    username,
+                    host,
+                    e
+                );
                 Err(MqttError::CredentialError(format!(
                     "Failed to delete password: {}",
                     e

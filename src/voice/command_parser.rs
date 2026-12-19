@@ -413,10 +413,10 @@ pub fn levenshtein_distance(s1: &str, s2: &str) -> usize {
 
             curr_row[j] = std::cmp::min(
                 std::cmp::min(
-                    prev_row[j] + 1,      // deletion
-                    curr_row[j - 1] + 1,  // insertion
+                    prev_row[j] + 1,     // deletion
+                    curr_row[j - 1] + 1, // insertion
                 ),
-                prev_row[j - 1] + cost,   // substitution
+                prev_row[j - 1] + cost, // substitution
             );
         }
 
@@ -487,7 +487,10 @@ impl VoiceCommand {
                 // Get the confidence anyway for diagnostics
                 let fallback_parser = CommandParser::with_min_confidence(0.0);
                 match fallback_parser.parse_with_confidence(phrase) {
-                    Some(result) => (VoiceCommand::Unknown(phrase.to_lowercase()), result.confidence),
+                    Some(result) => (
+                        VoiceCommand::Unknown(phrase.to_lowercase()),
+                        result.confidence,
+                    ),
                     None => (VoiceCommand::Unknown(phrase.to_lowercase()), 0.0),
                 }
             }
@@ -620,9 +623,9 @@ mod tests {
         ];
 
         for (phrase, expected_command) in test_cases {
-            let result = parser.parse(phrase).unwrap_or_else(|| {
-                panic!("Failed to parse '{}' as a command", phrase)
-            });
+            let result = parser
+                .parse(phrase)
+                .unwrap_or_else(|| panic!("Failed to parse '{}' as a command", phrase));
             assert_eq!(
                 result.command, expected_command,
                 "Phrase '{}' expected {:?} but got {:?}",

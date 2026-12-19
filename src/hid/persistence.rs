@@ -74,10 +74,10 @@ pub fn config_to_stored_device(config: &HidDeviceConfig, user_id: Uuid) -> Store
         user_id,
         vendor_id: config.vendor_id,
         product_id: config.product_id,
-        serial_number: None, // Not stored in config
+        serial_number: None,                // Not stored in config
         device_type: "unknown".to_string(), // Could be derived from known devices
         name: config.name.clone(),
-        button_count: 0, // Could be derived from known devices
+        button_count: 0,    // Could be derived from known devices
         has_display: false, // Could be derived from known devices
         is_enabled: config.enabled,
         created_at: Utc::now().to_rfc3339(),
@@ -226,10 +226,7 @@ fn serialize_button_action(action: &ButtonAction) -> (String, Option<String>) {
         // Custom
         ButtonAction::Custom { command } => (
             "Custom".to_string(),
-            Some(
-                serde_json::json!({ "command": command })
-                    .to_string(),
-            ),
+            Some(serde_json::json!({ "command": command }).to_string()),
         ),
     }
 }
@@ -339,8 +336,7 @@ pub fn save_hid_config_to_db(
 
         // Save new mappings
         for mapping_config in &device_config.mappings {
-            let stored_mapping =
-                config_to_stored_mapping(mapping_config, device_config.device_id);
+            let stored_mapping = config_to_stored_mapping(mapping_config, device_config.device_id);
             store.save_button_mapping(&stored_mapping)?;
         }
     }
@@ -451,7 +447,12 @@ mod tests {
         for original in actions {
             let (action_type, params) = serialize_button_action(&original);
             let parsed = parse_button_action(&action_type, params.as_deref());
-            assert_eq!(parsed, Some(original.clone()), "Roundtrip failed for {:?}", original);
+            assert_eq!(
+                parsed,
+                Some(original.clone()),
+                "Roundtrip failed for {:?}",
+                original
+            );
         }
     }
 
@@ -575,9 +576,9 @@ mod tests {
         assert_eq!(config.mappings.len(), 3); // All 3 pedals mapped
 
         // Verify foot-friendly mapping (hands-free controls)
-        assert_eq!(config.mappings[0].action, ButtonAction::AddLapMarker);  // Left
-        assert_eq!(config.mappings[1].action, ButtonAction::PauseResume);   // Center
-        assert_eq!(config.mappings[2].action, ButtonAction::SkipInterval);  // Right
+        assert_eq!(config.mappings[0].action, ButtonAction::AddLapMarker); // Left
+        assert_eq!(config.mappings[1].action, ButtonAction::PauseResume); // Center
+        assert_eq!(config.mappings[2].action, ButtonAction::SkipInterval); // Right
     }
 
     #[test]

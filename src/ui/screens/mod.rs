@@ -50,19 +50,17 @@ pub use race_lobby::{RaceLobbyAction, RaceLobbyScreen};
 pub use rewards::{RewardsAction, RewardsScreen};
 pub use ride::{FanControlAction, RideScreen, RideView};
 pub use ride_detail::{ExportFormat as DetailExportFormat, RideDetailAction, RideDetailScreen};
-pub use ride_history::{DateFilter, RideHistoryAction, RideHistoryScreen, RideSyncStatus, SortOrder};
+pub use ride_history::{
+    DateFilter, RideHistoryAction, RideHistoryScreen, RideSyncStatus, SortOrder,
+};
 pub use ride_summary::{RideSummaryAction, RideSummaryScreen};
 pub use rider_profile::{RiderProfileAction, RiderProfileScreen};
 pub use route_browser::{RouteBrowserAction, RouteBrowserScreen, RouteSortOrder};
 pub use route_import::{RouteImportAction, RouteImportScreen};
 pub use sensor_setup::SensorSetupScreen;
 pub use settings::{SettingsAction, SettingsScreen, TestVoiceSettings};
-pub use settings_garmin::{
-    GarminConnectionState, GarminSettingsAction, GarminSettingsScreen,
-};
-pub use settings_strava::{
-    StravaConnectionState, StravaSettingsAction, StravaSettingsScreen,
-};
+pub use settings_garmin::{GarminConnectionState, GarminSettingsAction, GarminSettingsScreen};
+pub use settings_strava::{StravaConnectionState, StravaSettingsAction, StravaSettingsScreen};
 pub use settings_trainingpeaks::{
     SyncHistoryEntry, TrainingPeaksConnectionState, TrainingPeaksSettingsAction,
     TrainingPeaksSettingsScreen, WorkoutSyncStatus,

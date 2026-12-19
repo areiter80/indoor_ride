@@ -158,8 +158,7 @@ impl SensorCache {
 
         // Ensure parent directory exists
         if let Some(parent) = self.cache_path.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| CacheError::IoError(e.to_string()))?;
+            std::fs::create_dir_all(parent).map_err(|e| CacheError::IoError(e.to_string()))?;
         }
 
         let content = serde_json::to_string_pretty(self)

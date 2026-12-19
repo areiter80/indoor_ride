@@ -455,7 +455,12 @@ impl ProfileExporter {
         // Query avatar configuration
         let avatar = self.query_avatar(&conn, rider_id)?;
 
-        Ok(ProfileExport::new(rider_id, profile_data, ftp_history, avatar))
+        Ok(ProfileExport::new(
+            rider_id,
+            profile_data,
+            ftp_history,
+            avatar,
+        ))
     }
 
     /// Query the riders table for profile data.
@@ -521,7 +526,9 @@ impl ProfileExporter {
             let row = row_result.map_err(|e| ProfileExportError::DatabaseError(e.to_string()))?;
 
             let detected_at = DateTime::parse_from_rfc3339(&row.detected_at_str)
-                .map_err(|e| ProfileExportError::DatabaseError(format!("Invalid date format: {}", e)))?
+                .map_err(|e| {
+                    ProfileExportError::DatabaseError(format!("Invalid date format: {}", e))
+                })?
                 .with_timezone(&Utc);
 
             history.push(FtpHistoryEntry {
@@ -575,22 +582,20 @@ impl ProfileExporter {
         // Create parent directories if they don't exist
         if let Some(parent) = path.parent() {
             if !parent.as_os_str().is_empty() {
-                std::fs::create_dir_all(parent)
-                    .map_err(|e| ProfileExportError::IoError(format!(
+                std::fs::create_dir_all(parent).map_err(|e| {
+                    ProfileExportError::IoError(format!(
                         "Failed to create directory '{}': {}",
                         parent.display(),
                         e
-                    )))?;
+                    ))
+                })?;
             }
         }
 
         // Write the JSON to the file
-        std::fs::write(path, json)
-            .map_err(|e| ProfileExportError::IoError(format!(
-                "Failed to write file '{}': {}",
-                path.display(),
-                e
-            )))?;
+        std::fs::write(path, json).map_err(|e| {
+            ProfileExportError::IoError(format!("Failed to write file '{}': {}", path.display(), e))
+        })?;
 
         Ok(path.to_path_buf())
     }
@@ -726,7 +731,8 @@ impl ProfileExporter {
             }
         } else {
             // No existing profile with same rider_id - check for display name collision
-            let name_collision = self.find_rider_by_display_name(&conn, &export.profile.display_name)?;
+            let name_collision =
+                self.find_rider_by_display_name(&conn, &export.profile.display_name)?;
 
             if let Some(colliding_rider_id) = name_collision {
                 // Different rider_id but same display_name
@@ -1267,12 +1273,7 @@ mod tests {
             sharing_enabled: true,
         };
 
-        let export = ProfileExport::new(
-            Uuid::new_v4(),
-            profile,
-            vec![],
-            None,
-        );
+        let export = ProfileExport::new(Uuid::new_v4(), profile, vec![], None);
 
         assert_eq!(export.export_version, ProfileExport::CURRENT_VERSION);
         assert!(export.exported_at <= Utc::now());
@@ -1317,12 +1318,7 @@ mod tests {
             },
         ];
 
-        let export = ProfileExport::new(
-            Uuid::new_v4(),
-            profile,
-            ftp_history,
-            None,
-        );
+        let export = ProfileExport::new(Uuid::new_v4(), profile, ftp_history, None);
 
         assert_eq!(export.ftp_history.len(), 2);
         assert_eq!(export.ftp_history[0].ftp_watts, 250);
@@ -1347,12 +1343,7 @@ mod tests {
             helmet_color: Some("#000000".to_string()),
         };
 
-        let export = ProfileExport::new(
-            Uuid::new_v4(),
-            profile,
-            vec![],
-            Some(avatar),
-        );
+        let export = ProfileExport::new(Uuid::new_v4(), profile, vec![], Some(avatar));
 
         assert!(export.avatar.is_some());
         let avatar = export.avatar.unwrap();
@@ -1402,7 +1393,10 @@ mod tests {
             imported_name: "Imported".to_string(),
             existing_name: "Existing".to_string(),
         };
-        assert!(matches!(conflict, ProfileConflict::DisplayNameMismatch { .. }));
+        assert!(matches!(
+            conflict,
+            ProfileConflict::DisplayNameMismatch { .. }
+        ));
 
         // Test ExistingProfile
         let rider_id = Uuid::new_v4();
@@ -1526,7 +1520,10 @@ mod tests {
         let json = serde_json::to_string_pretty(&export).expect("Serialization should succeed");
 
         // Verify pretty-printing (contains newlines and indentation)
-        assert!(json.contains('\n'), "JSON should be pretty-printed with newlines");
+        assert!(
+            json.contains('\n'),
+            "JSON should be pretty-printed with newlines"
+        );
         assert!(json.contains("  "), "JSON should have indentation");
 
         // Verify all expected fields are present
@@ -2085,8 +2082,14 @@ mod tests {
 
         // Verify conflicts were created correctly
         assert_eq!(conflicts.len(), 3);
-        assert!(matches!(conflicts[0], ProfileConflict::ExistingProfile { .. }));
-        assert!(matches!(conflicts[1], ProfileConflict::DisplayNameMismatch { .. }));
+        assert!(matches!(
+            conflicts[0],
+            ProfileConflict::ExistingProfile { .. }
+        ));
+        assert!(matches!(
+            conflicts[1],
+            ProfileConflict::DisplayNameMismatch { .. }
+        ));
         assert!(matches!(conflicts[2], ProfileConflict::FtpMismatch { .. }));
     }
 
@@ -2151,8 +2154,14 @@ mod tests {
         });
 
         assert_eq!(conflicts.len(), 2);
-        assert!(matches!(conflicts[0], ProfileConflict::DisplayNameMismatch { .. }));
-        assert!(matches!(conflicts[1], ProfileConflict::ExistingProfile { .. }));
+        assert!(matches!(
+            conflicts[0],
+            ProfileConflict::DisplayNameMismatch { .. }
+        ));
+        assert!(matches!(
+            conflicts[1],
+            ProfileConflict::ExistingProfile { .. }
+        ));
     }
 
     #[test]
@@ -2635,7 +2644,8 @@ mod tests {
         };
 
         let export = ProfileExport::new(rider_id, profile, ftp_history, Some(avatar));
-        let json_content = serde_json::to_string_pretty(&export).expect("Serialization should work");
+        let json_content =
+            serde_json::to_string_pretty(&export).expect("Serialization should work");
 
         // Write to file
         let mut file = std::fs::File::create(&temp_file_path).expect("Failed to create temp file");

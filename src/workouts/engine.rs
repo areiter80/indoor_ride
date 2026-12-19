@@ -499,10 +499,7 @@ impl WorkoutEngine {
                 .text_event
                 .clone()
                 .unwrap_or_else(|| segment.segment_type.to_string());
-            let target_power = state
-                .segment_progress
-                .as_ref()
-                .map(|p| p.target_power);
+            let target_power = state.segment_progress.as_ref().map(|p| p.target_power);
             let is_recovery = segment.segment_type == SegmentType::Cooldown
                 || (segment
                     .text_event
@@ -911,7 +908,9 @@ mod tests {
         // Check that IntervalRestarted event was emitted
         let events = engine.take_events();
         assert!(
-            events.iter().any(|e| matches!(e, WorkoutEvent::IntervalRestarted { .. })),
+            events
+                .iter()
+                .any(|e| matches!(e, WorkoutEvent::IntervalRestarted { .. })),
             "Expected IntervalRestarted event"
         );
     }

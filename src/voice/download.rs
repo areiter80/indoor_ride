@@ -38,7 +38,7 @@ use sha2::{Digest, Sha256};
 use thiserror::Error;
 use tokio::sync::mpsc;
 
-use super::model_manager::{DEFAULT_MODEL_SHA256, DEFAULT_MODEL_URL, VoskModelError};
+use super::model_manager::{VoskModelError, DEFAULT_MODEL_SHA256, DEFAULT_MODEL_URL};
 
 /// Size of the read buffer for downloads (64KB).
 const DOWNLOAD_BUFFER_SIZE: usize = 64 * 1024;
@@ -237,9 +237,8 @@ impl ModelDownloader {
         while let Some(chunk_result) = stream.next().await {
             let chunk = chunk_result.map_err(|e| DownloadError::NetworkError(e.to_string()))?;
 
-            file.write_all(&chunk).map_err(|e| {
-                DownloadError::WriteFailed(format!("Failed to write chunk: {}", e))
-            })?;
+            file.write_all(&chunk)
+                .map_err(|e| DownloadError::WriteFailed(format!("Failed to write chunk: {}", e)))?;
 
             bytes_received += chunk.len() as u64;
 
@@ -308,7 +307,11 @@ impl ModelDownloader {
     /// Extract the zip file to a temporary directory.
     ///
     /// Returns the path to the extracted model directory.
-    pub fn extract_zip(&self, zip_path: &Path, extract_dir: &Path) -> Result<PathBuf, DownloadError> {
+    pub fn extract_zip(
+        &self,
+        zip_path: &Path,
+        extract_dir: &Path,
+    ) -> Result<PathBuf, DownloadError> {
         tracing::info!("Extracting {:?} to {:?}", zip_path, extract_dir);
 
         // Create extraction directory
@@ -477,7 +480,10 @@ impl ModelDownloader {
     /// Create a channel-based progress receiver for async progress tracking.
     ///
     /// Returns a callback that sends progress to the channel and the receiver.
-    pub fn create_progress_channel() -> (Arc<impl Fn(DownloadProgress) + Send + Sync>, mpsc::Receiver<DownloadProgress>) {
+    pub fn create_progress_channel() -> (
+        Arc<impl Fn(DownloadProgress) + Send + Sync>,
+        mpsc::Receiver<DownloadProgress>,
+    ) {
         let (tx, rx) = mpsc::channel::<DownloadProgress>(100);
         let callback = Arc::new(move |progress: DownloadProgress| {
             let _ = tx.try_send(progress);
@@ -575,10 +581,8 @@ mod tests {
 
     #[test]
     fn test_downloader_custom_url() {
-        let downloader = ModelDownloader::with_url_and_hash(
-            "https://example.com/model.zip",
-            "abc123",
-        );
+        let downloader =
+            ModelDownloader::with_url_and_hash("https://example.com/model.zip", "abc123");
         assert_eq!(downloader.download_url, "https://example.com/model.zip");
         assert_eq!(downloader.expected_sha256, "abc123");
     }
@@ -626,7 +630,10 @@ mod tests {
 
         // Verify should fail
         let result = downloader.verify_checksum(&file_path);
-        assert!(matches!(result, Err(DownloadError::ChecksumMismatch { .. })));
+        assert!(matches!(
+            result,
+            Err(DownloadError::ChecksumMismatch { .. })
+        ));
     }
 
     #[test]
@@ -644,10 +651,8 @@ mod tests {
         let expected_hash = hex::encode(hasher.finalize());
 
         // Create downloader with correct hash
-        let downloader = ModelDownloader::with_url_and_hash(
-            "https://example.com/model.zip",
-            &expected_hash,
-        );
+        let downloader =
+            ModelDownloader::with_url_and_hash("https://example.com/model.zip", &expected_hash);
 
         // Verify should succeed
         let result = downloader.verify_checksum(&file_path);
@@ -718,7 +723,10 @@ mod tests {
         let progress2 = rx.try_recv().unwrap();
         assert!(matches!(
             progress2,
-            DownloadProgress::Downloading { bytes_received: 100, .. }
+            DownloadProgress::Downloading {
+                bytes_received: 100,
+                ..
+            }
         ));
     }
 
@@ -788,7 +796,9 @@ mod tests {
 
         let progress = DownloadProgress::Error("test error".to_string());
         let cloned = progress.clone();
-        if let (DownloadProgress::Error(orig), DownloadProgress::Error(clone)) = (&progress, &cloned) {
+        if let (DownloadProgress::Error(orig), DownloadProgress::Error(clone)) =
+            (&progress, &cloned)
+        {
             assert_eq!(orig, clone);
         }
     }
@@ -880,10 +890,8 @@ mod tests {
         let expected_hash = hex::encode(hasher.finalize()).to_uppercase();
 
         // Create downloader with uppercase hash
-        let downloader = ModelDownloader::with_url_and_hash(
-            "https://example.com/model.zip",
-            &expected_hash,
-        );
+        let downloader =
+            ModelDownloader::with_url_and_hash("https://example.com/model.zip", &expected_hash);
 
         // Verify should succeed (case insensitive comparison)
         let result = downloader.verify_checksum(&file_path);
