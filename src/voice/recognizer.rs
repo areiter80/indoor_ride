@@ -727,7 +727,7 @@ fn _assert_send_sync() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
+
     use tempfile::TempDir;
 
     #[test]

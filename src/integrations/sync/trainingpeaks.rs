@@ -4681,8 +4681,6 @@ mod http_mocked_tests {
 
     #[tokio::test]
     async fn test_sync_manager_sync_workouts_success() {
-        use wiremock::matchers::query_param;
-
         let mock_server = MockServer::start().await;
 
         // Mock response with cycling and running workouts
@@ -4784,8 +4782,6 @@ mod http_mocked_tests {
 
     #[tokio::test]
     async fn test_sync_manager_tracks_already_synced() {
-        use wiremock::matchers::query_param;
-
         let mock_server = MockServer::start().await;
 
         let response_body = r#"[

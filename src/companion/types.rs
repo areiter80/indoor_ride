@@ -416,9 +416,9 @@ mod tests {
         };
         let json = serde_json::to_string(&config).unwrap();
         let parsed: CompanionConfig = serde_json::from_str(&json).unwrap();
-        assert_eq!(parsed.enabled, true);
+        assert!(parsed.enabled);
         assert_eq!(parsed.port, 8080);
-        assert_eq!(parsed.require_pin, false);
+        assert!(!parsed.require_pin);
         assert_eq!(parsed.session_timeout_secs, 7200);
         assert_eq!(parsed.max_connections, 10);
     }

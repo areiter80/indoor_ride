@@ -1129,10 +1129,10 @@ mod tests {
 
     #[test]
     fn test_retry_config_delay_increases() {
-        let config = RetryConfig::default().with_initial_delay(1000);
-        config.add_jitter; // Disable jitter for predictable test
+        let mut config = RetryConfig::default().with_initial_delay(1000);
+        config.add_jitter = false; // Disable jitter for predictable test
 
-        let delay0 = config.delay_for_attempt(0);
+        let _delay0 = config.delay_for_attempt(0);
         let delay1 = config.delay_for_attempt(1);
         let delay2 = config.delay_for_attempt(2);
 

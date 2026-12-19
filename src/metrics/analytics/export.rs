@@ -2019,7 +2019,7 @@ mod tests {
     fn test_training_load_export_to_csv_decimal_precision() {
         let days = vec![DailyLoadExport::new(
             NaiveDate::from_ymd_opt(2024, 6, 15).unwrap(),
-            100.123456, // Should be rounded to 2 decimal places
+            100.123_46, // Should be rounded to 2 decimal places
             75.5,       // Should show as 75.50
             80.999,     // Should be rounded to 81.00
             5.0,        // Should show as 5.00
@@ -4201,7 +4201,7 @@ mod tests {
     fn test_export_error_distinct_variants() {
         // Test that each error variant produces distinct messages
         let user_id = Uuid::new_v4();
-        let errors = vec![
+        let errors = [
             ExportError::UserNotFound(user_id),
             ExportError::InsufficientData("test message".to_string()),
             ExportError::SerializationFailed("test message".to_string()),
@@ -4359,7 +4359,11 @@ mod tests {
             }
 
             // Add CP model
-            let cp_model = CpModel::new(280, 18000, 0.96);
+            let cp_model = CpModel {
+                cp: 280,
+                w_prime: 18000,
+                r_squared: 0.96,
+            };
             store
                 .save_cp_model(user_id, &cp_model)
                 .expect("Failed to save CP model");
@@ -4376,7 +4380,16 @@ mod tests {
 
             // Add rider profile
             store
-                .save_rider_profile(user_id, RiderType::AllRounder, &PowerProfile::balanced())
+                .save_rider_profile(
+                    user_id,
+                    RiderType::AllRounder,
+                    &PowerProfile {
+                        neuromuscular: 150.0,
+                        anaerobic: 120.0,
+                        vo2max: 110.0,
+                        threshold: 100.0,
+                    },
+                )
                 .expect("Failed to save rider profile");
 
             // Set accepted FTP

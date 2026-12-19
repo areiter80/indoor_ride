@@ -1798,7 +1798,7 @@ mod tests {
     fn test_screen_isolation() {
         // Verify that two screens are independent
         let mut screen1 = GarminSettingsScreen::new();
-        let mut screen2 = GarminSettingsScreen::new();
+        let screen2 = GarminSettingsScreen::new();
 
         // Modify screen1
         screen1.set_connection_state(GarminConnectionState::Connected);

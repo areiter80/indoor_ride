@@ -1254,6 +1254,7 @@ pub enum PreferenceError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sensors::Protocol;
 
     fn make_ble_sensor(name: &str, sensor_type: SensorType) -> DiscoveredSensor {
         DiscoveredSensor {
@@ -1458,7 +1459,7 @@ mod tests {
         let result = detector.process_sensors(&sensors);
 
         assert_eq!(result.complete_bindings.len(), 2); // KICKR + TICKR
-        assert!(result.partial_bindings.len() >= 1); // Unknown PM
+        assert!(!result.partial_bindings.is_empty()); // Unknown PM
     }
 
     #[test]
@@ -1559,7 +1560,7 @@ mod tests {
             binding_id.is_none()
                 || detector
                     .get_binding(&binding_id.unwrap())
-                    .map_or(false, |b| b.confidence >= MatchConfidence::Medium)
+                    .is_some_and(|b| b.confidence >= MatchConfidence::Medium)
         );
     }
 }

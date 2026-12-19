@@ -3069,14 +3069,16 @@ mod tests {
             store.update_cache(SyncPlatform::Strava, true);
 
             // Check cache returns true
-            if let Ok(cache) = store.credentials_cache.lock() {
+            {
+                let cache = store.credentials_cache.lock().unwrap();
                 assert_eq!(cache.get(&SyncPlatform::Strava), Some(&true));
             }
 
             // Update to false
             store.update_cache(SyncPlatform::Strava, false);
 
-            if let Ok(cache) = store.credentials_cache.lock() {
+            {
+                let cache = store.credentials_cache.lock().unwrap();
                 assert_eq!(cache.get(&SyncPlatform::Strava), Some(&false));
             }
         }
@@ -3104,7 +3106,7 @@ mod tests {
                 .all(|c| c.is_lowercase() || c.is_numeric()));
 
             // All should be distinct
-            let keys = vec![&strava_key, &garmin_key, &tp_key, &intervals_key];
+            let keys = [&strava_key, &garmin_key, &tp_key, &intervals_key];
             let unique: std::collections::HashSet<_> = keys.iter().collect();
             assert_eq!(
                 keys.len(),

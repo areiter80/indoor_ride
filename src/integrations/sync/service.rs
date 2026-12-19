@@ -2825,7 +2825,7 @@ mod tests {
 
     #[test]
     fn test_garmin_rate_limit_retry_delay() {
-        use super::garmin::ErrorCategory;
+        use crate::integrations::sync::garmin::ErrorCategory;
 
         // Verify that rate limited errors have appropriate retry delay
         let rate_limit_delay = ErrorCategory::RateLimited.initial_retry_delay_secs();
@@ -2844,7 +2844,7 @@ mod tests {
 
     #[test]
     fn test_garmin_error_category_max_retries() {
-        use super::garmin::ErrorCategory;
+        use crate::integrations::sync::garmin::ErrorCategory;
 
         // Rate limited errors should have limited retries (wait and retry once)
         assert_eq!(ErrorCategory::RateLimited.max_retry_attempts(), 1);

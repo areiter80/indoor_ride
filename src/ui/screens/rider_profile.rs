@@ -1155,7 +1155,7 @@ mod tests {
     #[test]
     fn test_show_error() {
         let mut screen = RiderProfileScreen::new();
-        let error = ProfileExportError::ProfileNotFound;
+        let error = ProfileExportError::ProfileNotFound(uuid::Uuid::nil());
         screen.show_error(&error);
 
         match &screen.operation_status {

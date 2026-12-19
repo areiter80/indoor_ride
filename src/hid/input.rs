@@ -701,6 +701,7 @@ fn parse_generic_byte_per_button(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::hid::mapping::ButtonInputHandler;
 
     #[test]
     fn test_device_type_detection() {
@@ -1135,8 +1136,8 @@ mod tests {
 
     #[tokio::test]
     async fn test_button_handler_receives_events() {
-        use super::actions::ButtonAction;
-        use super::mapping::ButtonMapping;
+        use crate::hid::actions::ButtonAction;
+        use crate::hid::mapping::ButtonMapping;
 
         let handler = Arc::new(DefaultButtonInputHandler::new());
         let device_id = Uuid::new_v4();
@@ -1200,8 +1201,8 @@ mod tests {
 
     #[tokio::test]
     async fn test_learning_mode_ignores_mappings() {
-        use super::actions::ButtonAction;
-        use super::mapping::ButtonMapping;
+        use crate::hid::actions::ButtonAction;
+        use crate::hid::mapping::ButtonMapping;
 
         let handler = Arc::new(DefaultButtonInputHandler::new());
         let device_id = Uuid::new_v4();
@@ -1228,10 +1229,11 @@ mod tests {
         handler.process_event(event).await;
 
         // Should NOT receive any action event (learning mode takes priority)
-        match tokio::time::timeout(Duration::from_millis(50), action_rx.recv()).await {
-            Ok(_) => panic!("Should not receive action event during learning mode"),
-            Err(_) => {} // Expected timeout
-        }
+        let result = tokio::time::timeout(Duration::from_millis(50), action_rx.recv()).await;
+        assert!(
+            result.is_err(),
+            "Should not receive action event during learning mode"
+        );
 
         // Button should be learned instead
         assert_eq!(handler.get_learned_button(), Some(0));

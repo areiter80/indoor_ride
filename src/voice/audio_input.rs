@@ -1191,7 +1191,7 @@ mod tests {
         assert_eq!(state, copied);
 
         // Clone trait
-        let cloned = state.clone();
+        let cloned = state;
         assert_eq!(state, cloned);
 
         // Debug trait

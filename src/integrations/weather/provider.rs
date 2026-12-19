@@ -1827,6 +1827,7 @@ mod tests {
             override_enabled: true,
             override_condition: Some(WeatherCondition::Clear),
             override_temperature: Some(30.0),
+            city_name: None,
         };
         provider.configure(config);
 

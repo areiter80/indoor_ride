@@ -517,7 +517,6 @@ impl ConnectionHealthMonitor {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::thread::sleep;
 
     #[test]
     fn test_default_config() {

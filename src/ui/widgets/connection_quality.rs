@@ -592,7 +592,6 @@ fn rssi_to_color(rssi: i16) -> Color32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
 
     #[test]
     fn test_quality_colors_for_levels() {
