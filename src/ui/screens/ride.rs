@@ -20,6 +20,7 @@ use crate::ui::chart::{live_chart, ridden_segments, ride_chart, segments, Segmen
 use crate::ui::format::clock;
 use crate::ui::keys;
 use crate::ui::screens::ride_summary::summary_grid;
+use crate::ui::theme::big_numbers;
 use crate::ui::theme::ride::{
     ERROR_TEXT, NEUTRAL, TEXT, WARNING_TEXT, ZONE_BACKGROUNDS as ZONE_COLOURS,
 };
@@ -480,7 +481,8 @@ impl RideScreen {
             ui.horizontal_wrapped(|ui| {
                 let end = key_label(self.keys.key(RideKey::EndRide));
                 let text = format!("End the ride and save it? Press {end} again, or");
-                ui.label(RichText::new(text).size(small).color(WARNING_TEXT));
+                // White, not amber: amber is too faint on the zone 4 background.
+                ui.label(RichText::new(text).size(small).strong().color(TEXT));
                 if ui.add(button("End ride", small)).clicked() {
                     self.confirm_end = false;
                     actions.push(RideAction::End);
@@ -733,17 +735,23 @@ fn rounded(value: Option<f64>) -> String {
     value.map_or_else(|| "--".to_string(), |v| format!("{v:.0}"))
 }
 
-/// A button big enough to hit from the bike.
+/// A button big enough to hit from the bike, with a white edge that stands out on every
+/// zone colour.
 fn button(text: impl Into<String>, size: f32) -> Button<'static> {
     Button::new(WidgetText::from(RichText::new(text.into()).size(size)))
         .min_size(egui::vec2(size * 4.0, size * 2.0))
+        .stroke(egui::Stroke::new(2.0_f32, TEXT))
 }
 
 /// A label over a big number.
 fn tile(ui: &mut Ui, label: &str, value: &str, size: f32, label_size: f32) {
     ui.vertical_centered(|ui| {
         ui.label(RichText::new(label).size(label_size));
-        ui.label(RichText::new(value).size(size).monospace().strong());
+        ui.label(
+            RichText::new(value)
+                .font(egui::FontId::new(size, big_numbers()))
+                .strong(),
+        );
     });
 }
 

@@ -28,6 +28,7 @@ fontTools 4.69.1:
 ```
 fonttools varLib.instancer --update-name-table -o AtkinsonHyperlegibleNext-Regular.ttf 'AtkinsonHyperlegibleNext[wght].ttf' wght=400
 fonttools varLib.instancer --update-name-table -o AtkinsonHyperlegibleMono-Regular.ttf 'AtkinsonHyperlegibleMono[wght].ttf' wght=400
+fonttools varLib.instancer --update-name-table -o AtkinsonHyperlegibleMono-SemiBold.ttf 'AtkinsonHyperlegibleMono[wght].ttf' wght=600
 ```
 
-Nothing else was changed.
+The SemiBold copy is used only for the ride screen's big numbers. Nothing else was changed.

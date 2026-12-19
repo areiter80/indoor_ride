@@ -396,6 +396,13 @@ pub mod type_scale {
 
 const TEXT_FONT: &str = "Atkinson Hyperlegible Next";
 const NUMBER_FONT: &str = "Atkinson Hyperlegible Mono";
+const BIG_NUMBER_FONT: &str = "Atkinson Hyperlegible Mono SemiBold";
+
+/// The ride screen's big numbers: Atkinson Hyperlegible Mono at weight 600, so they read
+/// from the saddle.
+pub fn big_numbers() -> FontFamily {
+    FontFamily::Name(BIG_NUMBER_FONT.into())
+}
 
 /// The app's fonts (see `assets/fonts/SOURCE.md`), in front of egui's own, which stay as
 /// fallbacks for symbols such as arrows and check marks that these fonts don't have.
@@ -413,6 +420,15 @@ fn fonts() -> FontDefinitions {
             "../../assets/fonts/AtkinsonHyperlegibleMono-Regular.ttf"
         ))),
     );
+    fonts.font_data.insert(
+        BIG_NUMBER_FONT.to_owned(),
+        std::sync::Arc::new(FontData::from_static(include_bytes!(
+            "../../assets/fonts/AtkinsonHyperlegibleMono-SemiBold.ttf"
+        ))),
+    );
+    // The bold numbers fall back to the regular ones, then egui's, like the others.
+    let mut big = vec![BIG_NUMBER_FONT.to_owned()];
+    big.extend(fonts.families[&FontFamily::Monospace].iter().cloned());
     for (family, font) in [
         (FontFamily::Proportional, TEXT_FONT),
         (FontFamily::Monospace, NUMBER_FONT),
@@ -423,6 +439,8 @@ fn fonts() -> FontDefinitions {
             .or_default()
             .insert(0, font.to_owned());
     }
+    big.insert(1, NUMBER_FONT.to_owned());
+    fonts.families.insert(big_numbers(), big);
     fonts
 }
 
