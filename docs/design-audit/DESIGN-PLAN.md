@@ -115,6 +115,13 @@ Still open, all present before Phase 1:
 - **Why behaviour is unchanged:** hover text only; the enabled condition isn't touched. The new strings are new, so no test asserts them.
 - **Risk:** low. **Verify:** hover each disabled button in the screenshot run.
 
+### Phase 2 result (2026-12-19)
+Steps 2.1-2.4 are done, in three commits (2.1 and 2.2 together). All checks pass.
+- The helpers are in `src/ui/widgets.rs`. `primary_button` and `section_title` aren't used yet; Phase 3 uses them screen by screen.
+- Apart from `theme.rs`, nothing in `src/ui` sets a colour with `Color32::from_rgb`. In the light theme, warnings now use the darker amber and errors the darker red.
+- The 2.3 changes don't change anything on screen: before and after screenshots are pixel-identical. A unit test checks that the helpers reach AccessKit. VoiceOver itself still needs checking on the Mac.
+- The builder test that checks the problem line's colour now compares it with `visuals.error_fg_color` rather than the old constant. What it checks is the same.
+
 ---
 
 ## Phase 3: Screen by screen
