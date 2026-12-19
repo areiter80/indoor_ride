@@ -630,7 +630,8 @@ on Windows, macOS and Linux.
   never takes control back from another app. Starting or carrying on ramps ERG from the
   rider's power over the spiral ramp time. Settings: `[pedaling]`. A workout ride shows
   the whole workout under the big numbers, with a marker and 5-second power behind it.
-- **Status:** built; `docs/pedal-start-and-chart.md` is to be checked on the Mac.
+- **Status (2026-12-19):** done. Every step of `docs/pedal-start-and-chart.md` passed on the
+  Mac.
 
 ### Phase 10 — Optional extras
 - **OpenBikeControl** over Bluetooth instead of BikeControl's keyboard mode.

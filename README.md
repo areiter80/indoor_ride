@@ -26,7 +26,7 @@ plan-against-ride table and chart after each workout ride, an FTP history with
 suggestions from intervals.icu's eFTP, and a weekly planner that sends a week to the
 intervals.icu calendar), each checked on the Mac. Since then: rides wait for you to
 pedal, pause when you stop, and a workout ride shows its chart with where you are
-(`docs/pedal-start-and-chart.md`, to check on the Mac). Next: Phase 10, optional extras
+(`docs/pedal-start-and-chart.md`, checked on the Mac). Next: Phase 10, optional extras
 (OpenBikeControl, packaged builds). Rides are tested on macOS; Windows builds but is
 deferred.
 

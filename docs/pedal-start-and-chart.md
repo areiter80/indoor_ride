@@ -85,4 +85,4 @@ The rules are in `settings.toml` under `[pedaling]`: `wait_to_start`, `auto_paus
 
 ## Result
 
-Not yet checked.
+2026-12-19: every step passed on the Mac.
