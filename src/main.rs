@@ -40,6 +40,9 @@ fn main() {
     }
 }
 
+/// The app icon, drawn by `tools/make_icon.py`.
+const ICON: &[u8] = include_bytes!("../assets/icon.png");
+
 fn run_gui() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -48,10 +51,30 @@ fn run_gui() -> eframe::Result<()> {
             .with_title("Indoor Ride"),
         ..Default::default()
     };
+    // The Dock and window icon; the app still opens if it can't be read.
+    let options = match eframe::icon_data::from_png_bytes(ICON) {
+        Ok(icon) => eframe::NativeOptions {
+            viewport: options.viewport.with_icon(icon),
+            ..options
+        },
+        Err(e) => {
+            tracing::warn!("The app icon couldn't be read: {e}");
+            options
+        }
+    };
 
     eframe::run_native(
         "Indoor Ride",
         options,
         Box::new(|cc| Ok(Box::new(app::RustRideApp::new(cc)))),
     )
+}
+
+#[cfg(test)]
+mod icon_tests {
+    #[test]
+    fn the_app_icon_is_a_square_png() {
+        let icon = eframe::icon_data::from_png_bytes(super::ICON).unwrap();
+        assert_eq!((icon.width, icon.height), (512, 512));
+    }
 }
