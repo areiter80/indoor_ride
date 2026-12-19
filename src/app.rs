@@ -1652,11 +1652,16 @@ impl eframe::App for RustRideApp {
             ctx.request_repaint_after(Duration::from_secs(1));
         }
 
-        // The builder has its own Back, which asks before dropping unsaved changes.
+        // The builder and Settings handle Esc themselves: they ask before dropping
+        // unsaved changes.
         if ctx.input(|i| i.key_pressed(egui::Key::Escape))
             && !matches!(
                 self.current_screen,
-                Screen::Home | Screen::Ride | Screen::DataFolder | Screen::Builder
+                Screen::Home
+                    | Screen::Ride
+                    | Screen::DataFolder
+                    | Screen::Builder
+                    | Screen::Settings
             )
         {
             self.navigate(Screen::Home);

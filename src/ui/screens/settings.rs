@@ -13,7 +13,9 @@ use crate::storage::config::{Theme, Units, UserProfile};
 use crate::storage::ftp_history::FtpChange;
 use crate::storage::key_map::key_label;
 use crate::storage::settings::{KeySettings, RideKey};
-use crate::ui::widgets::{accessible_name, error_text, heading, live, primary_button, section};
+use crate::ui::widgets::{
+    accessible_name, error_text, heading, live, primary_button, section, warning_text,
+};
 
 /// What the user did on the settings screen this frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -186,6 +188,8 @@ pub struct SettingsScreen {
     pub ai_key: Option<KeyPanel>,
     /// `ftp-history.csv`, newest last, or why it couldn't be read; set by the app
     pub ftp_history: Result<Vec<FtpChange>, String>,
+    /// Back or Esc was pressed with unsaved changes: ask before leaving
+    confirm_leave: bool,
 }
 
 impl SettingsScreen {
@@ -201,6 +205,41 @@ impl SettingsScreen {
             ai_enabled,
             ai_key: None,
             ftp_history: Ok(Vec::new()),
+            confirm_leave: false,
+        }
+    }
+
+    /// Whether anything on the form differs from what was last saved.
+    pub fn has_changes(&self) -> bool {
+        let (a, b) = (&self.draft, &self.original);
+        self.ai_enabled != self.ai_saved
+            || a.name != b.name
+            || a.ftp != b.ftp
+            || a.max_hr != b.max_hr
+            || a.resting_hr != b.resting_hr
+            || a.weight_kg != b.weight_kg
+            || a.units != b.units
+            || a.theme != b.theme
+    }
+
+    /// Back or Esc: leave, or ask first if something is unsaved.
+    pub fn request_close(&mut self) -> SettingsAction {
+        if self.has_changes() {
+            self.confirm_leave = true;
+            SettingsAction::None
+        } else {
+            SettingsAction::Cancel
+        }
+    }
+
+    /// Check the draft and save it, or show why it can't be saved.
+    fn try_save(&mut self) -> SettingsAction {
+        match self.validate() {
+            Ok(()) => SettingsAction::Save,
+            Err(message) => {
+                self.error = Some(message);
+                SettingsAction::None
+            }
         }
     }
 
@@ -224,6 +263,7 @@ impl SettingsScreen {
         self.draft = self.original.clone();
         self.ai_saved = self.ai_enabled;
         self.error = None;
+        self.confirm_leave = false;
     }
 
     /// Throw away unsaved edits.
@@ -231,6 +271,7 @@ impl SettingsScreen {
         self.draft = self.original.clone();
         self.ai_enabled = self.ai_saved;
         self.error = None;
+        self.confirm_leave = false;
     }
 
     /// Check the draft before saving.
@@ -251,6 +292,22 @@ impl SettingsScreen {
 
     /// Render the screen.
     pub fn show(&mut self, ui: &mut Ui) -> SettingsAction {
+        let mut header = SettingsAction::None;
+        ui.horizontal(|ui| {
+            if ui.button("⬅ Back").clicked() {
+                header = self.request_close();
+            }
+            heading(ui, "Settings");
+        });
+        ui.add_space(8.0);
+        // Esc answers the question if one is showing, as "Keep editing".
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            if self.confirm_leave {
+                self.confirm_leave = false;
+            } else {
+                header = self.request_close();
+            }
+        }
         // Save and Cancel stay in view under the scrolling settings.
         let bar = ui.spacing().interact_size.y + ui.spacing().item_spacing.y * 3.0 + 1.0;
         let mut action = ScrollArea::vertical()
@@ -263,18 +320,36 @@ impl SettingsScreen {
         if bar_action != SettingsAction::None {
             action = bar_action;
         }
+        if header != SettingsAction::None {
+            action = header;
+        }
         action
     }
 
-    /// Save and Cancel, the error that stopped a save, and the Esc hint.
+    /// Save and Cancel, the error that stopped a save, and the Esc hint; or, after Back
+    /// or Esc with unsaved changes, the question whether to save them.
     fn save_bar(&mut self, ui: &mut Ui) -> SettingsAction {
         let mut action = SettingsAction::None;
         ui.horizontal(|ui| {
-            if ui.add(primary_button(ui, "Save")).clicked() {
-                match self.validate() {
-                    Ok(()) => action = SettingsAction::Save,
-                    Err(message) => self.error = Some(message),
+            if self.confirm_leave {
+                ui.label(warning_text(ui, "Save your changes before leaving?"));
+                if ui.add(primary_button(ui, "Save")).clicked() {
+                    action = self.try_save();
                 }
+                if ui.button("Don't save").clicked() {
+                    self.reset();
+                    action = SettingsAction::Cancel;
+                }
+                if ui.button("Keep editing").clicked() {
+                    self.confirm_leave = false;
+                }
+                if let Some(error) = &self.error {
+                    ui.label(error_text(ui, error));
+                }
+                return;
+            }
+            if ui.add(primary_button(ui, "Save")).clicked() {
+                action = self.try_save();
             }
             if ui.button("Cancel").clicked() {
                 self.reset();
@@ -283,7 +358,9 @@ impl SettingsScreen {
             if let Some(error) = &self.error {
                 ui.label(error_text(ui, error));
             } else {
-                ui.label(RichText::new("Esc: back to Home without saving").weak());
+                ui.label(
+                    RichText::new("Esc: back to Home (asks first if anything is unsaved)").weak(),
+                );
             }
         });
         action
@@ -291,9 +368,6 @@ impl SettingsScreen {
 
     fn show_contents(&mut self, ui: &mut Ui) -> SettingsAction {
         let mut action = SettingsAction::None;
-
-        heading(ui, "Settings");
-        ui.add_space(12.0);
 
         egui::Grid::new("settings_profile")
             .num_columns(2)
@@ -587,6 +661,53 @@ mod tests {
     }
 
     #[test]
+    fn back_leaves_at_once_when_nothing_changed() {
+        let mut screen = SettingsScreen::new(UserProfile::default(), KeySettings::default(), false);
+        assert!(!screen.has_changes());
+        assert_eq!(screen.request_close(), SettingsAction::Cancel);
+    }
+
+    #[test]
+    fn back_asks_before_dropping_changes() {
+        let mut screen = SettingsScreen::new(UserProfile::default(), KeySettings::default(), false);
+        screen.draft.ftp += 10;
+        assert!(screen.has_changes());
+        assert_eq!(screen.request_close(), SettingsAction::None);
+        assert!(screen.confirm_leave);
+        // "Don't save" resets, and then nothing is unsaved.
+        screen.reset();
+        assert!(!screen.confirm_leave);
+        assert!(!screen.has_changes());
+    }
+
+    #[test]
+    fn turning_the_ai_switch_counts_as_a_change() {
+        let mut screen = SettingsScreen::new(UserProfile::default(), KeySettings::default(), false);
+        screen.ai_enabled = true;
+        assert!(screen.has_changes());
+    }
+
+    #[test]
+    fn esc_with_changes_shows_the_question() {
+        use crate::ui::render_check::{assert_shows, painted_text};
+
+        let mut screen = SettingsScreen::new(UserProfile::default(), KeySettings::default(), false);
+        screen.draft.ftp += 10;
+        screen.request_close();
+        let texts = painted_text(|ui| {
+            screen.show(ui);
+        });
+        for label in [
+            "Back",
+            "Save your changes before leaving?",
+            "Don't save",
+            "Keep editing",
+        ] {
+            assert_shows(&texts, label);
+        }
+    }
+
+    #[test]
     fn form_and_buttons_are_on_screen() {
         use crate::ui::render_check::{assert_shows, painted_text};
 
@@ -594,7 +715,7 @@ mod tests {
         let texts = painted_text(|ui| {
             screen.show(ui);
         });
-        for label in ["FTP", "Weight", "Theme", "Save", "Cancel"] {
+        for label in ["Back", "FTP", "Weight", "Theme", "Save", "Cancel"] {
             assert_shows(&texts, label);
         }
     }
