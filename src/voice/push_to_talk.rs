@@ -157,8 +157,7 @@ impl PushToTalkConfig {
 }
 
 /// State of the push-to-talk key.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PushToTalkState {
     /// Key is not pressed, not listening.
     #[default]
@@ -170,7 +169,6 @@ pub enum PushToTalkState {
     /// Key was released, processing final result.
     Releasing,
 }
-
 
 impl std::fmt::Display for PushToTalkState {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -389,9 +387,7 @@ impl PushToTalkHandler {
         let config = self.config.read().unwrap();
         let press_time = *self.press_time.read().unwrap();
 
-        let Some(press_time) = press_time else {
-            return None;
-        };
+        let press_time = press_time?;
 
         let hold_duration_ms = press_time.elapsed().as_millis() as u64;
         let current_state = *self.state.read().unwrap();

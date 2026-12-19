@@ -174,7 +174,10 @@ impl DynamicsDisplay {
             center.x + indicator_length * indicator_angle.cos(),
             center.y - indicator_length * indicator_angle.sin(),
         );
-        painter.line_segment([center, indicator_end], Stroke::new(3.0_f32, Color32::WHITE));
+        painter.line_segment(
+            [center, indicator_end],
+            Stroke::new(3.0_f32, Color32::WHITE),
+        );
 
         // Center dot
         painter.circle_filled(center, 5.0, Color32::WHITE);

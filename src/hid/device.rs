@@ -143,6 +143,7 @@ pub struct DefaultHidDeviceManager {
 
 /// Information needed to reconnect a device
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 struct DeviceReconnectInfo {
     vendor_id: u16,
     product_id: u16,

@@ -429,8 +429,7 @@ async fn handle_get_ride_history(
     );
 
     // Validate parameters
-    let limit = limit.min(100).max(1); // Clamp to 1-100
-    let offset = offset;
+    let limit = limit.clamp(1, 100);
 
     // Get database or return empty list if not available
     let db = match database {

@@ -16,8 +16,7 @@ use super::Screen;
 const STRAVA_ORANGE: Color32 = Color32::from_rgb(252, 82, 0);
 
 /// Connection state for Strava
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[derive(Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum StravaConnectionState {
     /// Not connected - show connect button
     #[default]
@@ -31,7 +30,6 @@ pub enum StravaConnectionState {
     /// Connection error
     Error(String),
 }
-
 
 /// Actions that can result from the Strava settings screen.
 #[derive(Debug, Clone, PartialEq)]

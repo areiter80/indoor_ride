@@ -241,6 +241,7 @@ impl CompanionServer {
     }
 
     /// Run the main accept loop for incoming connections.
+    #[allow(clippy::too_many_arguments)]
     async fn run_accept_loop(
         listener: TcpListener,
         mut command_rx: mpsc::Receiver<ServerCommand>,
@@ -864,7 +865,7 @@ fn get_network_interfaces() -> std::io::Result<Vec<(String, IpAddr)>> {
     #[cfg(unix)]
     {
         use std::ffi::CStr;
-        
+
         use std::ptr;
 
         extern "C" {

@@ -425,6 +425,7 @@ impl DefaultAudioEngine {
     }
 
     /// Get the highest priority item in the queue without removing it
+    #[allow(dead_code)]
     fn peek_highest_priority(&self) -> Option<AudioPriority> {
         let queue = self.queue.lock().unwrap();
         queue.peek().map(|entry| entry.item.priority)
@@ -638,7 +639,8 @@ impl DefaultAudioEngine {
                 let gap_duration = Duration::from_millis(timing_config.min_audio_gap_ms);
 
                 // Calculate remaining wait time
-                if let Some(last_end) = *self.last_playback_end.lock().unwrap() {
+                let last_end = *self.last_playback_end.lock().unwrap();
+                if let Some(last_end) = last_end {
                     let elapsed = last_end.elapsed();
                     if elapsed < gap_duration {
                         let remaining = gap_duration - elapsed;

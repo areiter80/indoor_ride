@@ -37,8 +37,7 @@ use crate::storage::config::{
 use uuid::Uuid;
 
 /// Status of an MQTT connection test.
-#[derive(Debug, Clone, PartialEq)]
-#[derive(Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub enum MqttTestStatus {
     /// No test has been run
     #[default]
@@ -61,10 +60,8 @@ pub enum MqttTestStatus {
     },
 }
 
-
 /// Status of a fan speed test cycle.
-#[derive(Debug, Clone, PartialEq)]
-#[derive(Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub enum FanTestStatus {
     /// No test has been run
     #[default]
@@ -92,10 +89,8 @@ pub enum FanTestStatus {
     },
 }
 
-
 /// Status of weather location auto-detection.
-#[derive(Debug, Clone, PartialEq)]
-#[derive(Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub enum GeolocationStatus {
     /// No detection has been run
     #[default]
@@ -118,10 +113,8 @@ pub enum GeolocationStatus {
     },
 }
 
-
 /// Status of weather API key operations.
-#[derive(Debug, Clone, PartialEq)]
-#[derive(Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub enum WeatherApiKeyStatus {
     /// No operation in progress
     #[default]
@@ -144,7 +137,6 @@ pub enum WeatherApiKeyStatus {
         timestamp: std::time::Instant,
     },
 }
-
 
 /// Settings screen state.
 pub struct SettingsScreen {

@@ -672,14 +672,12 @@ impl SyncNotificationWidget {
                         platform,
                         will_retry,
                         ..
+                    } if !will_retry && ui.small_button("Retry").clicked() => {
+                        action = SyncNotificationAction::Retry {
+                            ride_id: *ride_id,
+                            platform: *platform,
+                        };
                     }
-                        if !will_retry
-                            && ui.small_button("Retry").clicked() => {
-                                action = SyncNotificationAction::Retry {
-                                    ride_id: *ride_id,
-                                    platform: *platform,
-                                };
-                            }
                     _ => {}
                 }
 

@@ -45,7 +45,7 @@ impl SyncRecordStatus {
     }
 
     /// Parse from database string representation.
-    pub fn from_str(s: &str) -> Self {
+    pub fn from_db_str(s: &str) -> Self {
         match s.to_lowercase().as_str() {
             "pending" => SyncRecordStatus::Pending,
             "uploading" => SyncRecordStatus::Uploading,
@@ -900,7 +900,7 @@ impl<'a> SyncStore<'a> {
             ride_id: Uuid::parse_str(&row.get::<_, String>(2)?).unwrap_or_default(),
             external_activity_id: row.get(3)?,
             external_activity_url: None, // Not stored in current schema
-            status: SyncRecordStatus::from_str(&status_str),
+            status: SyncRecordStatus::from_db_str(&status_str),
             error_message: row.get(5)?,
             retry_count: 0, // Not stored in current schema, tracked via upload_queue
             uploaded_at: row.get(6)?,
@@ -1233,8 +1233,7 @@ impl<'a> SyncStore<'a> {
 
 /// Summary of TrainingPeaks workout sync status.
 /// Provides an overview of the current workout sync state.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct TrainingPeaksWorkoutSyncSummary {
     /// Total number of workouts synced from TrainingPeaks
     pub total_synced: usize,
@@ -1249,7 +1248,6 @@ pub struct TrainingPeaksWorkoutSyncSummary {
     /// Latest scheduled workout date in synced workouts
     pub latest_scheduled_date: Option<String>,
 }
-
 
 /// Individual TrainingPeaks workout sync entry.
 /// Represents a single workout that has been synced from TrainingPeaks.
@@ -2204,28 +2202,28 @@ mod tests {
     #[test]
     fn test_sync_record_status_from_str() {
         assert_eq!(
-            SyncRecordStatus::from_str("pending"),
+            SyncRecordStatus::from_db_str("pending"),
             SyncRecordStatus::Pending
         );
         assert_eq!(
-            SyncRecordStatus::from_str("PENDING"),
+            SyncRecordStatus::from_db_str("PENDING"),
             SyncRecordStatus::Pending
         );
         assert_eq!(
-            SyncRecordStatus::from_str("uploading"),
+            SyncRecordStatus::from_db_str("uploading"),
             SyncRecordStatus::Uploading
         );
         assert_eq!(
-            SyncRecordStatus::from_str("completed"),
+            SyncRecordStatus::from_db_str("completed"),
             SyncRecordStatus::Completed
         );
         assert_eq!(
-            SyncRecordStatus::from_str("failed"),
+            SyncRecordStatus::from_db_str("failed"),
             SyncRecordStatus::Failed
         );
         // Unknown values default to pending
         assert_eq!(
-            SyncRecordStatus::from_str("unknown"),
+            SyncRecordStatus::from_db_str("unknown"),
             SyncRecordStatus::Pending
         );
     }

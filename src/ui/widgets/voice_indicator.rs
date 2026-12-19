@@ -29,9 +29,7 @@
 //! ```
 
 #[cfg(feature = "voice-control")]
-use crate::accessibility::voice_control::{
-    CommandAudioCue, VoiceControlState, VoskVoiceControl,
-};
+use crate::accessibility::voice_control::{CommandAudioCue, VoiceControlState, VoskVoiceControl};
 
 #[cfg(feature = "voice-control")]
 use crate::voice::engine::{VoiceEngineEvent, VoiceEngineState};

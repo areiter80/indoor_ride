@@ -345,10 +345,8 @@ impl ModelDownloader {
 
             // Track the root directory
             if root_dir_name.is_none() {
-                if let Some(first_component) = file_path.components().next() {
-                    if let std::path::Component::Normal(name) = first_component {
-                        root_dir_name = Some(name.to_string_lossy().to_string());
-                    }
+                if let Some(std::path::Component::Normal(name)) = file_path.components().next() {
+                    root_dir_name = Some(name.to_string_lossy().to_string());
                 }
             }
 

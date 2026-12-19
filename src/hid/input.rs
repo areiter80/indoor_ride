@@ -583,7 +583,6 @@ fn parse_generic_report(
     // For other modes, we track state via device_info.previous_states
 
     // Parse the report
-    
 
     match format {
         GenericReportFormat::Bitmap => {

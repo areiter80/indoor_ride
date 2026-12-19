@@ -684,7 +684,7 @@ impl AudioSettingsPanel {
                     .add(
                         Slider::new(&mut volume_f32, 0.0..=100.0)
                             .show_value(false)
-                            .clamp_to_range(true),
+                            .clamping(egui::SliderClamping::Always),
                     )
                     .changed()
                 {

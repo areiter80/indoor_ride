@@ -364,7 +364,11 @@ impl LayoutEditor {
                     rect.right_bottom(),
                 ] {
                     painter.circle_filled(pos, handle_size / 2.0, handle_color);
-                    painter.circle_stroke(pos, handle_size / 2.0, Stroke::new(1.0_f32, Color32::BLACK));
+                    painter.circle_stroke(
+                        pos,
+                        handle_size / 2.0,
+                        Stroke::new(1.0_f32, Color32::BLACK),
+                    );
                 }
             }
         }

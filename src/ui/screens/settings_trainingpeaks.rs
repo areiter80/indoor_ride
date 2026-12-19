@@ -14,9 +14,7 @@ use egui::{Align, Color32, Layout, RichText, ScrollArea, Ui, Vec2};
 use uuid::Uuid;
 
 use crate::integrations::sync::trainingpeaks::AthleteProfile;
-use crate::integrations::sync::{
-    PlatformConfig, SyncRecordStatus, TrainingPeaksPlatformConfig,
-};
+use crate::integrations::sync::{PlatformConfig, SyncRecordStatus, TrainingPeaksPlatformConfig};
 
 use super::Screen;
 
@@ -30,8 +28,7 @@ const LOOKAHEAD_OPTIONS: &[i32] = &[7, 14, 21, 28, 30];
 const LOOKBACK_OPTIONS: &[i32] = &[0, 3, 7, 14, 30];
 
 /// Connection state for TrainingPeaks
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[derive(Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum TrainingPeaksConnectionState {
     /// Not connected - show connect button
     #[default]
@@ -45,7 +42,6 @@ pub enum TrainingPeaksConnectionState {
     /// Connection error
     Error(String),
 }
-
 
 /// Workout sync status for UI display.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -635,13 +631,12 @@ impl TrainingPeaksSettingsScreen {
                                             *label,
                                         )
                                         .clicked()
-                                        && self.tp_config.sync_frequency_hours != current_freq {
-                                            action = Some(
-                                                TrainingPeaksSettingsAction::SetSyncFrequency(
-                                                    *hours,
-                                                ),
-                                            );
-                                        }
+                                        && self.tp_config.sync_frequency_hours != current_freq
+                                    {
+                                        action = Some(
+                                            TrainingPeaksSettingsAction::SetSyncFrequency(*hours),
+                                        );
+                                    }
                                 }
                             });
                     });
@@ -670,13 +665,12 @@ impl TrainingPeaksSettingsScreen {
                                             format!("{} days", days),
                                         )
                                         .clicked()
-                                        && self.tp_config.lookahead_days != current_lookahead {
-                                            action = Some(
-                                                TrainingPeaksSettingsAction::SetLookaheadDays(
-                                                    *days,
-                                                ),
-                                            );
-                                        }
+                                        && self.tp_config.lookahead_days != current_lookahead
+                                    {
+                                        action = Some(
+                                            TrainingPeaksSettingsAction::SetLookaheadDays(*days),
+                                        );
+                                    }
                                 }
                             });
 
@@ -703,11 +697,12 @@ impl TrainingPeaksSettingsScreen {
                                             format!("{} days", days),
                                         )
                                         .clicked()
-                                        && self.tp_config.lookback_days != current_lookback {
-                                            action = Some(
-                                                TrainingPeaksSettingsAction::SetLookbackDays(*days),
-                                            );
-                                        }
+                                        && self.tp_config.lookback_days != current_lookback
+                                    {
+                                        action = Some(
+                                            TrainingPeaksSettingsAction::SetLookbackDays(*days),
+                                        );
+                                    }
                                 }
                             });
 

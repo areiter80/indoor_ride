@@ -197,8 +197,7 @@ pub enum VoiceEngineError {
 }
 
 /// State of the voice engine.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum VoiceEngineState {
     /// Engine is not initialized.
     #[default]
@@ -214,7 +213,6 @@ pub enum VoiceEngineState {
     /// Engine is shutting down.
     ShuttingDown,
 }
-
 
 impl std::fmt::Display for VoiceEngineState {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -734,11 +732,13 @@ impl VoiceEngine {
     }
 
     /// Emit an event to all subscribers.
+    #[allow(dead_code)]
     fn emit_event(&self, event: VoiceEngineEvent) {
         let _ = self.event_tx.send(event);
     }
 
     /// Update the state and emit state change event.
+    #[allow(dead_code)]
     fn set_state(&self, new_state: VoiceEngineState) {
         let old_state = {
             let mut state = self.state.write().unwrap();
@@ -756,6 +756,7 @@ impl VoiceEngine {
     }
 
     /// Set an error state with message.
+    #[allow(dead_code)]
     fn set_error(&self, message: impl Into<String>) {
         let msg = message.into();
         *self.last_error.write().unwrap() = Some(msg.clone());
@@ -947,17 +948,15 @@ impl VoiceEngine {
                     }
                     EngineCommand::Activate { response_tx } => {
                         // Manually enter active mode (for push-to-talk)
-                        if let Some(event) = wake_word_detector.activate() {
-                            if let WakeWordEvent::StateChanged {
-                                to: WakeWordState::Active,
-                                ..
-                            } = event
-                            {
-                                emit(VoiceEngineEvent::WakeWordDetected {
-                                    phrase: "manual activation".to_string(),
-                                    duration_ms: current_config.wake_word_active_duration_ms,
-                                });
-                            }
+                        if let Some(WakeWordEvent::StateChanged {
+                            to: WakeWordState::Active,
+                            ..
+                        }) = wake_word_detector.activate()
+                        {
+                            emit(VoiceEngineEvent::WakeWordDetected {
+                                phrase: "manual activation".to_string(),
+                                duration_ms: current_config.wake_word_active_duration_ms,
+                            });
                         }
                         let _ = response_tx.send(Ok(()));
                     }
@@ -985,15 +984,13 @@ impl VoiceEngine {
             if is_listening {
                 // Check for wake word timeout (only in WakeWord mode)
                 if activation_mode == ActivationMode::WakeWord {
-                    if let Some(event) = wake_word_detector.check_timeout() {
-                        if let WakeWordEvent::StateChanged {
-                            to: WakeWordState::Dormant,
-                            ..
-                        } = event
-                        {
-                            emit(VoiceEngineEvent::WakeWordTimeout);
-                            tracing::debug!("Wake word active period expired");
-                        }
+                    if let Some(WakeWordEvent::StateChanged {
+                        to: WakeWordState::Dormant,
+                        ..
+                    }) = wake_word_detector.check_timeout()
+                    {
+                        emit(VoiceEngineEvent::WakeWordTimeout);
+                        tracing::debug!("Wake word active period expired");
                     }
                 }
 
@@ -1175,6 +1172,7 @@ impl VoiceEngine {
     }
 
     /// Process and emit a partial recognition result.
+    #[allow(dead_code)]
     fn process_partial_result(
         recognizer: &ThreadSafeRecognizer,
         event_tx: &broadcast::Sender<VoiceEngineEvent>,
@@ -1192,6 +1190,7 @@ impl VoiceEngine {
     ///
     /// This method applies cooldown checking to prevent rapid command repetition.
     /// If a command is blocked by cooldown, a `CommandCooldown` event is emitted.
+    #[allow(dead_code)]
     fn process_final_result(
         recognizer: &ThreadSafeRecognizer,
         config: &VoiceEngineConfig,

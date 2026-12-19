@@ -1136,7 +1136,7 @@ impl TPWorkout {
     ///
     /// # Arguments
     /// * `ftp` - Optional FTP value for calculating absolute power values. If not provided,
-    ///           percentage-based targets will be used where possible.
+    ///   percentage-based targets will be used where possible.
     ///
     /// # Returns
     /// A `Workout` struct or an error if conversion fails.
@@ -1406,8 +1406,7 @@ impl TPWorkout {
             }
         } else {
             // Absolute watts
-            if use_range && ftp.is_some() {
-                let ftp_value = ftp.unwrap();
+            if let (true, Some(ftp_value)) = (use_range, ftp) {
                 if ftp_value > 0 {
                     let start_pct = ((min_value / ftp_value as f64) * 100.0) as u8;
                     let end_pct = ((max_value / ftp_value as f64) * 100.0) as u8;

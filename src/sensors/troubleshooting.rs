@@ -716,7 +716,7 @@ impl IssueDetector {
         }
 
         // Sort by priority (highest first) and deduplicate by title
-        tips.sort_by(|a, b| b.tip.priority.cmp(&a.tip.priority));
+        tips.sort_by_key(|a| std::cmp::Reverse(a.tip.priority));
 
         // Deduplicate by tip title
         let mut seen_titles = std::collections::HashSet::new();

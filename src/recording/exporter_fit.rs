@@ -114,23 +114,11 @@ impl LapData {
             }
         }
 
-        let avg_hr = if hr_count > 0 {
-            Some((hr_sum / hr_count) as u8)
-        } else {
-            None
-        };
+        let avg_hr = hr_sum.checked_div(hr_count).map(|avg| avg as u8);
 
-        let avg_cadence = if cadence_count > 0 {
-            Some((cadence_sum / cadence_count) as u8)
-        } else {
-            None
-        };
+        let avg_cadence = cadence_sum.checked_div(cadence_count).map(|avg| avg as u8);
 
-        let avg_power = if power_count > 0 {
-            Some((power_sum / power_count) as u16)
-        } else {
-            None
-        };
+        let avg_power = power_sum.checked_div(power_count).map(|avg| avg as u16);
 
         Some(LapData {
             start_time,

@@ -1900,7 +1900,7 @@ impl RideScreen {
                         egui::Slider::new(&mut speed, 0.0..=100.0)
                             .step_by(5.0)
                             .suffix("%")
-                            .clamp_to_range(true),
+                            .clamping(egui::SliderClamping::Always),
                     );
 
                     // Update value and check for changes

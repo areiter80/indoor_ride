@@ -298,7 +298,7 @@ impl ScheduleAnalysis {
             *type_counts.entry(type_name).or_default() += 1;
         }
         let mut workout_type_distribution: Vec<_> = type_counts.into_iter().collect();
-        workout_type_distribution.sort_by(|a, b| b.1.cmp(&a.1));
+        workout_type_distribution.sort_by_key(|a| std::cmp::Reverse(a.1));
 
         // Find peak weeks (by TSS)
         let mut week_tss: std::collections::HashMap<u8, f32> = std::collections::HashMap::new();

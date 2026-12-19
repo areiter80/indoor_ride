@@ -16,8 +16,7 @@ use super::strava::StravaClient;
 use super::trainingpeaks::TrainingPeaksClient;
 use super::{PlatformConfig, SyncConfig, SyncError, SyncPlatform, SyncRecord, SyncRecordStatus};
 use crate::storage::sync_store::{
-    load_fit_from_queue, save_fit_for_queue, StoredPlatformSync,
-    StoredUploadQueueEntry, SyncStore,
+    load_fit_from_queue, save_fit_for_queue, StoredPlatformSync, StoredUploadQueueEntry, SyncStore,
 };
 use crate::storage::Database;
 use chrono::{DateTime, Duration as ChronoDuration, Utc};

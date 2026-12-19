@@ -730,11 +730,10 @@ pub fn detect_report_format(sample_report: &[u8]) -> GenericReportFormat {
 
     // Check for keyboard report pattern (8 bytes with modifier byte)
     if sample_report.len() == 8 {
-        let modifier = sample_report[0];
         let reserved = sample_report[1];
 
         // Keyboards have reserved byte as 0 and modifiers in valid range
-        if reserved == 0 && modifier <= 0xFF {
+        if reserved == 0 {
             let key_codes = &sample_report[2..8];
             let valid_key_range = key_codes
                 .iter()

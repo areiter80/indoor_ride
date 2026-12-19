@@ -148,8 +148,7 @@ impl WakeWordConfig {
 }
 
 /// State of the wake word detector.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum WakeWordState {
     /// Waiting for wake word (not actively listening for commands).
     #[default]
@@ -159,7 +158,6 @@ pub enum WakeWordState {
     /// Wake word detection is disabled.
     Disabled,
 }
-
 
 impl std::fmt::Display for WakeWordState {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

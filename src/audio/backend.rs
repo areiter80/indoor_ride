@@ -377,15 +377,6 @@ impl Default for HotPlugConfig {
     }
 }
 
-/// Rodio-based audio backend for sound file playback
-///
-/// This backend manages the rodio OutputStream and provides methods for:
-/// - Loading and playing WAV/MP3 files from disk
-/// - Playing generated tones
-/// - Volume control
-/// - Sound caching for fast replay
-/// - Platform-specific device initialization
-/// - Hot-plug recovery for device reconnection
 /// Owns a rodio `OutputStream` on a dedicated thread.
 ///
 /// `OutputStream` is not `Send`/`Sync` on some platforms (e.g. ALSA on Linux),
@@ -433,6 +424,15 @@ impl OutputStreamKeeper {
     }
 }
 
+/// Rodio-based audio backend for sound file playback
+///
+/// This backend manages the rodio OutputStream and provides methods for:
+/// - Loading and playing WAV/MP3 files from disk
+/// - Playing generated tones
+/// - Volume control
+/// - Sound caching for fast replay
+/// - Platform-specific device initialization
+/// - Hot-plug recovery for device reconnection
 pub struct RodioAudioBackend {
     /// Keeps the output stream alive for audio playback.
     /// rodio's `OutputStream` is not `Send` on every platform, so it lives on a

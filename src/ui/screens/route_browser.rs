@@ -138,12 +138,11 @@ impl RouteBrowserScreen {
     fn sort_routes(&mut self) {
         match self.sort_order {
             RouteSortOrder::NameAsc => {
-                self.routes
-                    .sort_by_key(|a| a.name.to_lowercase());
+                self.routes.sort_by_key(|a| a.name.to_lowercase());
             }
             RouteSortOrder::NameDesc => {
                 self.routes
-                    .sort_by(|a, b| b.name.to_lowercase().cmp(&a.name.to_lowercase()));
+                    .sort_by_key(|a| std::cmp::Reverse(a.name.to_lowercase()));
             }
             RouteSortOrder::DistanceAsc => {
                 self.routes
@@ -171,7 +170,7 @@ impl RouteBrowserScreen {
                 self.routes.sort_by_key(|a| a.created_at);
             }
             RouteSortOrder::DateDesc => {
-                self.routes.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+                self.routes.sort_by_key(|a| std::cmp::Reverse(a.created_at));
             }
         }
     }

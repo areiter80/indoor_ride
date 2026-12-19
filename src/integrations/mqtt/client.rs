@@ -125,6 +125,7 @@ impl DefaultMqttClient {
     /// Spawn a task to poll the event loop and handle MQTT events.
     /// When a recoverable error occurs and reconnection is enabled, this will
     /// automatically spawn a reconnection attempt.
+    #[allow(clippy::too_many_arguments)]
     fn spawn_event_loop_task(
         mut event_loop: EventLoop,
         state: Arc<RwLock<ConnectionState>>,
@@ -215,8 +216,6 @@ impl DefaultMqttClient {
             // Timeout is recoverable
             ConnectionError::RequestsDone => true,
             // TLS errors might be recoverable (transient network issues)
-            #[cfg(feature = "use-rustls")]
-            ConnectionError::Tls(_) => true,
             // MQTT protocol errors are generally not recoverable
             ConnectionError::MqttState(state_error) => {
                 // Most state errors indicate protocol issues, but some might be recoverable
@@ -302,6 +301,10 @@ impl DefaultMqttClient {
     /// The task will wait for the configured reconnection interval, then attempt
     /// to create a new connection. It tracks reconnection attempts and emits
     /// Reconnecting events. Gives up after max_reconnect_attempts if configured.
+    #[allow(clippy::too_many_arguments)]
+    // Each pass makes one reconnection attempt and then hands off to the
+    // event loop task, so the loop body always exits via `break`.
+    #[allow(clippy::never_loop)]
     fn spawn_reconnection_task(
         state: Arc<RwLock<ConnectionState>>,
         config: Arc<RwLock<Option<MqttConfig>>>,

@@ -432,10 +432,7 @@ impl WeatherCredentialStore {
 
     /// Check if an API key is stored without retrieving it.
     pub fn has_api_key(&self) -> bool {
-        match self.load_api_key() {
-            Ok(Some(_)) => true,
-            _ => false,
-        }
+        matches!(self.load_api_key(), Ok(Some(_)))
     }
 }
 

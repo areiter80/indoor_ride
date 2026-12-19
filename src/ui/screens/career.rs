@@ -416,7 +416,10 @@ impl CareerScreen {
         ui.painter().rect_stroke(
             rect,
             6.0,
-            Stroke::new(if response.hovered() { 2.0_f32 } else { 1.0_f32 }, border_color),
+            Stroke::new(
+                if response.hovered() { 2.0_f32 } else { 1.0_f32 },
+                border_color,
+            ),
             StrokeKind::Middle,
         );
 

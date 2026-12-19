@@ -225,7 +225,7 @@ impl<A: AlertManager, E: AudioEngine> AchievementAudioBridge<A, E> {
 
         // Sort by tier (highest first) to prioritize impressive sounds
         let mut sorted: Vec<_> = notifications.iter().collect();
-        sorted.sort_by(|a, b| b.tier.cmp(&a.tier));
+        sorted.sort_by_key(|a| std::cmp::Reverse(a.tier));
 
         for (index, notification) in sorted.iter().enumerate() {
             // Add spacing between achievements (except the first)

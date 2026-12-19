@@ -704,6 +704,7 @@ impl GarminClient {
     /// - 401 Unauthorized → TokenExpired
     /// - 403 Forbidden → TokenExpired (often means invalid token)
     /// - 409 Conflict → DuplicateActivity
+    #[allow(dead_code)]
     fn handle_error_status(status: reqwest::StatusCode, context: &str) -> Option<SyncError> {
         match status {
             reqwest::StatusCode::TOO_MANY_REQUESTS => {
@@ -741,6 +742,7 @@ impl GarminClient {
     /// - Timeout errors → Timeout
     /// - Connection errors → NetworkError (connection failed)
     /// - Other errors → NetworkError (request failed)
+    #[allow(dead_code)]
     fn map_request_error(err: reqwest::Error, timeout_secs: u64, context: &str) -> SyncError {
         if err.is_timeout() {
             tracing::warn!(
@@ -771,6 +773,7 @@ impl GarminClient {
     /// Attempts to parse the body as a Garmin API error response. If parsing
     /// succeeds, checks for duplicate activity indicators before returning
     /// a generic upload error.
+    #[allow(dead_code)]
     fn parse_error_response(status: reqwest::StatusCode, body: &str, context: &str) -> SyncError {
         // Try to parse as Garmin error response
         if let Ok(error_response) = serde_json::from_str::<GarminApiError>(body) {
@@ -1354,7 +1357,6 @@ impl GarminClient {
         fit_data: Vec<u8>,
     ) -> Result<SyncRecord, SyncError> {
         self.with_auto_refresh("upload_activity", || {
-            let ride_id = ride_id;
             let fit_data = fit_data.clone();
             async move { self.upload_activity(&ride_id, &fit_data).await }
         })

@@ -296,10 +296,10 @@ impl RideHistoryScreen {
 
         // Sort
         match self.sort_order {
-            SortOrder::DateDesc => filtered.sort_by(|a, b| b.started_at.cmp(&a.started_at)),
+            SortOrder::DateDesc => filtered.sort_by_key(|a| std::cmp::Reverse(a.started_at)),
             SortOrder::DateAsc => filtered.sort_by_key(|a| a.started_at),
             SortOrder::DurationDesc => {
-                filtered.sort_by(|a, b| b.duration_seconds.cmp(&a.duration_seconds))
+                filtered.sort_by_key(|a| std::cmp::Reverse(a.duration_seconds))
             }
             SortOrder::TssDesc => filtered.sort_by(|a, b| {
                 b.tss

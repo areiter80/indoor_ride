@@ -284,17 +284,17 @@ impl ConnectionQualityIndicator {
         let should_pulse = self.config.animate_degraded && level == QualityLevel::Poor;
         let alpha_modifier = if should_pulse {
             let time = ui.ctx().input(|i| i.time);
-            
+
             ((time * 2.5).sin() * 0.3 + 0.7) as f32
         } else {
             1.0
         };
 
-        for i in 0..4 {
+        for (i, &bar_height_ratio) in bar_heights.iter().enumerate() {
             let bar_index = i as u8;
             let is_active = bar_index < active_bars;
 
-            let bar_height = bar_heights[i] * self.config.max_bar_height;
+            let bar_height = bar_height_ratio * self.config.max_bar_height;
 
             // Calculate bar position (left to right)
             let bar_x = rect.min.x + (self.config.bar_width + self.config.bar_spacing) * i as f32;
@@ -504,9 +504,9 @@ impl CompactConnectionQualityIndicator {
             let bar_spacing = 1.0;
             let bar_heights = [0.3, 0.5, 0.75, 1.0];
 
-            for i in 0..4 {
+            for (i, &bar_height_ratio) in bar_heights.iter().enumerate() {
                 let is_active = (i as u8) < signal_bars;
-                let bar_height = bar_heights[i] * size.y;
+                let bar_height = bar_height_ratio * size.y;
                 let bar_x = rect.min.x + (bar_width + bar_spacing) * i as f32;
                 let bar_y = rect.max.y - bar_height;
 

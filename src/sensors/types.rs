@@ -410,9 +410,8 @@ impl ProgressiveTimeoutState {
 
     /// Check if a sensor was recently discovered.
     pub fn has_recent_activity(&self, window_secs: u64) -> bool {
-        self.last_discovery_at.is_some_and(|t| {
-            t.elapsed() < std::time::Duration::from_secs(window_secs)
-        })
+        self.last_discovery_at
+            .is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(window_secs))
     }
 
     /// Check if discovery has been idle (no recent discoveries).

@@ -7,9 +7,7 @@
 use egui::{Color32, Key, ProgressBar, RichText, Ui};
 
 #[cfg(feature = "voice-control")]
-use crate::voice::{
-    ModelState, VoiceActivation, DEFAULT_PUSH_TO_TALK_KEY,
-};
+use crate::voice::{ModelState, VoiceActivation, DEFAULT_PUSH_TO_TALK_KEY};
 
 #[cfg(not(feature = "voice-control"))]
 use crate::storage::config::VoiceActivation;
@@ -75,8 +73,7 @@ pub struct VoiceSettingsResponse {
 }
 
 /// Status of the voice model.
-#[derive(Debug, Clone, PartialEq)]
-#[derive(Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub enum VoiceModelStatus {
     /// Model state is unknown.
     #[default]
@@ -102,7 +99,6 @@ pub enum VoiceModelStatus {
         message: String,
     },
 }
-
 
 #[cfg(feature = "voice-control")]
 impl From<ModelState> for VoiceModelStatus {

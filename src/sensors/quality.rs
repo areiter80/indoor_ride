@@ -238,6 +238,7 @@ struct LatencySample {
 
 /// Data packet record for rate and loss calculation.
 #[derive(Debug, Clone, Copy)]
+#[allow(dead_code)]
 struct PacketRecord {
     /// Expected sequence number.
     expected_seq: Option<u32>,

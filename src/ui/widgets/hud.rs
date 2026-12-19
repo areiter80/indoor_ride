@@ -345,9 +345,9 @@ impl HudConnectionQualityIndicator {
         let bars_bottom_y = rect.max.y - 5.0;
         let max_bar_height = self.config.height - 10.0;
 
-        for i in 0..4 {
+        for (i, &bar_height_ratio) in bar_heights.iter().enumerate() {
             let is_active = (i as u8) < signal_bars;
-            let bar_height = bar_heights[i] * max_bar_height;
+            let bar_height = bar_height_ratio * max_bar_height;
             let bar_x = bars_start_x + (self.config.bar_width + self.config.bar_spacing) * i as f32;
             let bar_y = bars_bottom_y - bar_height;
 

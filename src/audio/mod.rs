@@ -451,8 +451,7 @@ impl Default for AudioConfig {
 ///
 /// Provides insight into the audio queue state for debugging
 /// audio timing and pileup issues.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct QueueStats {
     /// Current number of items in the queue
     pub item_count: usize,
@@ -467,7 +466,6 @@ pub struct QueueStats {
     /// Whether queue is currently under pressure
     pub under_pressure: bool,
 }
-
 
 impl QueueStats {
     /// Check if the queue is healthy (low dropped/expired counts)
@@ -900,8 +898,7 @@ impl AudioItem {
 ///
 /// Provides a snapshot of the current mute state for all audio categories.
 /// This is useful for displaying mute indicators in the UI.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[derive(Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, Default)]
 pub struct MuteState {
     /// Global mute is active (all audio silenced)
     pub globally_muted: bool,
@@ -976,7 +973,6 @@ impl MuteState {
         }
     }
 }
-
 
 #[cfg(test)]
 mod tests {

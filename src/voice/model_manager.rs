@@ -92,8 +92,7 @@ pub enum VoskModelError {
 }
 
 /// State of the Vosk model installation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ModelState {
     /// Model state has not been checked yet.
     #[default]
@@ -117,7 +116,6 @@ pub enum ModelState {
     /// Model installation failed with an error.
     Error,
 }
-
 
 impl std::fmt::Display for ModelState {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -751,13 +749,7 @@ impl VoskModelManager {
                     total_bytes,
                 } => {
                     let percent = total_bytes
-                        .map(|total| {
-                            if total > 0 {
-                                (bytes_received * 100 / total) as u8
-                            } else {
-                                0
-                            }
-                        })
+                        .map(|total| (bytes_received * 100).checked_div(total).unwrap_or(0) as u8)
                         .unwrap_or(0);
                     // Note: Can't update self.state here since we're in a closure
                     tracing::trace!("Download progress: {}%", percent);
@@ -1150,13 +1142,7 @@ impl ModelLifecycleStateMachine {
                     total_bytes,
                 } => {
                     let percent = total_bytes
-                        .map(|total| {
-                            if total > 0 {
-                                (bytes_received * 100 / total) as u8
-                            } else {
-                                0
-                            }
-                        })
+                        .map(|total| (bytes_received * 100).checked_div(total).unwrap_or(0) as u8)
                         .unwrap_or(0);
                     Some(ModelLifecycleEvent::DownloadProgress {
                         bytes_received: *bytes_received,

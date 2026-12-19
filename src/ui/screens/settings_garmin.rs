@@ -17,8 +17,7 @@ use super::Screen;
 const GARMIN_BLUE: Color32 = Color32::from_rgb(0, 118, 206);
 
 /// Connection state for Garmin Connect
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[derive(Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum GarminConnectionState {
     /// Not connected - show connect button
     #[default]
@@ -32,7 +31,6 @@ pub enum GarminConnectionState {
     /// Connection error
     Error(String),
 }
-
 
 /// Actions that can result from the Garmin settings screen.
 #[derive(Debug, Clone, PartialEq)]

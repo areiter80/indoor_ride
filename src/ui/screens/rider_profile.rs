@@ -17,8 +17,7 @@ use crate::social::export::{
 use crate::social::types::{Badge, RiderProfile};
 
 /// T020: Status of a profile export/import operation.
-#[derive(Debug, Clone)]
-#[derive(Default)]
+#[derive(Debug, Clone, Default)]
 pub enum ProfileOperationStatus {
     /// No operation in progress.
     #[default]
@@ -49,7 +48,6 @@ pub enum ProfileOperationStatus {
         shown_at: Instant,
     },
 }
-
 
 /// T020: Duration to show success/error messages before auto-dismiss (5 seconds).
 const STATUS_DISPLAY_DURATION_SECS: f32 = 5.0;

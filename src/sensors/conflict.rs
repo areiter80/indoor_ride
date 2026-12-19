@@ -292,7 +292,6 @@ pub enum ResolutionStrategy {
     MostRecent,
 }
 
-
 /// Priority order for automatic conflict resolution.
 ///
 /// Lower numbers = higher priority.

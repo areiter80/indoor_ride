@@ -862,6 +862,7 @@ fn status_icon_and_color(status: SyncRecordStatus) -> (&'static str, Color32) {
 }
 
 /// Get status description text.
+#[allow(dead_code)]
 fn status_description(status: SyncRecordStatus) -> &'static str {
     match status {
         SyncRecordStatus::Completed => "Synced",

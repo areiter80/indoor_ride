@@ -10,9 +10,7 @@
 use crate::sensors::ant::dongle::{AntDongle, AntDongleManager, DefaultDongleManager};
 use crate::sensors::ant::{AntConfig, AntDeviceType, AntEvent};
 use crate::sensors::cache::SensorCache;
-use crate::sensors::conflict::{
-    ConflictDetector, DataType, FailoverResult,
-};
+use crate::sensors::conflict::{ConflictDetector, DataType, FailoverResult};
 use crate::sensors::connection_queue::{ConnectionQueue, SensorPriority};
 use crate::sensors::ftms::{
     parse_cycling_power_measurement, parse_heart_rate_measurement, parse_indoor_bike_data,
@@ -532,6 +530,7 @@ impl SensorManager {
     /// When a saved power meter is expected but not found, discovery can
     /// extend beyond the normal max timeout to give power meters more time
     /// to wake up and advertise.
+    #[allow(clippy::too_many_arguments)]
     async fn run_progressive_timeout(
         adapter: Adapter,
         config: ProgressiveTimeoutConfig,
@@ -2059,10 +2058,7 @@ impl SensorManager {
 
         for sensor in discovered.into_values() {
             // Check if this sensor is preferred in the cache
-            if cache
-                .get(&sensor.device_id)
-                .is_some_and(|c| c.is_preferred)
-            {
+            if cache.get(&sensor.device_id).is_some_and(|c| c.is_preferred) {
                 queue.enqueue_preferred(sensor);
             } else {
                 queue.enqueue(sensor);
@@ -2233,10 +2229,7 @@ impl SensorManager {
 
     /// Check if a sensor's connection is healthy.
     pub async fn is_connection_healthy(&self, device_id: &str) -> bool {
-        self.health_monitor
-            .lock()
-            .await
-            .get_status(device_id) == Some(HealthStatus::Healthy)
+        self.health_monitor.lock().await.get_status(device_id) == Some(HealthStatus::Healthy)
     }
 
     /// Proactively reconnect to sensors with stale connections.

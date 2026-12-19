@@ -9,9 +9,7 @@
 
 use egui::{Align, Color32, Layout, RichText, Sense, Stroke, Ui, Vec2};
 
-use crate::sensors::calibration::{
-    CalibrationProcess, CalibrationStep, CalibrationType,
-};
+use crate::sensors::calibration::{CalibrationProcess, CalibrationStep, CalibrationType};
 use crate::sensors::types::{Protocol, SensorProtocol};
 
 /// State for the calibration dialog.
@@ -833,6 +831,7 @@ fn protocol_badge(protocol: Protocol) -> RichText {
 /// Compact calibration reminder button.
 ///
 /// Shows a button that indicates calibration is due or overdue.
+#[allow(dead_code)]
 pub struct CalibrationReminderButton {
     /// Device name.
     device_name: String,
@@ -925,7 +924,7 @@ impl CalibrationStatusIndicator {
                         .color(Color32::from_rgb(251, 188, 4)),
                 );
             }
-            Some(days) if days == 0 => {
+            Some(0) => {
                 // Calibrated today
                 ui.label(
                     RichText::new("✓ Calibrated today")

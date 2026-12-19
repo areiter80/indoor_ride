@@ -145,7 +145,7 @@ impl AchievementsScreen {
                 });
             }
             AchievementSort::TierDesc => {
-                achievements.sort_by(|a, b| b.tier.cmp(&a.tier));
+                achievements.sort_by_key(|a| std::cmp::Reverse(a.tier));
             }
             AchievementSort::XpDesc => {
                 achievements.sort_by_key(|a| std::cmp::Reverse(a.effective_xp()));
@@ -417,7 +417,10 @@ impl AchievementsScreen {
         ui.painter().rect_stroke(
             rect,
             8.0,
-            egui::Stroke::new(if response.hovered() { 2.0_f32 } else { 1.0_f32 }, border_color),
+            egui::Stroke::new(
+                if response.hovered() { 2.0_f32 } else { 1.0_f32 },
+                border_color,
+            ),
             egui::StrokeKind::Middle,
         );
 

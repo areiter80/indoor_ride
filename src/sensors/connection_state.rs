@@ -14,8 +14,7 @@ use std::time::{Duration, Instant};
 /// - Connecting: Initial connection attempt in progress
 /// - Connected: Active connection with data flow
 /// - Reconnecting: Automatic reconnection attempt after disconnect
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[derive(Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum ConnectionLifecycleState {
     /// Not connected, no active connection attempt.
     #[default]
@@ -27,7 +26,6 @@ pub enum ConnectionLifecycleState {
     /// Automatic reconnection attempt after disconnect.
     Reconnecting,
 }
-
 
 impl std::fmt::Display for ConnectionLifecycleState {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
