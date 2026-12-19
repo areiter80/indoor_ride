@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "ui-ux-pro-max-skill": { "source": { "source": "github", "repo": "nextlevelbuilder/ui-ux-pro-max-skill" } },
+    "apple-design-skill": { "source": { "source": "github", "repo": "dickwu/apple-design-skill" } },
+    "buildwithclaude": { "source": { "source": "github", "repo": "davepoon/buildwithclaude" } }
+  },
+  "enabledPlugins": {
+    "ui-ux-pro-max@ui-ux-pro-max-skill": true,
+    "apple-design@apple-design-skill": true,
+    "frontend-design-pro@buildwithclaude": true,
+    "agents-design-experience@buildwithclaude": true
+  }
+}
