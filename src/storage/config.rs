@@ -195,6 +195,8 @@ pub enum Theme {
     Dark,
     /// Light theme
     Light,
+    /// Follow the computer's light or dark appearance
+    System,
 }
 
 impl std::fmt::Display for Theme {
@@ -202,6 +204,7 @@ impl std::fmt::Display for Theme {
         match self {
             Theme::Dark => write!(f, "Dark"),
             Theme::Light => write!(f, "Light"),
+            Theme::System => write!(f, "Match the system"),
         }
     }
 }

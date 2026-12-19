@@ -426,6 +426,11 @@ impl SettingsScreen {
                     .show_ui(ui, |ui| {
                         ui.selectable_value(&mut self.draft.theme, Theme::Dark, "Dark");
                         ui.selectable_value(&mut self.draft.theme, Theme::Light, "Light");
+                        ui.selectable_value(
+                            &mut self.draft.theme,
+                            Theme::System,
+                            Theme::System.to_string(),
+                        );
                     });
                 ui.end_row();
 

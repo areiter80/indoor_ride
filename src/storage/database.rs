@@ -1180,6 +1180,7 @@ impl UserProfileRow {
 
         let theme = match self.theme.to_lowercase().as_str() {
             "light" => Theme::Light,
+            "system" => Theme::System,
             _ => Theme::Dark,
         };
 

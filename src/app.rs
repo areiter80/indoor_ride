@@ -53,7 +53,6 @@ use rustride::ui::screens::{
 use rustride::ui::screens::{
     ImportStatus, LibraryAction, UploadsAction, UploadsJob, UploadsScreen,
 };
-use rustride::ui::theme::Theme;
 use rustride::ui::upload_status::{short, upload_button, upload_lines};
 use rustride::ui::widgets::middle_label;
 use rustride::workouts::course::write_mrc;
@@ -95,7 +94,6 @@ struct ActiveRide {
 /// Main application state.
 pub struct RustRideApp {
     current_screen: Screen,
-    theme: Theme,
     /// `settings.toml` as last read or saved.
     settings: Settings,
     /// None until the rider has chosen one.
@@ -183,9 +181,8 @@ impl RustRideApp {
             }
         }
 
-        let theme = Theme::from(settings.display.theme);
         rustride::ui::theme::install(&cc.egui_ctx);
-        cc.egui_ctx.set_visuals(theme.visuals());
+        rustride::ui::theme::apply(&cc.egui_ctx, settings.display.theme);
 
         let tokio_runtime =
             Arc::new(tokio::runtime::Runtime::new().expect("Failed to create the tokio runtime"));
@@ -209,7 +206,6 @@ impl RustRideApp {
             } else {
                 Screen::DataFolder
             },
-            theme,
             settings_screen: SettingsScreen::new(
                 settings.profile(),
                 settings.keys.clone(),
@@ -455,8 +451,7 @@ impl RustRideApp {
             settings.keys.clone(),
             settings.ai.enabled,
         );
-        self.theme = Theme::from(settings.display.theme);
-        ctx.set_visuals(self.theme.visuals());
+        rustride::ui::theme::apply(ctx, settings.display.theme);
         self.settings = settings;
         self.settings_changed();
         // The first FTP in a new data folder, or one changed in settings.toml by hand.
@@ -1287,8 +1282,7 @@ impl RustRideApp {
             return false;
         }
         self.settings_screen.mark_saved();
-        self.theme = Theme::from(settings.display.theme);
-        ctx.set_visuals(self.theme.visuals());
+        rustride::ui::theme::apply(ctx, settings.display.theme);
         self.settings = settings;
         self.settings_changed();
         self.note_ftp(ftp_source::SETTINGS);

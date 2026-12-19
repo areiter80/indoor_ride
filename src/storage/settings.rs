@@ -1081,7 +1081,7 @@ impl Settings {
         text.push_str("# Beep 3, 2, 1 before each workout step, and on the change.\n");
         text.push_str(&format!("interval_beeps = {}\n", self.sound.interval_beeps));
         text.push_str("\n[display]\n");
-        text.push_str("# \"dark\" or \"light\"\n");
+        text.push_str("# \"dark\", \"light\", or \"system\" to follow the computer's appearance\n");
         text.push_str(&format!("theme = \"{}\"\n", theme_key(self.display.theme)));
         text.push_str("# \"metric\" or \"imperial\"\n");
         text.push_str(&format!("units = \"{}\"\n", units_key(self.display.units)));
@@ -1186,6 +1186,7 @@ fn theme_key(theme: Theme) -> &'static str {
     match theme {
         Theme::Dark => "dark",
         Theme::Light => "light",
+        Theme::System => "system",
     }
 }
 
@@ -1531,6 +1532,18 @@ mod tests {
         assert_eq!(
             settings.profile().power_zones.z4_threshold.max_watts,
             profile.power_zones.z4_threshold.max_watts
+        );
+    }
+
+    #[test]
+    fn the_theme_can_follow_the_system() {
+        let mut settings = Settings::default();
+        settings.display.theme = Theme::System;
+        let text = settings.to_toml();
+        assert!(text.contains("theme = \"system\""), "{text}");
+        assert_eq!(
+            Settings::from_toml(&text).unwrap().display.theme,
+            Theme::System
         );
     }
 }

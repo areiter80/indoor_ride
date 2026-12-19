@@ -12,13 +12,17 @@ pub enum Theme {
     Light,
 }
 
-impl From<crate::storage::config::Theme> for Theme {
-    fn from(theme: crate::storage::config::Theme) -> Self {
-        match theme {
-            crate::storage::config::Theme::Dark => Theme::Dark,
-            crate::storage::config::Theme::Light => Theme::Light,
-        }
-    }
+/// Use the theme chosen in the settings. Both themes' colours are set, so "Match the
+/// system" follows the computer's appearance as it changes, through egui.
+pub fn apply(ctx: &Context, choice: crate::storage::config::Theme) {
+    use crate::storage::config::Theme as Choice;
+    ctx.set_visuals_of(egui::Theme::Dark, dark_visuals());
+    ctx.set_visuals_of(egui::Theme::Light, light_visuals());
+    ctx.set_theme(match choice {
+        Choice::Dark => egui::ThemePreference::Dark,
+        Choice::Light => egui::ThemePreference::Light,
+        Choice::System => egui::ThemePreference::System,
+    });
 }
 
 impl Theme {
@@ -396,6 +400,21 @@ pub mod ride {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn match_the_system_sets_both_themes_and_follows_the_computer() {
+        use crate::storage::config::Theme as Choice;
+        let ctx = Context::default();
+        apply(&ctx, Choice::System);
+        assert_eq!(
+            ctx.options(|o| o.theme_preference),
+            egui::ThemePreference::System
+        );
+        assert_eq!(ctx.style_of(egui::Theme::Dark).visuals, dark_visuals());
+        assert_eq!(ctx.style_of(egui::Theme::Light).visuals, light_visuals());
+        apply(&ctx, Choice::Light);
+        assert_eq!(ctx.theme(), egui::Theme::Light);
+    }
 
     #[test]
     fn primary_buttons_and_success_text_are_readable() {
