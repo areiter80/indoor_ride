@@ -294,9 +294,18 @@ fn refused(error: KeyringError) -> SecretError {
         KeyringError::BadDataFormat(..) => SecretError::Keychain(
             "the saved value is malformed; remove it and save it again".into(),
         ),
-        other => SecretError::Keychain(other.to_string()),
+        other => SecretError::Keychain(format!("{other}. {TRY_AGAIN}")),
     }
 }
+
+/// What the rider can do when the OS keychain says no.
+#[cfg(target_os = "macos")]
+const TRY_AGAIN: &str = "If macOS asked for a password, try again: enter your Mac login password \
+     and click Always Allow. If it still refuses, open Keychain Access and check that the login \
+     keychain is unlocked";
+#[cfg(not(target_os = "macos"))]
+const TRY_AGAIN: &str = "Try again; if it still refuses, check the \"Indoor Ride\" entries in \
+     Credential Manager";
 
 /// An in-memory store for tests.
 #[cfg(test)]
@@ -364,7 +373,9 @@ mod tests {
         assert!(!format!("{error:?} {error}").contains("sk-ant"), "{error}");
         assert_eq!(
             refused(KeyringError::NoStorageAccess("locked".into())),
-            SecretError::Keychain("Couldn't access platform storage: locked".into())
+            SecretError::Keychain(format!(
+                "Couldn't access platform storage: locked. {TRY_AGAIN}"
+            ))
         );
     }
 
