@@ -7,7 +7,7 @@ use super::{SyncError, SyncPlatform, SyncRecord, SyncRecordStatus};
 use crate::workouts::types::{
     CadenceTarget, PowerTarget, SegmentType, Workout, WorkoutFormat, WorkoutSegment,
 };
-use chrono::{NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use reqwest::multipart::{Form, Part};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};

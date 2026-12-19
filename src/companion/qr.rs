@@ -93,12 +93,22 @@ impl CompanionConnectionData {
 ///
 /// Generates QR codes in various formats containing the connection
 /// URL and optional PIN for easy mobile app pairing.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct CompanionQrCode {
     /// The connection data to encode.
     connection_data: CompanionConnectionData,
     /// The generated QR code.
     qr_code: QrCode,
+}
+
+impl std::fmt::Debug for CompanionQrCode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // `QrCode` does not implement `Debug`; show its size instead.
+        f.debug_struct("CompanionQrCode")
+            .field("connection_data", &self.connection_data)
+            .field("qr_width", &self.qr_code.width())
+            .finish()
+    }
 }
 
 impl CompanionQrCode {

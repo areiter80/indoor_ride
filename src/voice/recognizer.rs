@@ -458,14 +458,7 @@ impl ThreadSafeRecognizer {
 
         // Create the recognizer with or without grammar
         let rec = if let Some(grammar) = &config.grammar {
-            let grammar_json = serde_json::to_string(grammar).map_err(|e| {
-                RecognizerError::RecognizerCreationFailed(format!(
-                    "Failed to serialize grammar: {}",
-                    e
-                ))
-            })?;
-
-            vosk::Recognizer::new_with_grammar(&loaded_model, config.sample_rate, &grammar_json)
+            vosk::Recognizer::new_with_grammar(&loaded_model, config.sample_rate, grammar)
                 .ok_or_else(|| {
                     RecognizerError::RecognizerCreationFailed(
                         "Failed to create recognizer with grammar".to_string(),
@@ -492,9 +485,11 @@ impl ThreadSafeRecognizer {
         let rec = recognizer.as_mut().ok_or(RecognizerError::NotInitialized)?;
 
         // Vosk's accept_waveform returns true when it has a complete result ready
-        let completed = rec.accept_waveform(samples);
+        let state = rec
+            .accept_waveform(samples)
+            .map_err(|e| RecognizerError::InvalidAudioData(e.to_string()))?;
 
-        Ok(completed == vosk::DecodingState::Finalized)
+        Ok(state == vosk::DecodingState::Finalized)
     }
 
     /// Handle the PartialResult command.
@@ -521,7 +516,7 @@ impl ThreadSafeRecognizer {
             vosk::CompleteResult::Multiple(multi) => {
                 // Get the best result (first alternative)
                 if let Some(alt) = multi.alternatives.first() {
-                    let mut result = RecognitionResult::new(&alt.text, true);
+                    let mut result = RecognitionResult::new(alt.text, true);
                     result.confidence = Some(alt.confidence);
                     Ok(result)
                 } else {
@@ -551,14 +546,7 @@ impl ThreadSafeRecognizer {
         let mdl = model.as_ref().ok_or(RecognizerError::NotInitialized)?;
 
         let new_rec = if let Some(ref grammar) = grammar {
-            let grammar_json = serde_json::to_string(grammar).map_err(|e| {
-                RecognizerError::RecognizerCreationFailed(format!(
-                    "Failed to serialize grammar: {}",
-                    e
-                ))
-            })?;
-
-            vosk::Recognizer::new_with_grammar(mdl, config.sample_rate, &grammar_json).ok_or_else(
+            vosk::Recognizer::new_with_grammar(mdl, config.sample_rate, grammar).ok_or_else(
                 || {
                     RecognizerError::RecognizerCreationFailed(
                         "Failed to create recognizer with grammar".to_string(),

@@ -105,8 +105,6 @@ bytemuck = { version = "1.14", features = ["derive"] }
 gltf = "1.4"
 image = { version = "0.25", default-features = false, features = ["png"] }
 
-# Native File Dialogs
-rfd = "0.14"
 
 # Open URLs in browser
 open = "5.0"

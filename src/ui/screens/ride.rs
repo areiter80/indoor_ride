@@ -1396,6 +1396,16 @@ impl RideScreen {
                     .with_zone_color(zone_color)
                     .show(ui);
             }
+            MetricType::CadenceZone => {
+                let zone_str = self
+                    .metrics
+                    .cadence_zone
+                    .map(|z| format!("Z{}", z))
+                    .unwrap_or_else(|| "--".to_string());
+                MetricDisplay::new(zone_str, "", "Cadence Zone")
+                    .with_size(size)
+                    .show(ui);
+            }
         }
     }
 

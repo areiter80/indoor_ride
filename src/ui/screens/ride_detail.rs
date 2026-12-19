@@ -476,6 +476,7 @@ impl RideDetailScreen {
                         egui::Rect::from_min_size(rect.min, Vec2::new(bar_max_width, 16.0)),
                         0.0,
                         Stroke::new(1.0, Color32::GRAY),
+                        egui::StrokeKind::Middle,
                     );
 
                     ui.add_space(8.0);
@@ -662,9 +663,10 @@ impl RideDetailScreen {
             let mut max_accel = 0.0f32;
             let mut avg_accel = 0.0f32;
             for sample in &self.motion_samples {
-                let accel_magnitude =
-                    (sample.accel_x.powi(2) + sample.accel_y.powi(2) + sample.accel_z.powi(2))
-                        .sqrt();
+                let accel_magnitude = (sample.acceleration.x.powi(2)
+                    + sample.acceleration.y.powi(2)
+                    + sample.acceleration.z.powi(2))
+                .sqrt();
                 if accel_magnitude > max_accel {
                     max_accel = accel_magnitude;
                 }

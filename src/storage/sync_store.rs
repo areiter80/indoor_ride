@@ -911,10 +911,7 @@ impl<'a> SyncStore<'a> {
 
 /// Directory for storing pending upload FIT files.
 pub fn get_upload_queue_dir() -> PathBuf {
-    let base = dirs::data_local_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("RustRide")
-        .join("upload_queue");
+    let base = crate::storage::config::get_data_dir().join("upload_queue");
 
     // Create directory if it doesn't exist
     if !base.exists() {

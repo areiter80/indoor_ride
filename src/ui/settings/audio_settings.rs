@@ -123,7 +123,7 @@ impl AudioSettingsPanel {
     }
 
     /// Render the section header with title and mute status.
-    fn render_header(ui: &mut Ui, config: &AudioConfig, response: &mut AudioSettingsResponse) {
+    fn render_header(ui: &mut Ui, config: &mut AudioConfig, response: &mut AudioSettingsResponse) {
         ui.horizontal(|ui| {
             // Title with mute icon
             let mute_state = MuteState::from_config(config);

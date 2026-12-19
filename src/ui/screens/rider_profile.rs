@@ -1071,7 +1071,7 @@ fn format_export_error(error: &ProfileExportError) -> String {
         ProfileExportError::ParseError(msg) => {
             format!("Failed to parse file: {}", msg)
         }
-        ProfileExportError::ProfileNotFound => "No profile found to export".to_string(),
+        ProfileExportError::ProfileNotFound(_) => "No profile found to export".to_string(),
         ProfileExportError::InvalidVersion { expected, found } => {
             format!(
                 "Incompatible version: expected {}, found {}",

@@ -386,10 +386,59 @@ impl Default for HotPlugConfig {
 /// - Sound caching for fast replay
 /// - Platform-specific device initialization
 /// - Hot-plug recovery for device reconnection
+/// Owns a rodio `OutputStream` on a dedicated thread.
+///
+/// `OutputStream` is not `Send`/`Sync` on some platforms (e.g. ALSA on Linux),
+/// but `RodioAudioBackend` is shared across threads. The stream is opened and
+/// held on its own thread; only the thread-safe `OutputStreamHandle` is
+/// returned. Dropping the keeper stops the thread, which drops the stream.
+struct OutputStreamKeeper {
+    _shutdown: std::sync::mpsc::Sender<()>,
+}
+
+impl OutputStreamKeeper {
+    /// Open the default output device. Returns the keeper and a handle for
+    /// creating sinks, or the device error message.
+    fn open_default() -> Result<(Self, OutputStreamHandle), String> {
+        let (shutdown_tx, shutdown_rx) = std::sync::mpsc::channel::<()>();
+        let (result_tx, result_rx) = std::sync::mpsc::channel();
+
+        std::thread::Builder::new()
+            .name("rodio-output-stream".to_string())
+            .spawn(move || match OutputStream::try_default() {
+                Ok((stream, handle)) => {
+                    if result_tx.send(Ok(handle)).is_err() {
+                        return;
+                    }
+                    // Block until the keeper is dropped, keeping the stream open.
+                    let _ = shutdown_rx.recv();
+                    drop(stream);
+                }
+                Err(e) => {
+                    let _ = result_tx.send(Err(e.to_string()));
+                }
+            })
+            .map_err(|e| format!("failed to spawn audio output thread: {}", e))?;
+
+        let handle = result_rx
+            .recv()
+            .map_err(|_| "audio output thread exited before opening the device".to_string())??;
+
+        Ok((
+            Self {
+                _shutdown: shutdown_tx,
+            },
+            handle,
+        ))
+    }
+}
+
 pub struct RodioAudioBackend {
-    /// The output stream (must be kept alive for audio playback)
+    /// Keeps the output stream alive for audio playback.
+    /// rodio's `OutputStream` is not `Send` on every platform, so it lives on a
+    /// dedicated thread; dropping the keeper closes the stream.
     /// Wrapped in Option because initialization can fail
-    stream: RwLock<Option<OutputStream>>,
+    stream: RwLock<Option<OutputStreamKeeper>>,
     /// Handle to the output stream for creating sinks
     stream_handle: RwLock<Option<OutputStreamHandle>>,
     /// Current state of the backend
@@ -505,7 +554,7 @@ impl RodioAudioBackend {
         // Platform-specific pre-initialization checks
         self.platform_pre_init_checks();
 
-        match OutputStream::try_default() {
+        match OutputStreamKeeper::open_default() {
             Ok((stream, handle)) => {
                 *self.stream.write().unwrap() = Some(stream);
                 *self.stream_handle.write().unwrap() = Some(handle);
@@ -520,8 +569,7 @@ impl RodioAudioBackend {
                 );
                 Ok(())
             }
-            Err(e) => {
-                let error_msg = e.to_string();
+            Err(error_msg) => {
                 let device_error = AudioDeviceError::new(&error_msg);
 
                 // Log with platform-specific context
@@ -549,8 +597,8 @@ impl RodioAudioBackend {
                 tracing::debug!("Linux audio check: Using ALSA/PulseAudio backend");
 
                 // Log environment info that might affect audio
-                if let Ok(display) = std::env::var("DISPLAY") {
-                    tracing::debug!("X11 DISPLAY set: {}", display);
+                if let Ok(x11_display) = std::env::var("DISPLAY") {
+                    tracing::debug!("X11 DISPLAY set: {}", x11_display);
                 } else if std::env::var("WAYLAND_DISPLAY").is_ok() {
                     tracing::debug!("Running on Wayland");
                 } else {

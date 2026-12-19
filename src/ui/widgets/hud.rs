@@ -331,7 +331,12 @@ impl HudConnectionQualityIndicator {
             } else {
                 Color32::from_rgba_unmultiplied(234, 67, 53, 100)
             };
-            painter.rect_stroke(rect, 4.0, Stroke::new(1.0, border_color));
+            painter.rect_stroke(
+                rect,
+                4.0,
+                Stroke::new(1.0, border_color),
+                egui::StrokeKind::Middle,
+            );
         }
 
         // Draw signal bars on the left

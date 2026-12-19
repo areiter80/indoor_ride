@@ -2816,6 +2816,7 @@ impl UserProfileRow {
             height_cm: self.height_cm,
             power_zones,
             hr_zones,
+            cadence_zones: None,
             units,
             theme,
             created_at,

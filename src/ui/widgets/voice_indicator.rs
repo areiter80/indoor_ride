@@ -916,7 +916,10 @@ impl VoiceIndicatorBridge {
     pub fn poll_events(&mut self) -> usize {
         let mut count = 0;
 
-        if let Some(ref mut rx) = self.event_rx {
+        // Take the receiver so `self` can be borrowed while handling events;
+        // it is put back unless the channel closed.
+        if let Some(mut rx) = self.event_rx.take() {
+            let mut closed = false;
             loop {
                 match rx.try_recv() {
                     Ok(event) => {
@@ -928,10 +931,13 @@ impl VoiceIndicatorBridge {
                         tracing::warn!("VoiceIndicatorBridge lagged {} events", n);
                     }
                     Err(broadcast::error::TryRecvError::Closed) => {
-                        self.event_rx = None;
+                        closed = true;
                         break;
                     }
                 }
+            }
+            if !closed {
+                self.event_rx = Some(rx);
             }
         }
 

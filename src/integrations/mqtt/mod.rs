@@ -60,7 +60,7 @@ pub enum MqttError {
 }
 
 /// MQTT configuration
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MqttConfig {
     /// Whether MQTT is enabled
     pub enabled: bool,
@@ -276,7 +276,7 @@ impl MqttCredentialStore {
     pub fn delete_password(&self, username: &str, host: &str) -> Result<(), MqttError> {
         let entry = self.entry_for_credentials(username, host)?;
 
-        match entry.delete_credential() {
+        match entry.delete_password() {
             Ok(()) => {
                 tracing::debug!(
                     "Deleted MQTT password for {}@{} from OS keyring",

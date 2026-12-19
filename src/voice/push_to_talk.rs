@@ -356,7 +356,7 @@ impl PushToTalkHandler {
             return None;
         }
 
-        let press_time = self.press_time.read().unwrap().take();
+        let press_time = self.press_time.write().unwrap().take();
         let hold_duration_ms = press_time
             .map(|t| t.elapsed().as_millis() as u64)
             .unwrap_or(0);

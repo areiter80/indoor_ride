@@ -253,10 +253,6 @@ pub struct SettingsScreen {
     show_sync: bool,
     /// T109: Connected platform states (for display)
     pub platform_states: Vec<(SyncPlatform, bool)>,
-    /// Audio engine configuration (volume levels, mute states)
-    pub audio_config: AudioConfig,
-    /// Show/hide audio settings section
-    show_audio_settings: bool,
     /// T092: HID device settings
     pub hid_settings: HidSettings,
     /// T092: Show/hide HID section
@@ -1185,7 +1181,9 @@ impl SettingsScreen {
             ui.add_space(16.0);
 
             // T064: Audio alerts section
-            self.render_audio_alerts_section(ui);
+            if let Some(alerts_action) = self.render_audio_alerts_section(ui) {
+                action = alerts_action;
+            }
 
             ui.add_space(16.0);
 
@@ -1727,13 +1725,14 @@ impl SettingsScreen {
                         .show(ui, |ui| {
                             // Latitude
                             ui.label("Latitude:");
+                            let lat_empty = self.weather_lat_input.is_empty();
                             let lat_valid = self.weather_lat_input.parse::<f64>()
                                 .map(|lat| (-90.0..=90.0).contains(&lat))
                                 .unwrap_or(false);
                             let lat_response = ui.add(
                                 egui::TextEdit::singleline(&mut self.weather_lat_input)
                                     .desired_width(100.0)
-                                    .text_color(if lat_valid || self.weather_lat_input.is_empty() {
+                                    .text_color(if lat_valid || lat_empty {
                                         ui.visuals().text_color()
                                     } else {
                                         Color32::from_rgb(234, 67, 53)
@@ -1759,13 +1758,14 @@ impl SettingsScreen {
 
                             // Longitude
                             ui.label("Longitude:");
+                            let lon_empty = self.weather_lon_input.is_empty();
                             let lon_valid = self.weather_lon_input.parse::<f64>()
                                 .map(|lon| (-180.0..=180.0).contains(&lon))
                                 .unwrap_or(false);
                             let lon_response = ui.add(
                                 egui::TextEdit::singleline(&mut self.weather_lon_input)
                                     .desired_width(100.0)
-                                    .text_color(if lon_valid || self.weather_lon_input.is_empty() {
+                                    .text_color(if lon_valid || lon_empty {
                                         ui.visuals().text_color()
                                     } else {
                                         Color32::from_rgb(234, 67, 53)
@@ -2422,7 +2422,8 @@ impl SettingsScreen {
 
     /// Render the audio alerts settings section.
     /// T064: Add audio alert settings to settings screen.
-    fn render_audio_alerts_section(&mut self, ui: &mut Ui) {
+    fn render_audio_alerts_section(&mut self, ui: &mut Ui) -> Option<SettingsAction> {
+        let mut action: Option<SettingsAction> = None;
         ui.group(|ui| {
             ui.set_min_width(ui.available_width() - 16.0);
 
@@ -2568,11 +2569,11 @@ impl SettingsScreen {
                         .on_hover_text("Preview how the selected voice sounds")
                         .clicked()
                     {
-                        action = SettingsAction::TestVoice(TestVoiceSettings {
+                        action = Some(SettingsAction::TestVoice(TestVoiceSettings {
                             voice_id: self.audio_alert_settings.preferred_voice.clone(),
                             volume: self.audio_alert_settings.voice_volume,
                             rate: self.audio_alert_settings.speech_rate,
-                        });
+                        }));
                     }
                 });
 
@@ -2689,6 +2690,7 @@ impl SettingsScreen {
                 }
             });
         });
+        action
     }
 
     /// Render per-alert-type voice/sound configuration grid

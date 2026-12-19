@@ -410,7 +410,7 @@ impl WeatherCredentialStore {
     pub fn clear_api_key(&self) -> Result<(), WeatherError> {
         let entry = self.entry()?;
 
-        match entry.delete_credential() {
+        match entry.delete_password() {
             Ok(()) => {
                 tracing::debug!("Deleted weather API key from OS keyring");
                 Ok(())

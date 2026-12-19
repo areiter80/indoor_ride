@@ -4,8 +4,8 @@
 
 use super::{MqttConfig, MqttCredentialStore, MqttError, MqttEvent, QoS};
 use rumqttc::{
-    AsyncClient, Event, EventLoop, Incoming, MqttOptions, QoS as RumqttcQoS, TlsConfiguration,
-    Transport,
+    AsyncClient, Event, EventLoop, Incoming, MqttOptions, NetworkOptions, QoS as RumqttcQoS,
+    TlsConfiguration, Transport,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -226,13 +226,9 @@ impl DefaultMqttClient {
             // Connection refused might be temporary (broker restarting)
             ConnectionError::ConnectionRefused(_) => true,
             // Timeout during connection is recoverable
-            ConnectionError::Timeout(_) => true,
+            ConnectionError::NetworkTimeout => true,
             // Flush timeout is recoverable
             ConnectionError::FlushTimeout => true,
-            // Network unreachable - might become available later
-            ConnectionError::NetworkUnreachable => true,
-            // DNS resolution issues might be temporary
-            ConnectionError::Resolve(_) => true,
             // Default to not recoverable for unknown errors
             #[allow(unreachable_patterns)]
             _ => false,
@@ -393,7 +389,7 @@ impl DefaultMqttClient {
                 let mut mqtt_options =
                     MqttOptions::new(&cfg.client_id, &cfg.broker_host, cfg.broker_port);
                 mqtt_options.set_keep_alive(Duration::from_secs(cfg.keep_alive_secs as u64));
-                mqtt_options.set_connection_timeout(cfg.connection_timeout_secs.into());
+                let conn_timeout_secs = u64::from(cfg.connection_timeout_secs);
 
                 // Configure TLS when enabled (subtask 3.1)
                 configure_tls(&mut mqtt_options, cfg.use_tls);
@@ -402,7 +398,10 @@ impl DefaultMqttClient {
                 configure_credentials(&mut mqtt_options, &cfg, &credential_store);
 
                 // Create new AsyncClient and EventLoop
-                let (new_client, eventloop) = AsyncClient::new(mqtt_options, 10);
+                let (new_client, mut eventloop) = AsyncClient::new(mqtt_options, 10);
+                let mut network_options = NetworkOptions::new();
+                network_options.set_connection_timeout(conn_timeout_secs);
+                eventloop.set_network_options(network_options);
 
                 // Store the new client
                 *client.write().await = Some(new_client);
@@ -523,7 +522,7 @@ impl MqttClient for DefaultMqttClient {
         let mut mqtt_options =
             MqttOptions::new(&config.client_id, &config.broker_host, config.broker_port);
         mqtt_options.set_keep_alive(Duration::from_secs(config.keep_alive_secs as u64));
-        mqtt_options.set_connection_timeout(config.connection_timeout_secs.into());
+        let conn_timeout_secs = u64::from(config.connection_timeout_secs);
 
         // Configure TLS when enabled (subtask 3.1)
         configure_tls(&mut mqtt_options, config.use_tls);
@@ -533,7 +532,10 @@ impl MqttClient for DefaultMqttClient {
 
         // Create the AsyncClient and EventLoop
         // Buffer size of 10 is sufficient for fan control operations
-        let (client, eventloop) = AsyncClient::new(mqtt_options, 10);
+        let (client, mut eventloop) = AsyncClient::new(mqtt_options, 10);
+        let mut network_options = NetworkOptions::new();
+        network_options.set_connection_timeout(conn_timeout_secs);
+        eventloop.set_network_options(network_options);
 
         // Store the client for publishing/subscribing
         *self.client.write().await = Some(client);
@@ -719,7 +721,7 @@ pub async fn test_mqtt_connection(config: &MqttConfig) -> MqttTestResult {
 
     // Use a shorter timeout for testing (max 10 seconds)
     let timeout_secs = std::cmp::min(config.connection_timeout_secs, 10);
-    mqtt_options.set_connection_timeout(timeout_secs.into());
+    let conn_timeout_secs = u64::from(timeout_secs);
 
     // Configure TLS when enabled
     configure_tls(&mut mqtt_options, config.use_tls);
@@ -737,6 +739,9 @@ pub async fn test_mqtt_connection(config: &MqttConfig) -> MqttTestResult {
 
     // Create the test client and event loop
     let (_client, mut eventloop) = AsyncClient::new(mqtt_options, 10);
+    let mut network_options = NetworkOptions::new();
+    network_options.set_connection_timeout(conn_timeout_secs);
+    eventloop.set_network_options(network_options);
 
     // Poll the event loop with a timeout to wait for connection
     let timeout_duration = Duration::from_secs(timeout_secs as u64);
@@ -871,7 +876,7 @@ pub async fn test_fan(
 
     // Use a shorter timeout for testing (max 10 seconds)
     let timeout_secs = std::cmp::min(config.connection_timeout_secs, 10);
-    mqtt_options.set_connection_timeout(timeout_secs.into());
+    let conn_timeout_secs = u64::from(timeout_secs);
 
     // Configure TLS when enabled
     configure_tls(&mut mqtt_options, config.use_tls);
@@ -890,6 +895,9 @@ pub async fn test_fan(
 
     // Create the test client and event loop
     let (client, mut eventloop) = AsyncClient::new(mqtt_options, 10);
+    let mut network_options = NetworkOptions::new();
+    network_options.set_connection_timeout(conn_timeout_secs);
+    eventloop.set_network_options(network_options);
 
     // First, connect to the broker
     let connect_timeout = Duration::from_secs(timeout_secs as u64);
@@ -1090,8 +1098,8 @@ mod tests {
     }
 
     #[test]
-    fn test_is_recoverable_error_network_unreachable() {
-        let error = rumqttc::ConnectionError::NetworkUnreachable;
+    fn test_is_recoverable_error_network_timeout() {
+        let error = rumqttc::ConnectionError::NetworkTimeout;
         assert!(DefaultMqttClient::is_recoverable_error(&error));
     }
 

@@ -234,7 +234,7 @@ pub enum AudioError {
 ///
 /// These settings control how the audio engine handles timing-sensitive audio
 /// items like countdown sounds, and how it prevents audio pileup.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct AudioTimingConfig {
     /// Maximum number of items allowed in the audio queue
     /// When exceeded, low-priority items will be dropped
@@ -325,7 +325,7 @@ impl AudioTimingConfig {
 }
 
 /// Audio configuration
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct AudioConfig {
     /// Master enable for all audio
     pub enabled: bool,

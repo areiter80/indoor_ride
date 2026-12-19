@@ -309,8 +309,7 @@ impl ConnectionQualityIndicator {
             let bar_color = if is_active {
                 if alpha_modifier < 1.0 {
                     // Apply pulse animation
-                    let Color32 { r, g, b, a } = colors.bar;
-                    Color32::from_rgba_unmultiplied(r, g, b, (a as f32 * alpha_modifier) as u8)
+                    colors.bar.gamma_multiply(alpha_modifier)
                 } else {
                     colors.bar
                 }

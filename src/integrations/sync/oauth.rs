@@ -1150,7 +1150,7 @@ impl CredentialStore for KeyringCredentialStore {
     async fn delete_tokens(&self, platform: SyncPlatform) -> Result<(), SyncError> {
         let entry = self.entry_for_platform(platform)?;
 
-        match entry.delete_credential() {
+        match entry.delete_password() {
             Ok(()) => {
                 self.update_cache(platform, false);
                 tracing::debug!("Deleted tokens for {:?} from OS keyring", platform);

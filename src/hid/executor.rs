@@ -429,10 +429,11 @@ impl<A: AudioEngine, F: FanController> DefaultActionExecutor<A, F> {
 
         match action {
             ButtonAction::FanSpeedUp => {
-                let mut speed = self.fan_speed.write().unwrap();
-                *speed = (*speed + 10).min(100);
-                let new_speed = *speed;
-                drop(speed);
+                let new_speed = {
+                    let mut speed = self.fan_speed.write().unwrap();
+                    *speed = (*speed + 10).min(100);
+                    *speed
+                };
 
                 *self.fan_on.write().unwrap() = true;
                 controller
@@ -443,10 +444,11 @@ impl<A: AudioEngine, F: FanController> DefaultActionExecutor<A, F> {
                 Ok(())
             }
             ButtonAction::FanSpeedDown => {
-                let mut speed = self.fan_speed.write().unwrap();
-                *speed = speed.saturating_sub(10);
-                let new_speed = *speed;
-                drop(speed);
+                let new_speed = {
+                    let mut speed = self.fan_speed.write().unwrap();
+                    *speed = speed.saturating_sub(10);
+                    *speed
+                };
 
                 if new_speed == 0 {
                     *self.fan_on.write().unwrap() = false;
@@ -459,10 +461,11 @@ impl<A: AudioEngine, F: FanController> DefaultActionExecutor<A, F> {
                 Ok(())
             }
             ButtonAction::FanToggle => {
-                let mut on = self.fan_on.write().unwrap();
-                *on = !*on;
-                let is_now_on = *on;
-                drop(on);
+                let is_now_on = {
+                    let mut on = self.fan_on.write().unwrap();
+                    *on = !*on;
+                    *on
+                };
 
                 let speed = if is_now_on {
                     *self.fan_speed.read().unwrap()

@@ -443,11 +443,15 @@ impl CompanionServer {
                                     CompanionResponse::UnsubscribedMetrics
                                 }
                                 _ => {
+                                    // The server does not hold a database yet; ride
+                                    // history requests report it as unavailable.
                                     handle_request(
                                         request,
                                         session_id,
                                         is_authenticated,
                                         daemon_state.clone(),
+                                        None,
+                                        None,
                                     )
                                     .await
                                 }

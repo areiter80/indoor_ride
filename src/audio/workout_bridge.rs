@@ -241,6 +241,28 @@ impl<A: AlertManager, E: AudioEngine> WorkoutAudioBridge<A, E> {
                 }
             }
 
+            WorkoutEvent::IntervalRestarted {
+                interval_name,
+                target_power,
+                duration_secs,
+                ..
+            } => {
+                // Announce the restarted interval like an interval change
+                if self.config.announce_interval_changes {
+                    tracing::debug!("Announcing interval restart: {}", interval_name);
+                    self.alert_manager
+                        .trigger(
+                            AlertType::IntervalChange,
+                            AlertContext::interval_change(
+                                interval_name.clone(),
+                                *target_power,
+                                *duration_secs,
+                            ),
+                        )
+                        .await;
+                }
+            }
+
             WorkoutEvent::IntervalCountdown { seconds_remaining } => {
                 if self.config.announce_countdowns {
                     self.handle_countdown(*seconds_remaining).await;

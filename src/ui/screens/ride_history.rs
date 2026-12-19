@@ -607,7 +607,7 @@ impl RideHistoryScreen {
             RideSyncStatus::NotSynced => SyncBadgeResult::None,
             RideSyncStatus::Pending { platform } => {
                 // Pending/syncing badge with spinner-like indicator
-                ui.horizontal(|ui| {
+                let badge = ui.horizontal(|ui| {
                     ui.label(RichText::new("⟳").color(status.color()).size(12.0));
                     ui.label(
                         RichText::new(status.label())
@@ -616,8 +616,8 @@ impl RideHistoryScreen {
                     );
                 });
                 // Show platform on hover
-                ui.ctx()
-                    .clone()
+                badge
+                    .response
                     .on_hover_text(format!("Uploading to {}", platform));
                 SyncBadgeResult::None
             }
@@ -707,7 +707,7 @@ impl RideHistoryScreen {
             }
             RideSyncStatus::Retrying { platform } => {
                 // Retrying badge with spinner
-                ui.horizontal(|ui| {
+                let badge = ui.horizontal(|ui| {
                     ui.spinner();
                     ui.label(
                         RichText::new(status.label())
@@ -716,8 +716,8 @@ impl RideHistoryScreen {
                     );
                 });
                 // Show platform on hover
-                ui.ctx()
-                    .clone()
+                badge
+                    .response
                     .on_hover_text(format!("Retrying upload to {}", platform));
                 SyncBadgeResult::None
             }

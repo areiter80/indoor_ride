@@ -118,9 +118,9 @@ impl OpenDeviceInfo {
 
     /// Set a custom generic device configuration
     pub fn with_generic_config(mut self, config: GenericDeviceConfig) -> Self {
-        self.generic_config = Some(config);
         self.button_count = config.button_count;
         self.previous_states = vec![false; config.button_count as usize];
+        self.generic_config = Some(config);
         self
     }
 
