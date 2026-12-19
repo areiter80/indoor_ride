@@ -154,7 +154,7 @@ Steps 3.1-3.11 are done, one commit each. All checks pass, including Windows cli
 - **3.8:** the page title and sections use the existing scale (24 and 18 pt), not 22 and 16. The Esc hint reads "Esc: back to Home without saving". The draft is kept in memory, so it shows again if Settings is reopened before a restart (see item 10).
 - **3.9:** the mark is "✔ ": the bundled fonts can't draw "✓".
 - **3.11:** the icon is a workout profile in the zone colours on a dark tile, drawn by `tools/make_icon.py` (`assets/icon.png`, 512 px).
-- Still to check on the Mac: the ride screen on one short ride (3.5), the Dock icon, and VoiceOver.
+- Checked on the Mac on 2026-12-19: the ride screen on one short ride (3.5), the Dock icon, and VoiceOver all work.
 
 ---
 
