@@ -44,6 +44,13 @@ pub fn accessible_name(response: egui::Response, name: impl Into<String>) -> egu
     response
 }
 
+/// A section title that screen readers treat as a heading.
+pub fn section(ui: &mut Ui, text: impl Into<String>) -> egui::Response {
+    let response = ui.label(section_title(text));
+    heading_role(&response);
+    response
+}
+
 /// A screen or section heading that screen readers also treat as one.
 pub fn heading(ui: &mut Ui, text: impl Into<RichText>) -> egui::Response {
     let response = ui.heading(text);

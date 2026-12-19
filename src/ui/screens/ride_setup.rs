@@ -2,13 +2,13 @@
 //! holds a heart rate or a free ride here, or a workout from the library. The app fills
 //! in whether a trainer is connected.
 
-use egui::{DragValue, RichText, Ui};
+use egui::{DragValue, Ui};
 
 use crate::ride::heart_rate::TARGET_BPM;
 use crate::ride::plan::RideChoice;
 
 use super::Screen;
-use crate::ui::widgets::{accessible_name, error_text, heading};
+use crate::ui::widgets::{accessible_name, error_text, heading, section, warning_text};
 
 /// Why the trainer-controlled ride buttons are greyed out.
 const NO_TRAINER: &str = "Connect the trainer first (Sensors).";
@@ -79,7 +79,7 @@ impl RideSetupScreen {
         if !self.trainer_connected {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                ui.label(error_text(
+                ui.label(warning_text(
                     ui,
                     "No trainer is connected, so only a free ride is possible.",
                 ));
@@ -94,7 +94,7 @@ impl RideSetupScreen {
         }
 
         ui.add_space(16.0);
-        ui.label(RichText::new("Fixed power").strong());
+        section(ui, "Fixed power");
         ui.horizontal(|ui| {
             accessible_name(
                 ui.add(
@@ -113,7 +113,7 @@ impl RideSetupScreen {
         });
 
         ui.add_space(16.0);
-        ui.label(RichText::new("Gears").strong());
+        section(ui, "Gears");
         ui.label("Shift and set the grade from the keyboard; your cadence and gear set the power.");
         let gears = ui
             .add_enabled(self.trainer_connected, egui::Button::new("Ride in gears"))
@@ -123,7 +123,7 @@ impl RideSetupScreen {
         }
 
         ui.add_space(16.0);
-        ui.label(RichText::new("Heart rate").strong());
+        section(ui, "Heart rate");
         ui.label("ERG power moves slowly to hold your heart rate. It needs a heart-rate strap.");
         ui.horizontal(|ui| {
             accessible_name(
@@ -146,7 +146,7 @@ impl RideSetupScreen {
         });
 
         ui.add_space(16.0);
-        ui.label(RichText::new("Workout").strong());
+        section(ui, "Workout");
         if ui.button("Choose a workout…").clicked() {
             *action = RideSetupAction::Navigate(Screen::WorkoutLibrary);
         }
