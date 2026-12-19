@@ -187,10 +187,7 @@ impl RewardsScreen {
                     }
                 }
                 // Locked filter
-                if !self.show_locked && !inventory.is_unlocked(&r.id) {
-                    return false;
-                }
-                true
+                self.show_locked || inventory.is_unlocked(&r.id)
             })
             .collect();
 

@@ -3384,8 +3384,8 @@ impl SettingsScreen {
                                     ui.end_row();
 
                                     // Speed sliders row
-                                    for z in 0..7 {
-                                        let mut speed = profile.zone_speeds[z] as i32;
+                                    for zone_speed in profile.zone_speeds.iter_mut().take(7) {
+                                        let mut speed = *zone_speed as i32;
                                         if ui
                                             .add(
                                                 egui::DragValue::new(&mut speed)
@@ -3395,7 +3395,7 @@ impl SettingsScreen {
                                             )
                                             .changed()
                                         {
-                                            profile.zone_speeds[z] = speed as u8;
+                                            *zone_speed = speed as u8;
                                             self.has_changes = true;
                                         }
                                     }
