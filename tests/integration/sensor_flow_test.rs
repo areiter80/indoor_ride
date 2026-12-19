@@ -165,9 +165,10 @@ impl SensorFlowCoordinator {
         self.discovered.insert(device_id.clone(), sensor.clone());
 
         // Queue for connection
-        let entry = ConnectionQueueEntry::new(sensor.clone())
-            .with_priority(SensorPriority::from_sensor_type(sensor.sensor_type));
-        self.connection_queue.push(entry);
+        self.connection_queue.enqueue_with_priority(
+            sensor.clone(),
+            SensorPriority::from_sensor_type(sensor.sensor_type),
+        );
 
         // Register with conflict detector
         self.conflict_detector.register_sensor(&sensor);
@@ -235,7 +236,7 @@ impl SensorFlowCoordinator {
             _ => ConnectionHealthConfig::default(),
         };
         self.health_monitor
-            .start_monitoring(device_id, health_config);
+            .start_monitoring_with_config(device_id, health_config);
 
         // Start quality monitoring
         let quality_config = match sensor.sensor_type {
@@ -245,7 +246,7 @@ impl SensorFlowCoordinator {
             _ => ConnectionQualityConfig::relaxed(),
         };
         self.quality_monitor
-            .start_monitoring(device_id, quality_config);
+            .start_monitoring_with_config(device_id, quality_config);
 
         // Save to session
         let session_sensor = SessionSensor::new(
@@ -254,12 +255,14 @@ impl SensorFlowCoordinator {
             sensor.sensor_type,
             sensor.protocol,
         );
-        self.session_manager.add_sensor(session_sensor);
+        self.session_manager
+            .session_mut()
+            .add_sensor(session_sensor);
 
         // Create backoff config for reconnection
         self.backoff.insert(
             device_id.to_string(),
-            ExponentialBackoff::new(ExponentialBackoffConfig::default()),
+            ExponentialBackoff::with_config(ExponentialBackoffConfig::default()),
         );
 
         self.events.push(SensorEvent::ConnectionChanged {
@@ -274,7 +277,7 @@ impl SensorFlowCoordinator {
     fn connect_all_by_priority(&mut self) -> Vec<Result<String, SensorError>> {
         let mut results = Vec::new();
 
-        while let Some(entry) = self.connection_queue.pop() {
+        while let Some(entry) = self.connection_queue.dequeue() {
             let device_id = entry.sensor.device_id.clone();
             match self.connect(&device_id) {
                 Ok(()) => results.push(Ok(device_id)),
@@ -296,8 +299,8 @@ impl SensorFlowCoordinator {
         self.health_monitor.record_data(device_id);
 
         // Update quality monitor with mock RSSI
-        self.quality_monitor.update_rssi(device_id, Some(-55));
-        self.quality_monitor.record_data(device_id, 8); // 8 bytes typical
+        self.quality_monitor
+            .record_data(device_id, Some(-55), Some(20), None);
 
         // Store reading
         self.readings.push(reading.clone());
@@ -334,7 +337,7 @@ impl SensorFlowCoordinator {
         self.quality_monitor.stop_monitoring(device_id);
 
         // Remove from session
-        self.session_manager.remove_sensor(device_id);
+        self.session_manager.session_mut().remove_sensor(device_id);
 
         self.events.push(SensorEvent::ConnectionChanged {
             device_id: device_id.to_string(),
@@ -358,7 +361,12 @@ impl SensorFlowCoordinator {
 
         // Get backoff delay
         let should_retry = if let Some(backoff) = self.backoff.get_mut(device_id) {
-            backoff.next_delay().is_some()
+            if backoff.is_exhausted() {
+                false
+            } else {
+                backoff.record_attempt();
+                true
+            }
         } else {
             false
         };
@@ -402,7 +410,7 @@ impl SensorFlowCoordinator {
 
     /// Get quality level for a sensor.
     fn get_quality_level(&self, device_id: &str) -> Option<QualityLevel> {
-        self.quality_monitor.get_quality_level(device_id)
+        self.quality_monitor.get_level(device_id)
     }
 
     /// Check if all sensors are connected.
@@ -864,22 +872,22 @@ fn test_session_persistence_integration() {
     );
     sensor2.is_primary = true;
 
-    session.add_sensor(sensor1);
-    session.add_sensor(sensor2);
+    session.session_mut().add_sensor(sensor1);
+    session.session_mut().add_sensor(sensor2);
 
     // Verify session state
-    assert_eq!(session.sensor_count(), 2);
-    assert!(session.has_sensor("ble:trainer_1"));
-    assert!(session.has_sensor("ble:hr_1"));
+    assert_eq!(session.session().len(), 2);
+    assert!(session.session().contains("ble:trainer_1"));
+    assert!(session.session().contains("ble:hr_1"));
 
     // Get reconnection targets
     let targets = session.get_reconnection_targets();
     assert_eq!(targets.len(), 2);
 
     // Remove sensor
-    session.remove_sensor("ble:hr_1");
-    assert_eq!(session.sensor_count(), 1);
-    assert!(!session.has_sensor("ble:hr_1"));
+    session.session_mut().remove_sensor("ble:hr_1");
+    assert_eq!(session.session().len(), 1);
+    assert!(!session.session().contains("ble:hr_1"));
 }
 
 #[test]
@@ -891,25 +899,25 @@ fn test_exponential_backoff_integration() {
         max_attempts: 5,
         jitter_factor: 0.0,
     };
-    let mut backoff = ExponentialBackoff::new(config);
+    let mut backoff = ExponentialBackoff::with_config(config);
 
     // First few delays should follow exponential pattern
-    let d1 = backoff.next_delay().unwrap();
-    let d2 = backoff.next_delay().unwrap();
-    let d3 = backoff.next_delay().unwrap();
+    let d1 = backoff.record_attempt();
+    let d2 = backoff.record_attempt();
+    let d3 = backoff.record_attempt();
 
     // Delays should increase
     assert!(d2 > d1);
     assert!(d3 > d2);
 
-    // After max attempts, should return None
-    let _ = backoff.next_delay(); // 4th
-    let _ = backoff.next_delay(); // 5th
-    assert!(backoff.next_delay().is_none()); // 6th - exhausted
+    // After max attempts, backoff is exhausted
+    let _ = backoff.record_attempt(); // 4th
+    let _ = backoff.record_attempt(); // 5th
+    assert!(backoff.is_exhausted());
 
     // Reset should allow retries
     backoff.reset();
-    assert!(backoff.next_delay().is_some());
+    assert!(!backoff.is_exhausted());
 }
 
 #[test]
@@ -938,7 +946,10 @@ fn test_conflict_detector_integration() {
 
     // Set power meter as primary
     detector.set_primary(DataType::Power, &power_meter.device_id);
-    assert!(detector.is_primary(&power_meter.device_id, DataType::Power));
+    assert_eq!(
+        detector.get_primary(DataType::Power),
+        Some(power_meter.device_id.as_str())
+    );
 
     // Verify failover is available
     assert!(detector.has_failover_available(DataType::Power));

@@ -339,7 +339,7 @@ mod action_integration_tests {
     use rustride::recording::types::RecorderConfig;
     use rustride::workouts::engine::WorkoutEngine;
     use rustride::workouts::types::{
-        PowerTarget, SegmentType, Workout, WorkoutSegment, WorkoutStatus,
+        CadenceTarget, PowerTarget, SegmentType, Workout, WorkoutSegment, WorkoutStatus,
     };
     use std::collections::HashMap;
     use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -378,6 +378,105 @@ mod action_integration_tests {
     }
 
     impl AudioEngine for MockAudioEngine {
+        async fn play_sound_with_category(
+            &self,
+            name: &str,
+            _category: rustride::audio::AudioCategory,
+        ) -> Result<(), AudioError> {
+            self.play_sound(name).await
+        }
+
+        async fn play_tone_with_category(
+            &self,
+            frequency_hz: u32,
+            duration_ms: u32,
+            _category: rustride::audio::AudioCategory,
+        ) -> Result<(), AudioError> {
+            self.play_tone(frequency_hz, duration_ms).await
+        }
+
+        fn set_category_volume(&self, _category: rustride::audio::AudioCategory, _volume: u8) {}
+
+        fn get_category_volume(&self, _category: rustride::audio::AudioCategory) -> u8 {
+            self.get_volume()
+        }
+
+        fn mute(&self) {}
+
+        fn unmute(&self) {}
+
+        fn toggle_mute(&self) -> bool {
+            false
+        }
+
+        fn is_muted(&self) -> bool {
+            false
+        }
+
+        fn mute_category(&self, _category: rustride::audio::AudioCategory) {}
+
+        fn unmute_category(&self, _category: rustride::audio::AudioCategory) {}
+
+        fn toggle_category_mute(&self, _category: rustride::audio::AudioCategory) -> bool {
+            false
+        }
+
+        fn is_category_muted(&self, _category: rustride::audio::AudioCategory) -> bool {
+            false
+        }
+
+        fn get_mute_state(&self) -> rustride::audio::MuteState {
+            rustride::audio::MuteState::default()
+        }
+
+        fn get_device_status(&self) -> rustride::audio::AudioDeviceStatus {
+            rustride::audio::AudioDeviceStatus::default()
+        }
+
+        fn get_platform(&self) -> rustride::audio::Platform {
+            rustride::audio::Platform::detect()
+        }
+
+        fn is_device_available(&self) -> bool {
+            true
+        }
+
+        fn try_device_recovery(&self) -> bool {
+            true
+        }
+
+        fn reset_device_recovery(&self) {}
+
+        fn get_hot_plug_config(&self) -> rustride::audio::HotPlugConfig {
+            rustride::audio::HotPlugConfig::default()
+        }
+
+        fn set_hot_plug_config(&self, _config: rustride::audio::HotPlugConfig) {}
+
+        fn get_troubleshooting_hints(&self) -> Vec<&'static str> {
+            Vec::new()
+        }
+
+        fn get_timing_config(&self) -> rustride::audio::AudioTimingConfig {
+            rustride::audio::AudioTimingConfig::default()
+        }
+
+        fn set_timing_config(&self, _config: rustride::audio::AudioTimingConfig) {}
+
+        fn get_queue_stats(&self) -> rustride::audio::QueueStats {
+            rustride::audio::QueueStats::default()
+        }
+
+        fn reset_queue_stats(&self) {}
+
+        fn cleanup_expired(&self) -> usize {
+            0
+        }
+
+        fn queue_size(&self) -> usize {
+            0
+        }
+
         fn initialize(&self) -> Result<(), AudioError> {
             self.initialized.store(true, Ordering::SeqCst);
             Ok(())
@@ -509,21 +608,30 @@ mod action_integration_tests {
                     segment_type: SegmentType::Warmup,
                     duration_seconds: 60,
                     power_target: PowerTarget::percent_ftp(50),
-                    cadence_target: Some(85),
+                    cadence_target: Some(CadenceTarget {
+                        min_rpm: 85,
+                        max_rpm: 85,
+                    }),
                     text_event: Some("Warmup".to_string()),
                 },
                 WorkoutSegment {
                     segment_type: SegmentType::SteadyState,
                     duration_seconds: 120,
                     power_target: PowerTarget::percent_ftp(75),
-                    cadence_target: Some(90),
+                    cadence_target: Some(CadenceTarget {
+                        min_rpm: 90,
+                        max_rpm: 90,
+                    }),
                     text_event: Some("Steady".to_string()),
                 },
                 WorkoutSegment {
-                    segment_type: SegmentType::Interval,
+                    segment_type: SegmentType::Intervals,
                     duration_seconds: 30,
                     power_target: PowerTarget::percent_ftp(120),
-                    cadence_target: Some(100),
+                    cadence_target: Some(CadenceTarget {
+                        min_rpm: 100,
+                        max_rpm: 100,
+                    }),
                     text_event: Some("Sprint!".to_string()),
                 },
             ],
@@ -705,23 +813,17 @@ mod action_integration_tests {
         executor.set_ride_paused(false);
 
         // Initial state: not paused
-        assert!(!executor.context.read().unwrap().ride_paused);
+        assert!(!executor.context().ride_paused);
 
         // Pause the ride
         let result = executor.execute(&ButtonAction::PauseResume).await;
         assert!(result.is_ok(), "Pause action should succeed");
-        assert!(
-            executor.context.read().unwrap().ride_paused,
-            "Ride should be paused"
-        );
+        assert!(executor.context().ride_paused, "Ride should be paused");
 
         // Resume the ride
         let result = executor.execute(&ButtonAction::PauseResume).await;
         assert!(result.is_ok(), "Resume action should succeed");
-        assert!(
-            !executor.context.read().unwrap().ride_paused,
-            "Ride should be resumed"
-        );
+        assert!(!executor.context().ride_paused, "Ride should be resumed");
     }
 
     /// Test that PauseResume also pauses/resumes the workout engine

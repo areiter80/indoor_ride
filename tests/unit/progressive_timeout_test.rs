@@ -66,6 +66,7 @@ fn test_progressive_timeout_config_clone() {
         activity_window_secs: 4,
         idle_threshold_secs: 6,
         enabled: true,
+        power_meter_max_secs: 45,
     };
 
     let cloned = config.clone();
@@ -475,6 +476,7 @@ mod integration_simulation {
             activity_window_secs: 1,
             idle_threshold_secs: 0,
             enabled: true,
+            power_meter_max_secs: 45,
         };
 
         // No sensors discovered, should extend to look for more
@@ -496,6 +498,7 @@ mod integration_simulation {
             activity_window_secs: 0, // No recent activity
             idle_threshold_secs: 0,  // Immediately idle
             enabled: true,
+            power_meter_max_secs: 45,
         };
 
         // Discover a sensor

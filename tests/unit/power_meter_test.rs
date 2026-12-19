@@ -3,11 +3,11 @@
 //! Tests the detection of expected power meters and the generation of
 //! wake-up hints when power meters are not found during discovery.
 
-use rust_ride::sensors::power_meter::{
+use rustride::sensors::power_meter::{
     is_power_protocol, provides_power_data, ExpectedPowerMeter, PowerMeterWakeUpConfig,
     PowerMeterWakeUpDetector, WakeUpHint, WakeUpHintType,
 };
-use rust_ride::sensors::types::{DiscoveredSensor, Protocol, SensorType};
+use rustride::sensors::types::{DiscoveredSensor, Protocol, SensorType};
 use std::time::{Duration, Instant};
 
 // ============================================================================

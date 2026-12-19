@@ -20,8 +20,8 @@ use uuid::Uuid;
 // =============================================================================
 
 /// Create a test database with an in-memory SQLite connection.
-fn create_test_database() -> Database {
-    Database::open_in_memory().expect("Failed to create test database")
+fn create_test_database() -> Arc<Database> {
+    Arc::new(Database::open_in_memory().expect("Failed to create test database"))
 }
 
 /// Insert a test rider into the database.
@@ -94,7 +94,7 @@ fn test_export_basic_profile() {
     insert_test_rider(&db, &rider);
 
     // Create exporter and export to JSON
-    let exporter = ProfileExporter::new(Arc::new(db));
+    let exporter = ProfileExporter::new(db);
     let json_result = exporter.export_json(rider_id);
 
     assert!(
@@ -201,7 +201,7 @@ fn test_export_with_ftp_history() {
     insert_test_ftp_estimate(&db, rider_id, 280, "manual", "medium", &date3, false);
 
     // Export and verify
-    let exporter = ProfileExporter::new(Arc::new(db));
+    let exporter = ProfileExporter::new(db);
     let json = exporter
         .export_json(rider_id)
         .expect("Export should succeed");
@@ -281,14 +281,14 @@ fn test_export_with_avatar() {
     // Insert avatar with full configuration
     let avatar_config = AvatarConfig {
         jersey_color: [255, 128, 0], // Orange
-        bike_style: BikeStyle::Road,
+        bike_style: BikeStyle::RoadBike,
         jersey_secondary: Some([0, 0, 255]), // Blue
         helmet_color: Some([0, 0, 0]),       // Black
     };
     insert_test_avatar(&db, rider_id, &avatar_config);
 
     // Export and verify
-    let exporter = ProfileExporter::new(Arc::new(db));
+    let exporter = ProfileExporter::new(db);
     let json = exporter
         .export_json(rider_id)
         .expect("Export should succeed");
@@ -365,14 +365,14 @@ fn test_export_complete_profile() {
     // Add avatar
     let avatar_config = AvatarConfig {
         jersey_color: [255, 0, 0], // Red
-        bike_style: BikeStyle::TT,
+        bike_style: BikeStyle::TimeTrial,
         jersey_secondary: Some([255, 255, 255]), // White
         helmet_color: Some([128, 128, 128]),     // Gray
     };
     insert_test_avatar(&db, rider_id, &avatar_config);
 
     // Export
-    let exporter = ProfileExporter::new(Arc::new(db));
+    let exporter = ProfileExporter::new(db);
     let json = exporter
         .export_json(rider_id)
         .expect("Export should succeed");
@@ -445,7 +445,7 @@ fn test_export_without_avatar() {
     insert_test_rider(&db, &rider);
 
     // Export without inserting any avatar
-    let exporter = ProfileExporter::new(Arc::new(db));
+    let exporter = ProfileExporter::new(db);
     let json = exporter
         .export_json(rider_id)
         .expect("Export should succeed");
@@ -483,7 +483,7 @@ fn test_export_with_empty_ftp_history() {
     insert_test_rider(&db, &rider);
 
     // Export
-    let exporter = ProfileExporter::new(Arc::new(db));
+    let exporter = ProfileExporter::new(db);
     let json = exporter
         .export_json(rider_id)
         .expect("Export should succeed");
@@ -528,7 +528,7 @@ fn test_export_minimal_profile() {
     insert_test_rider(&db, &rider);
 
     // Export
-    let exporter = ProfileExporter::new(Arc::new(db));
+    let exporter = ProfileExporter::new(db);
     let json = exporter
         .export_json(rider_id)
         .expect("Export should succeed");
@@ -569,7 +569,7 @@ fn test_export_profile_not_found() {
     let db = create_test_database();
     let non_existent_id = Uuid::new_v4();
 
-    let exporter = ProfileExporter::new(Arc::new(db));
+    let exporter = ProfileExporter::new(db);
     let result = exporter.export_json(non_existent_id);
 
     assert!(
@@ -604,7 +604,7 @@ fn test_export_json_is_pretty_printed() {
     };
     insert_test_rider(&db, &rider);
 
-    let exporter = ProfileExporter::new(Arc::new(db));
+    let exporter = ProfileExporter::new(db);
     let json = exporter
         .export_json(rider_id)
         .expect("Export should succeed");
@@ -635,7 +635,7 @@ fn test_export_timestamp_format() {
     };
     insert_test_rider(&db, &rider);
 
-    let exporter = ProfileExporter::new(Arc::new(db));
+    let exporter = ProfileExporter::new(db);
     let json = exporter
         .export_json(rider_id)
         .expect("Export should succeed");
@@ -678,7 +678,7 @@ fn test_export_with_special_characters() {
     };
     insert_test_rider(&db, &rider);
 
-    let exporter = ProfileExporter::new(Arc::new(db));
+    let exporter = ProfileExporter::new(db);
     let json = exporter
         .export_json(rider_id)
         .expect("Export should succeed");
@@ -720,7 +720,7 @@ fn test_export_with_unicode() {
     };
     insert_test_rider(&db, &rider);
 
-    let exporter = ProfileExporter::new(Arc::new(db));
+    let exporter = ProfileExporter::new(db);
     let json = exporter
         .export_json(rider_id)
         .expect("Export should succeed");
@@ -767,7 +767,7 @@ fn test_export_to_file() {
     std::fs::create_dir_all(&temp_dir).expect("Create temp dir");
     let export_path = temp_dir.join("test_profile.json");
 
-    let exporter = ProfileExporter::new(Arc::new(db));
+    let exporter = ProfileExporter::new(db);
     let result = exporter.export_to_file(rider_id, &export_path);
 
     assert!(
@@ -815,7 +815,7 @@ fn test_build_export_returns_struct() {
     };
     insert_test_rider(&db, &rider);
 
-    let exporter = ProfileExporter::new(Arc::new(db));
+    let exporter = ProfileExporter::new(db);
     let export = exporter
         .build_export(rider_id)
         .expect("Build export should succeed");
@@ -954,7 +954,7 @@ fn test_import_to_empty_db_creates_profile() {
 
     let json = create_test_export_json(rider_id, "NewRider", Some(275), vec![], None);
 
-    let exporter = ProfileExporter::new(Arc::new(db.clone()));
+    let exporter = ProfileExporter::new(Arc::clone(&db));
     let export = exporter.parse_import(&json).expect("Parse should succeed");
     let result = exporter
         .import_profile(&export, ConflictResolution::Merge)
@@ -986,7 +986,7 @@ fn test_import_to_empty_db_with_ftp_history() {
 
     let json = create_test_export_json(rider_id, "FTPRider", Some(280), ftp_history, None);
 
-    let exporter = ProfileExporter::new(Arc::new(db.clone()));
+    let exporter = ProfileExporter::new(Arc::clone(&db));
     let export = exporter.parse_import(&json).expect("Parse should succeed");
     let result = exporter
         .import_profile(&export, ConflictResolution::Merge)
@@ -1016,7 +1016,7 @@ fn test_import_to_empty_db_with_avatar() {
     let avatar = ("#FF0000", "road_bike", Some("#FFFFFF"), Some("#000000"));
     let json = create_test_export_json(rider_id, "AvatarRider", None, vec![], Some(avatar));
 
-    let exporter = ProfileExporter::new(Arc::new(db.clone()));
+    let exporter = ProfileExporter::new(Arc::clone(&db));
     let export = exporter.parse_import(&json).expect("Parse should succeed");
     let result = exporter
         .import_profile(&export, ConflictResolution::Merge)
@@ -1052,7 +1052,7 @@ fn test_import_to_empty_db_complete_profile() {
         Some(avatar),
     );
 
-    let exporter = ProfileExporter::new(Arc::new(db.clone()));
+    let exporter = ProfileExporter::new(Arc::clone(&db));
     let export = exporter.parse_import(&json).expect("Parse should succeed");
     let result = exporter
         .import_profile(&export, ConflictResolution::Merge)
@@ -1101,7 +1101,7 @@ fn test_detect_conflicts_existing_profile() {
     // Create import with same rider_id but different name
     let json = create_test_export_json(rider_id, "DifferentName", Some(275), vec![], None);
 
-    let exporter = ProfileExporter::new(Arc::new(db));
+    let exporter = ProfileExporter::new(db);
     let export = exporter.parse_import(&json).expect("Parse should succeed");
     let conflicts = exporter
         .detect_conflicts(&export)
@@ -1140,7 +1140,7 @@ fn test_detect_conflicts_display_name_mismatch() {
     // Create import with different display name
     let json = create_test_export_json(rider_id, "NewName", Some(250), vec![], None);
 
-    let exporter = ProfileExporter::new(Arc::new(db));
+    let exporter = ProfileExporter::new(db);
     let export = exporter.parse_import(&json).expect("Parse should succeed");
     let conflicts = exporter
         .detect_conflicts(&export)
@@ -1184,7 +1184,7 @@ fn test_detect_conflicts_ftp_mismatch() {
     // Create import with different FTP (300)
     let json = create_test_export_json(rider_id, "FTPRider", Some(300), vec![], None);
 
-    let exporter = ProfileExporter::new(Arc::new(db));
+    let exporter = ProfileExporter::new(db);
     let export = exporter.parse_import(&json).expect("Parse should succeed");
     let conflicts = exporter
         .detect_conflicts(&export)
@@ -1229,7 +1229,7 @@ fn test_detect_conflicts_avatar_mismatch() {
     let avatar = ("#FF0000", "road_bike", None, None);
     let json = create_test_export_json(rider_id, "NoAvatarRider", Some(250), vec![], Some(avatar));
 
-    let exporter = ProfileExporter::new(Arc::new(db));
+    let exporter = ProfileExporter::new(db);
     let export = exporter.parse_import(&json).expect("Parse should succeed");
     let conflicts = exporter
         .detect_conflicts(&export)
@@ -1273,7 +1273,7 @@ fn test_detect_conflicts_no_conflict_when_matching() {
     // Create import with matching name and FTP (no avatar on either side)
     let json = create_test_export_json(rider_id, "MatchingRider", Some(275), vec![], None);
 
-    let exporter = ProfileExporter::new(Arc::new(db));
+    let exporter = ProfileExporter::new(db);
     let export = exporter.parse_import(&json).expect("Parse should succeed");
     let conflicts = exporter
         .detect_conflicts(&export)
@@ -1310,7 +1310,7 @@ fn test_detect_conflicts_no_conflict_for_new_profile() {
     // No existing profile - import to empty DB
     let json = create_test_export_json(rider_id, "BrandNewRider", Some(280), vec![], None);
 
-    let exporter = ProfileExporter::new(Arc::new(db));
+    let exporter = ProfileExporter::new(db);
     let export = exporter.parse_import(&json).expect("Parse should succeed");
     let conflicts = exporter
         .detect_conflicts(&export)
@@ -1351,7 +1351,7 @@ fn test_merge_strategy_updates_profile() {
     // Import with Merge strategy - updates profile
     let json = create_test_export_json(rider_id, "NewName", Some(300), vec![], None);
 
-    let exporter = ProfileExporter::new(Arc::new(db.clone()));
+    let exporter = ProfileExporter::new(Arc::clone(&db));
     let export = exporter.parse_import(&json).expect("Parse should succeed");
     let result = exporter
         .import_profile(&export, ConflictResolution::Merge)
@@ -1417,7 +1417,7 @@ fn test_merge_strategy_combines_ftp_history() {
     ];
     let json = create_test_export_json(rider_id, "FTPRider", Some(280), ftp_history, None);
 
-    let exporter = ProfileExporter::new(Arc::new(db.clone()));
+    let exporter = ProfileExporter::new(Arc::clone(&db));
     let export = exporter.parse_import(&json).expect("Parse should succeed");
     let result = exporter
         .import_profile(&export, ConflictResolution::Merge)
@@ -1461,7 +1461,7 @@ fn test_merge_strategy_adds_avatar() {
     let avatar = ("#0000FF", "gravel", Some("#FFFF00"), None);
     let json = create_test_export_json(rider_id, "NoAvatarRider", Some(260), vec![], Some(avatar));
 
-    let exporter = ProfileExporter::new(Arc::new(db.clone()));
+    let exporter = ProfileExporter::new(Arc::clone(&db));
     let export = exporter.parse_import(&json).expect("Parse should succeed");
     let result = exporter
         .import_profile(&export, ConflictResolution::Merge)
@@ -1503,7 +1503,7 @@ fn test_merge_strategy_updates_existing_avatar() {
     // Create existing avatar
     let existing_avatar = AvatarConfig {
         jersey_color: [255, 0, 0], // Red
-        bike_style: BikeStyle::Road,
+        bike_style: BikeStyle::RoadBike,
         jersey_secondary: None,
         helmet_color: None,
     };
@@ -1521,7 +1521,7 @@ fn test_merge_strategy_updates_existing_avatar() {
     let json =
         create_test_export_json(rider_id, "AvatarRider", Some(270), vec![], Some(new_avatar));
 
-    let exporter = ProfileExporter::new(Arc::new(db.clone()));
+    let exporter = ProfileExporter::new(Arc::clone(&db));
     let export = exporter.parse_import(&json).expect("Parse should succeed");
     let result = exporter
         .import_profile(&export, ConflictResolution::Merge)
@@ -1565,7 +1565,7 @@ fn test_replace_strategy_overwrites_profile() {
     // Import with Replace strategy
     let json = create_test_export_json(rider_id, "NewProfile", Some(310), vec![], None);
 
-    let exporter = ProfileExporter::new(Arc::new(db.clone()));
+    let exporter = ProfileExporter::new(Arc::clone(&db));
     let export = exporter.parse_import(&json).expect("Parse should succeed");
     let result = exporter
         .import_profile(&export, ConflictResolution::Replace)
@@ -1643,7 +1643,7 @@ fn test_replace_strategy_replaces_ftp_history() {
     ];
     let json = create_test_export_json(rider_id, "FTPRider", Some(300), ftp_history, None);
 
-    let exporter = ProfileExporter::new(Arc::new(db.clone()));
+    let exporter = ProfileExporter::new(Arc::clone(&db));
     let export = exporter.parse_import(&json).expect("Parse should succeed");
     let result = exporter
         .import_profile(&export, ConflictResolution::Replace)
@@ -1689,7 +1689,7 @@ fn test_replace_strategy_replaces_avatar() {
     // Create existing avatar (red road bike)
     let existing_avatar = AvatarConfig {
         jersey_color: [255, 0, 0],
-        bike_style: BikeStyle::Road,
+        bike_style: BikeStyle::RoadBike,
         jersey_secondary: Some([255, 255, 255]),
         helmet_color: Some([0, 0, 0]),
     };
@@ -1700,7 +1700,7 @@ fn test_replace_strategy_replaces_avatar() {
     let json =
         create_test_export_json(rider_id, "AvatarRider", Some(270), vec![], Some(new_avatar));
 
-    let exporter = ProfileExporter::new(Arc::new(db.clone()));
+    let exporter = ProfileExporter::new(Arc::clone(&db));
     let export = exporter.parse_import(&json).expect("Parse should succeed");
     let result = exporter
         .import_profile(&export, ConflictResolution::Replace)
@@ -1743,7 +1743,7 @@ fn test_replace_strategy_removes_avatar_when_import_has_none() {
     // Create existing avatar
     let existing_avatar = AvatarConfig {
         jersey_color: [255, 0, 0],
-        bike_style: BikeStyle::Road,
+        bike_style: BikeStyle::RoadBike,
         jersey_secondary: None,
         helmet_color: None,
     };
@@ -1755,7 +1755,7 @@ fn test_replace_strategy_removes_avatar_when_import_has_none() {
     // Import with Replace strategy but NO avatar
     let json = create_test_export_json(rider_id, "AvatarRider", Some(270), vec![], None);
 
-    let exporter = ProfileExporter::new(Arc::new(db.clone()));
+    let exporter = ProfileExporter::new(Arc::clone(&db));
     let export = exporter.parse_import(&json).expect("Parse should succeed");
     let result = exporter
         .import_profile(&export, ConflictResolution::Replace)
@@ -1820,7 +1820,7 @@ fn test_skip_strategy_makes_no_changes() {
         Some(avatar),
     );
 
-    let exporter = ProfileExporter::new(Arc::new(db.clone()));
+    let exporter = ProfileExporter::new(Arc::clone(&db));
     let export = exporter.parse_import(&json).expect("Parse should succeed");
     let result = exporter
         .import_profile(&export, ConflictResolution::Skip)
@@ -1876,7 +1876,7 @@ fn test_import_from_file_valid_json() {
     std::fs::write(&import_path, &json).expect("Write test file");
 
     // Import from file
-    let exporter = ProfileExporter::new(Arc::new(db.clone()));
+    let exporter = ProfileExporter::new(Arc::clone(&db));
     let result = exporter
         .import_from_file(&import_path, ConflictResolution::Merge)
         .expect("Import from file should succeed");
@@ -1899,7 +1899,7 @@ fn test_import_from_file_valid_json() {
 #[test]
 fn test_import_from_file_nonexistent() {
     let db = create_test_database();
-    let exporter = ProfileExporter::new(Arc::new(db));
+    let exporter = ProfileExporter::new(db);
 
     let result =
         exporter.import_from_file("/nonexistent/path/import.json", ConflictResolution::Merge);
@@ -1920,7 +1920,7 @@ fn test_import_from_file_invalid_json() {
     let import_path = temp_dir.join("invalid.json");
     std::fs::write(&import_path, "{ invalid json }").expect("Write test file");
 
-    let exporter = ProfileExporter::new(Arc::new(db));
+    let exporter = ProfileExporter::new(db);
     let result = exporter.import_from_file(&import_path, ConflictResolution::Merge);
 
     assert!(result.is_err(), "Import of invalid JSON should fail");
@@ -1962,7 +1962,7 @@ fn test_import_from_file_wrong_version() {
     );
     std::fs::write(&import_path, &json).expect("Write test file");
 
-    let exporter = ProfileExporter::new(Arc::new(db));
+    let exporter = ProfileExporter::new(db);
     let result = exporter.import_from_file(&import_path, ConflictResolution::Merge);
 
     assert!(result.is_err(), "Import with wrong version should fail");
@@ -2125,14 +2125,14 @@ fn test_roundtrip_complete_profile() {
     // Add avatar configuration
     let avatar_config = AvatarConfig {
         jersey_color: [0, 128, 255], // Blue
-        bike_style: BikeStyle::TT,
+        bike_style: BikeStyle::TimeTrial,
         jersey_secondary: Some([255, 255, 0]), // Yellow
         helmet_color: Some([64, 64, 64]),      // Dark gray
     };
     insert_test_avatar(&source_db, rider_id, &avatar_config);
 
     // Export from source database
-    let source_exporter = ProfileExporter::new(Arc::new(source_db));
+    let source_exporter = ProfileExporter::new(source_db);
     let export = source_exporter
         .build_export(rider_id)
         .expect("Export should succeed");
@@ -2153,7 +2153,7 @@ fn test_roundtrip_complete_profile() {
 
     // Create fresh destination database
     let dest_db = create_test_database();
-    let dest_exporter = ProfileExporter::new(Arc::new(dest_db.clone()));
+    let dest_exporter = ProfileExporter::new(Arc::clone(&dest_db));
 
     // Import to destination database
     let result = dest_exporter
@@ -2254,7 +2254,7 @@ fn test_roundtrip_ftp_history_ordering_preserved() {
     insert_test_ftp_estimate(&source_db, rider_id, 290, "20min_test", "high", &sep, false);
 
     // Export from source
-    let source_exporter = ProfileExporter::new(Arc::new(source_db));
+    let source_exporter = ProfileExporter::new(source_db);
     let export = source_exporter
         .build_export(rider_id)
         .expect("Export should succeed");
@@ -2281,7 +2281,7 @@ fn test_roundtrip_ftp_history_ordering_preserved() {
 
     // Create fresh destination database and import
     let dest_db = create_test_database();
-    let dest_exporter = ProfileExporter::new(Arc::new(dest_db.clone()));
+    let dest_exporter = ProfileExporter::new(Arc::clone(&dest_db));
 
     let result = dest_exporter
         .import_profile(&export, ConflictResolution::Merge)
@@ -2380,7 +2380,7 @@ fn test_roundtrip_via_json_file() {
     let export_path = temp_dir.join("profile_export.json");
 
     // Export to file
-    let source_exporter = ProfileExporter::new(Arc::new(source_db));
+    let source_exporter = ProfileExporter::new(source_db);
     source_exporter
         .export_to_file(rider_id, &export_path)
         .expect("Export to file should succeed");
@@ -2400,7 +2400,7 @@ fn test_roundtrip_via_json_file() {
 
     // Import to fresh database from file
     let dest_db = create_test_database();
-    let dest_exporter = ProfileExporter::new(Arc::new(dest_db.clone()));
+    let dest_exporter = ProfileExporter::new(Arc::clone(&dest_db));
 
     let result = dest_exporter
         .import_from_file(&export_path, ConflictResolution::Merge)
@@ -2462,7 +2462,7 @@ fn test_roundtrip_minimal_profile() {
     // No FTP history, no avatar
 
     // Export
-    let source_exporter = ProfileExporter::new(Arc::new(source_db));
+    let source_exporter = ProfileExporter::new(source_db);
     let export = source_exporter
         .build_export(rider_id)
         .expect("Export should succeed");
@@ -2475,7 +2475,7 @@ fn test_roundtrip_minimal_profile() {
 
     // Import to fresh database
     let dest_db = create_test_database();
-    let dest_exporter = ProfileExporter::new(Arc::new(dest_db.clone()));
+    let dest_exporter = ProfileExporter::new(Arc::clone(&dest_db));
 
     let result = dest_exporter
         .import_profile(&export, ConflictResolution::Merge)
@@ -2549,14 +2549,14 @@ fn test_roundtrip_ftp_entry_attributes_preserved() {
     insert_test_ftp_estimate(&source_db, rider_id, 290, "manual", "low", &date3, true);
 
     // Export
-    let source_exporter = ProfileExporter::new(Arc::new(source_db));
+    let source_exporter = ProfileExporter::new(source_db);
     let export = source_exporter
         .build_export(rider_id)
         .expect("Export should succeed");
 
     // Import to fresh database
     let dest_db = create_test_database();
-    let dest_exporter = ProfileExporter::new(Arc::new(dest_db.clone()));
+    let dest_exporter = ProfileExporter::new(Arc::clone(&dest_db));
 
     dest_exporter
         .import_profile(&export, ConflictResolution::Merge)
@@ -2610,14 +2610,14 @@ fn test_roundtrip_special_characters() {
     insert_test_rider(&source_db, &rider);
 
     // Export
-    let source_exporter = ProfileExporter::new(Arc::new(source_db));
+    let source_exporter = ProfileExporter::new(source_db);
     let json = source_exporter
         .export_json(rider_id)
         .expect("Export should succeed");
 
     // Import to fresh database from JSON string
     let dest_db = create_test_database();
-    let dest_exporter = ProfileExporter::new(Arc::new(dest_db.clone()));
+    let dest_exporter = ProfileExporter::new(Arc::clone(&dest_db));
 
     let export = dest_exporter
         .parse_import(&json)
@@ -2657,14 +2657,14 @@ fn test_roundtrip_unicode_characters() {
     insert_test_rider(&source_db, &rider);
 
     // Export
-    let source_exporter = ProfileExporter::new(Arc::new(source_db));
+    let source_exporter = ProfileExporter::new(source_db);
     let export = source_exporter
         .build_export(rider_id)
         .expect("Export should succeed");
 
     // Import to fresh database
     let dest_db = create_test_database();
-    let dest_exporter = ProfileExporter::new(Arc::new(dest_db.clone()));
+    let dest_exporter = ProfileExporter::new(Arc::clone(&dest_db));
 
     dest_exporter
         .import_profile(&export, ConflictResolution::Merge)
@@ -2722,7 +2722,7 @@ fn test_roundtrip_replace_strategy() {
     );
 
     // Export
-    let source_exporter = ProfileExporter::new(Arc::new(source_db));
+    let source_exporter = ProfileExporter::new(source_db);
     let export = source_exporter
         .build_export(rider_id)
         .expect("Export should succeed");
@@ -2751,7 +2751,7 @@ fn test_roundtrip_replace_strategy() {
     insert_test_ftp_estimate(&dest_db, rider_id, 200, "manual", "low", &old_date, false);
 
     // Import with Replace strategy
-    let dest_exporter = ProfileExporter::new(Arc::new(dest_db.clone()));
+    let dest_exporter = ProfileExporter::new(Arc::clone(&dest_db));
     let result = dest_exporter
         .import_profile(&export, ConflictResolution::Replace)
         .expect("Import should succeed");

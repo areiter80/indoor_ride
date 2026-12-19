@@ -3,11 +3,11 @@
 //! Tests the detection of sensors available on both BLE and ANT+
 //! and the creation of bindings between dual-protocol instances.
 
-use rust_ride::sensors::dual_protocol::{
+use rustride::sensors::dual_protocol::{
     DetectionResult, DualProtocolBinding, DualProtocolDetector, MatchConfidence, SensorIdentifier,
     SensorManufacturer,
 };
-use rust_ride::sensors::types::{DiscoveredSensor, Protocol, SensorType};
+use rustride::sensors::types::{DiscoveredSensor, Protocol, SensorType};
 use std::time::Instant;
 
 // ============================================================================
@@ -218,7 +218,7 @@ fn test_binding_available_protocols() {
 
     let protocols = binding.available_protocols();
     assert_eq!(protocols.len(), 1);
-    assert!(protocols.contains(&rust_ride::sensors::types::SensorProtocol::Ble));
+    assert!(protocols.contains(&rustride::sensors::types::SensorProtocol::Ble));
 }
 
 #[test]

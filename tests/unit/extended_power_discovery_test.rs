@@ -3,12 +3,12 @@
 //! Tests the extended discovery configuration and behavior when power meters
 //! are expected but not found, allowing discovery to extend up to 45 seconds.
 
-use rust_ride::sensors::power_meter::{
+use rustride::sensors::power_meter::{
     ExtendedDiscoveryDecision, ExtendedPowerMeterDiscoveryConfig, PowerMeterWakeUpConfig,
     PowerMeterWakeUpDetector, DEFAULT_EXTENDED_DISCOVERY_SECS, DEFAULT_STANDARD_DISCOVERY_SECS,
     EXTENDED_DISCOVERY_THRESHOLD_SECS,
 };
-use rust_ride::sensors::types::{DiscoveredSensor, ProgressiveTimeoutConfig, Protocol, SensorType};
+use rustride::sensors::types::{DiscoveredSensor, ProgressiveTimeoutConfig, Protocol, SensorType};
 use std::time::{Duration, Instant};
 
 // ============================================================================

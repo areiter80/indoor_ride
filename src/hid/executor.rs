@@ -153,6 +153,11 @@ impl<A: AudioEngine, F: FanController> DefaultActionExecutor<A, F> {
         self
     }
 
+    /// Get a snapshot of the current app context
+    pub fn context(&self) -> AppContext {
+        *self.context.read().unwrap()
+    }
+
     /// Update the app context
     pub fn update_context(&self, context: AppContext) {
         *self.context.write().unwrap() = context;

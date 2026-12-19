@@ -492,7 +492,7 @@ impl GarminClient {
     }
 
     /// Create a new Garmin Connect client with custom base URLs (for testing)
-    #[cfg(test)]
+    #[doc(hidden)]
     pub fn with_base_url(base_url: String, oauth_base_url: String) -> Self {
         let http_client = Client::builder()
             .timeout(Duration::from_secs(DEFAULT_TIMEOUT_SECS))

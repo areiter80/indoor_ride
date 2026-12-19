@@ -4,10 +4,10 @@
 //! for dual-protocol sensors, including persistence and integration with
 //! the DualProtocolDetector.
 
-use rust_ride::sensors::dual_protocol::{
+use rustride::sensors::dual_protocol::{
     DualProtocolBinding, DualProtocolDetector, ProtocolPreference, ProtocolPreferenceManager,
 };
-use rust_ride::sensors::types::{DiscoveredSensor, Protocol, SensorProtocol, SensorType};
+use rustride::sensors::types::{DiscoveredSensor, Protocol, SensorProtocol, SensorType};
 use std::path::PathBuf;
 use std::time::Instant;
 use tempfile::TempDir;

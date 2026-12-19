@@ -156,9 +156,7 @@ impl AudioEngine for MockAudioBackend {
     fn initialize(&self) -> Result<(), AudioError> {
         if self.simulate_failure.load(Ordering::Relaxed) {
             self.error_count.fetch_add(1, Ordering::Relaxed);
-            return Err(AudioError::DeviceNotAvailable(
-                "Mock device unavailable".to_string(),
-            ));
+            return Err(AudioError::DeviceNotAvailable);
         }
         self.initialized.store(true, Ordering::Relaxed);
         Ok(())
@@ -174,7 +172,9 @@ impl AudioEngine for MockAudioBackend {
         self.played_sounds.lock().unwrap().push(name.to_string());
         self.playback_count.fetch_add(1, Ordering::Relaxed);
         self.is_playing.store(true, Ordering::Relaxed);
-        let _ = self.event_tx.send(AudioEvent::PlaybackStarted);
+        let _ = self.event_tx.send(AudioEvent::SoundPlayed {
+            name: name.to_string(),
+        });
         Ok(())
     }
 
@@ -189,7 +189,7 @@ impl AudioEngine for MockAudioBackend {
     async fn speak(&self, text: &str) -> Result<(), AudioError> {
         if self.simulate_failure.load(Ordering::Relaxed) {
             self.error_count.fetch_add(1, Ordering::Relaxed);
-            return Err(AudioError::TtsFailed("Mock TTS failure".to_string()));
+            return Err(AudioError::PlaybackFailed("Mock TTS failure".to_string()));
         }
         self.spoken_texts.lock().unwrap().push(text.to_string());
         self.playback_count.fetch_add(1, Ordering::Relaxed);
@@ -207,7 +207,9 @@ impl AudioEngine for MockAudioBackend {
             .push((frequency_hz, duration_ms));
         self.playback_count.fetch_add(1, Ordering::Relaxed);
         self.is_playing.store(true, Ordering::Relaxed);
-        let _ = self.event_tx.send(AudioEvent::PlaybackStarted);
+        let _ = self.event_tx.send(AudioEvent::SoundPlayed {
+            name: format!("tone:{}Hz", frequency_hz),
+        });
         Ok(())
     }
 
@@ -248,7 +250,6 @@ impl AudioEngine for MockAudioBackend {
 
     fn stop(&self) {
         self.is_playing.store(false, Ordering::Relaxed);
-        let _ = self.event_tx.send(AudioEvent::PlaybackStopped);
     }
 
     fn subscribe_events(&self) -> broadcast::Receiver<AudioEvent> {
@@ -846,6 +847,7 @@ async fn test_workout_config_disables_announcements() {
         countdown_voice_enabled: false,
         countdown_thresholds: vec![10, 5, 3, 2, 1],
         countdown_voice_thresholds: vec![10, 5],
+        ..WorkoutAudioBridgeConfig::default()
     };
 
     let bridge =
@@ -1198,6 +1200,7 @@ fn test_mute_state_creation() {
         countdown_muted: false,
         achievement_muted: false,
         milestone_muted: true,
+        ..AudioConfig::default()
     };
 
     let mute_state = MuteState::from_config(&config);
@@ -1214,11 +1217,12 @@ fn test_audio_category_muting() {
         countdown_muted: true,
         achievement_muted: false,
         milestone_muted: false,
+        ..AudioConfig::default()
     };
 
     let mute_state = MuteState::from_config(&config);
     assert!(mute_state.is_category_muted(AudioCategory::Voice));
-    assert!(!mute_state.is_category_muted(AudioCategory::SoundEffects));
+    assert!(!mute_state.is_category_muted(AudioCategory::SoundEffect));
     assert!(mute_state.is_category_muted(AudioCategory::Countdown));
 }
 

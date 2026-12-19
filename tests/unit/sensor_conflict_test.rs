@@ -3,11 +3,11 @@
 //! Tests the detection of multiple sensors providing the same data type
 //! (e.g., two power meters) and the conflict resolution mechanisms.
 
-use rust_ride::sensors::conflict::{
+use rustride::sensors::conflict::{
     ConflictDetector, ConflictDetectorConfig, ConflictPreference, ConflictPreferenceManager,
     DataSource, DataType, ResolutionStrategy, SensorConflict,
 };
-use rust_ride::sensors::types::{DiscoveredSensor, Protocol, SensorType};
+use rustride::sensors::types::{DiscoveredSensor, Protocol, SensorType};
 use std::time::Instant;
 
 // ============================================================================
@@ -1007,7 +1007,7 @@ fn test_at_risk_data_types() {
 
 #[test]
 fn test_failover_result_message() {
-    use rust_ride::sensors::conflict::FailoverResult;
+    use rustride::sensors::conflict::FailoverResult;
 
     let result = FailoverResult {
         data_type: DataType::Power,

@@ -3,10 +3,10 @@
 //! Tests the automatic promotion of secondary sensors when the primary
 //! sensor disconnects, including user notification via FailoverActivated events.
 
-use rust_ride::sensors::conflict::{
+use rustride::sensors::conflict::{
     ConflictDetector, ConflictDetectorConfig, DataType, FailoverResult, ResolutionStrategy,
 };
-use rust_ride::sensors::types::{DiscoveredSensor, Protocol, SensorType};
+use rustride::sensors::types::{DiscoveredSensor, Protocol, SensorType};
 use std::time::Instant;
 
 // ============================================================================

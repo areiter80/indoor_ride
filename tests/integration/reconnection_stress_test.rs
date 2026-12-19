@@ -266,7 +266,7 @@ impl StressTestCoordinator {
             _ => ConnectionHealthConfig::default(),
         };
         self.health_monitor
-            .start_monitoring(device_id, health_config);
+            .start_monitoring_with_config(device_id, health_config);
 
         // Start quality monitoring
         let quality_config = match sensor.sensor_type {
@@ -276,7 +276,7 @@ impl StressTestCoordinator {
             _ => ConnectionQualityConfig::relaxed(),
         };
         self.quality_monitor
-            .start_monitoring(device_id, quality_config);
+            .start_monitoring_with_config(device_id, quality_config);
 
         // Save to session
         let session_sensor = SessionSensor::new(
@@ -285,7 +285,9 @@ impl StressTestCoordinator {
             sensor.sensor_type,
             sensor.protocol,
         );
-        self.session_manager.add_sensor(session_sensor);
+        self.session_manager
+            .session_mut()
+            .add_sensor(session_sensor);
 
         // Reset reconnection backoff on successful connect
         self.reconnection_manager.reset(device_id);
@@ -328,7 +330,7 @@ impl StressTestCoordinator {
         self.quality_monitor.stop_monitoring(device_id);
 
         // Remove from session
-        self.session_manager.remove_sensor(device_id);
+        self.session_manager.session_mut().remove_sensor(device_id);
 
         self.stats.successful_disconnects += 1;
 
@@ -457,12 +459,12 @@ impl StressTestCoordinator {
 
     /// Get the health monitor count.
     fn health_monitoring_count(&self) -> usize {
-        self.health_monitor.monitored_devices().len()
+        self.health_monitor.len()
     }
 
     /// Get the quality monitor count.
     fn quality_monitoring_count(&self) -> usize {
-        self.quality_monitor.monitored_devices().len()
+        self.quality_monitor.len()
     }
 
     /// Get the session sensor count.
@@ -797,10 +799,7 @@ fn test_quality_monitor_stability() {
         // Simulate some RSSI updates
         coordinator
             .quality_monitor
-            .update_rssi(&trainer.device_id, Some(-55));
-        coordinator
-            .quality_monitor
-            .record_data(&trainer.device_id, 10);
+            .record_data(&trainer.device_id, Some(-55), Some(20), None);
 
         // Disconnect - stops quality monitoring
         assert!(coordinator.disconnect(&trainer.device_id).is_ok());

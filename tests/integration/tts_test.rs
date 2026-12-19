@@ -638,8 +638,8 @@ fn test_rapid_settings_changes() {
     let provider = ThreadSafeTtsProvider::new();
 
     for i in 0..100 {
-        let rate = 0.5 + (i as f32 % 16) * 0.1;
-        let volume = (i as f32 % 11) * 0.1;
+        let rate = 0.5 + (i % 16) as f32 * 0.1;
+        let volume = (i % 11) as f32 * 0.1;
         provider.set_rate(rate);
         provider.set_volume(volume);
     }

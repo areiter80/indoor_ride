@@ -16,7 +16,6 @@ use std::sync::{Arc, Mutex};
 // ============================================================================
 
 /// Mock alert manager that captures triggered alerts for verification.
-#[derive(Debug)]
 struct MockAlertManager {
     /// Captured alerts: (AlertType, AlertContext, generated message)
     triggered_alerts: Mutex<Vec<(AlertType, AlertContext, String)>>,
@@ -106,23 +105,184 @@ impl AlertManager for MockAlertManager {
     }
 }
 
+/// Audio engine that plays nothing; the bridge's countdown tones go nowhere.
+struct SilentAudioEngine {
+    event_tx: tokio::sync::broadcast::Sender<rustride::audio::AudioEvent>,
+}
+
+impl SilentAudioEngine {
+    fn new() -> Self {
+        let (event_tx, _) = tokio::sync::broadcast::channel(16);
+        Self { event_tx }
+    }
+}
+
+impl rustride::audio::AudioEngine for SilentAudioEngine {
+    fn initialize(&self) -> Result<(), rustride::audio::AudioError> {
+        Ok(())
+    }
+
+    async fn play_sound(&self, _name: &str) -> Result<(), rustride::audio::AudioError> {
+        Ok(())
+    }
+
+    async fn speak(&self, _text: &str) -> Result<(), rustride::audio::AudioError> {
+        Ok(())
+    }
+
+    async fn play_tone(
+        &self,
+        _frequency_hz: u32,
+        _duration_ms: u32,
+    ) -> Result<(), rustride::audio::AudioError> {
+        Ok(())
+    }
+
+    fn set_volume(&self, _volume: u8) {}
+
+    fn get_volume(&self) -> u8 {
+        100
+    }
+
+    fn queue(&self, _item: rustride::audio::AudioItem) {}
+
+    fn is_playing(&self) -> bool {
+        false
+    }
+
+    fn stop(&self) {}
+
+    fn subscribe_events(&self) -> tokio::sync::broadcast::Receiver<rustride::audio::AudioEvent> {
+        self.event_tx.subscribe()
+    }
+
+    async fn play_sound_with_category(
+        &self,
+        name: &str,
+        _category: rustride::audio::AudioCategory,
+    ) -> Result<(), rustride::audio::AudioError> {
+        self.play_sound(name).await
+    }
+
+    async fn play_tone_with_category(
+        &self,
+        frequency_hz: u32,
+        duration_ms: u32,
+        _category: rustride::audio::AudioCategory,
+    ) -> Result<(), rustride::audio::AudioError> {
+        self.play_tone(frequency_hz, duration_ms).await
+    }
+
+    fn set_category_volume(&self, _category: rustride::audio::AudioCategory, _volume: u8) {}
+
+    fn get_category_volume(&self, _category: rustride::audio::AudioCategory) -> u8 {
+        self.get_volume()
+    }
+
+    fn mute(&self) {}
+
+    fn unmute(&self) {}
+
+    fn toggle_mute(&self) -> bool {
+        false
+    }
+
+    fn is_muted(&self) -> bool {
+        false
+    }
+
+    fn mute_category(&self, _category: rustride::audio::AudioCategory) {}
+
+    fn unmute_category(&self, _category: rustride::audio::AudioCategory) {}
+
+    fn toggle_category_mute(&self, _category: rustride::audio::AudioCategory) -> bool {
+        false
+    }
+
+    fn is_category_muted(&self, _category: rustride::audio::AudioCategory) -> bool {
+        false
+    }
+
+    fn get_mute_state(&self) -> rustride::audio::MuteState {
+        rustride::audio::MuteState::default()
+    }
+
+    fn get_device_status(&self) -> rustride::audio::AudioDeviceStatus {
+        rustride::audio::AudioDeviceStatus::default()
+    }
+
+    fn get_platform(&self) -> rustride::audio::Platform {
+        rustride::audio::Platform::detect()
+    }
+
+    fn is_device_available(&self) -> bool {
+        true
+    }
+
+    fn try_device_recovery(&self) -> bool {
+        true
+    }
+
+    fn reset_device_recovery(&self) {}
+
+    fn get_hot_plug_config(&self) -> rustride::audio::HotPlugConfig {
+        rustride::audio::HotPlugConfig::default()
+    }
+
+    fn set_hot_plug_config(&self, _config: rustride::audio::HotPlugConfig) {}
+
+    fn get_troubleshooting_hints(&self) -> Vec<&'static str> {
+        Vec::new()
+    }
+
+    fn get_timing_config(&self) -> rustride::audio::AudioTimingConfig {
+        rustride::audio::AudioTimingConfig::default()
+    }
+
+    fn set_timing_config(&self, _config: rustride::audio::AudioTimingConfig) {}
+
+    fn get_queue_stats(&self) -> rustride::audio::QueueStats {
+        rustride::audio::QueueStats::default()
+    }
+
+    fn reset_queue_stats(&self) {}
+
+    fn cleanup_expired(&self) -> usize {
+        0
+    }
+
+    fn queue_size(&self) -> usize {
+        0
+    }
+}
+
 // ============================================================================
 // Helper Functions
 // ============================================================================
 
 /// Create a default workout audio bridge with the mock alert manager.
-fn create_bridge() -> (WorkoutAudioBridge<MockAlertManager>, Arc<MockAlertManager>) {
+fn create_bridge() -> (
+    WorkoutAudioBridge<MockAlertManager, SilentAudioEngine>,
+    Arc<MockAlertManager>,
+) {
     let alert_manager = Arc::new(MockAlertManager::new());
-    let bridge = WorkoutAudioBridge::new(alert_manager.clone());
+    let bridge = WorkoutAudioBridge::new(alert_manager.clone(), Arc::new(SilentAudioEngine::new()));
     (bridge, alert_manager)
 }
 
 /// Create a bridge with custom configuration.
 fn create_bridge_with_config(
     config: WorkoutAudioBridgeConfig,
-) -> (WorkoutAudioBridge<MockAlertManager>, Arc<MockAlertManager>) {
+) -> (
+    WorkoutAudioBridge<MockAlertManager, SilentAudioEngine>,
+    Arc<MockAlertManager>,
+) {
     let alert_manager = Arc::new(MockAlertManager::new());
-    let bridge = WorkoutAudioBridge::with_config(alert_manager.clone(), config);
+    let bridge = WorkoutAudioBridge::with_config(
+        alert_manager.clone(),
+        Arc::new(SilentAudioEngine::new()),
+        config,
+    );
     (bridge, alert_manager)
 }
 
@@ -652,6 +812,7 @@ async fn test_complete_workout_sequence() {
         announce_trainer_status: true,
         announce_recovery_intervals: true,
         announce_motivational_messages: false, // Keep simple for testing
+        ..WorkoutAudioBridgeConfig::default()
     };
     let (bridge, alert_manager) = create_bridge_with_config(config);
 
@@ -747,6 +908,7 @@ async fn test_all_announcements_disabled() {
         announce_trainer_status: false,
         announce_recovery_intervals: false,
         announce_motivational_messages: false,
+        ..WorkoutAudioBridgeConfig::default()
     };
     let (bridge, alert_manager) = create_bridge_with_config(config);
 

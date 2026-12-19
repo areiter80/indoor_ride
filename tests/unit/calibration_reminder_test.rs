@@ -3,13 +3,13 @@
 //! Tests the calibration tracking, reminder generation, and persistence
 //! functionality for power meters.
 
-use rust_ride::sensors::calibration::{
+use rustride::sensors::calibration::{
     get_calibration_path, is_calibratable_sensor, CalibrationManager, CalibrationRecord,
     CalibrationReminder, CalibrationReminderConfig, CalibrationReminderType,
     DEFAULT_CALIBRATION_REMINDER_DAYS, MAX_CALIBRATION_REMINDER_DAYS,
     MIN_CALIBRATION_REMINDER_DAYS,
 };
-use rust_ride::sensors::types::{Protocol, SensorType};
+use rustride::sensors::types::{Protocol, SensorType};
 use std::path::PathBuf;
 
 // ============================================================================

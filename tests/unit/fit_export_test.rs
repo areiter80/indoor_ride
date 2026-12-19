@@ -2170,7 +2170,7 @@ fn create_multi_interval_workout(interval_count: usize, interval_duration: u32) 
         segments.push(WorkoutSegment {
             segment_type: SegmentType::Intervals,
             duration_seconds: interval_duration,
-            power_target: PowerTarget::percent_ftp(100 + (i * 5) as u16),
+            power_target: PowerTarget::percent_ftp((100 + i * 5) as u8),
             cadence_target: None,
             text_event: Some(format!("Interval {}", i + 1)),
         });
