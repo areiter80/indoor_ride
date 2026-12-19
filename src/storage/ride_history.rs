@@ -3,6 +3,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use chrono::NaiveDateTime;
+
 use crate::recording::fit_summary::{summary_from_fit, RideSummary};
 
 use super::data_folder::{DataFolder, DataFolderError};
@@ -71,17 +73,31 @@ fn is_ride_file(path: &Path) -> bool {
     fit && !hidden
 }
 
-/// "2026-12-14 1800 Sweet spot (2)" is "Sweet spot (2)"; a name in another form is its
-/// own title.
-fn title_of(name: &str) -> String {
-    let dated = name.len() > 16
+impl RideEntry {
+    /// When the ride started, from its file name ("2026-12-14 1800 …"), for a file whose
+    /// own start time can't be read.
+    pub fn named_start(&self) -> Option<NaiveDateTime> {
+        dated(&self.name)
+            .then(|| NaiveDateTime::parse_from_str(&self.name[..15], "%Y-%m-%d %H%M").ok())
+            .flatten()
+    }
+}
+
+/// Whether a name starts with the date and time the app names rides with.
+fn dated(name: &str) -> bool {
+    name.len() > 16
         && name.is_char_boundary(16)
         && name[..16].chars().enumerate().all(|(i, c)| match i {
             4 | 7 => c == '-',
             10 | 15 => c == ' ',
             _ => c.is_ascii_digit(),
-        });
-    if dated {
+        })
+}
+
+/// "2026-12-14 1800 Sweet spot (2)" is "Sweet spot (2)"; a name in another form is its
+/// own title.
+fn title_of(name: &str) -> String {
+    if dated(name) {
         name[16..].to_string()
     } else {
         name.to_string()
@@ -165,5 +181,22 @@ mod tests {
         assert_eq!(title_of("2026-12-14 1800"), "2026-12-14 1800");
         assert_eq!(title_of("2026-12-14T1800 x"), "2026-12-14T1800 x");
         assert_eq!(title_of("2026-12-14 1800 ünïcode"), "ünïcode");
+    }
+
+    #[test]
+    fn a_ride_is_dated_from_its_name_when_its_file_says_nothing() {
+        let entry = |name: &str| RideEntry {
+            path: PathBuf::from(format!("{name}.fit")),
+            name: name.into(),
+            title: title_of(name),
+            summary: Err("not a readable .fit".into()),
+        };
+        let start = entry("2026-12-14 1805 Sweet spot").named_start().unwrap();
+        assert_eq!(
+            start.format("%Y-%m-%d %H:%M").to_string(),
+            "2026-12-14 18:05"
+        );
+        assert_eq!(entry("Garmin ride").named_start(), None);
+        assert_eq!(entry("2026-13-40 2599 Bad date").named_start(), None);
     }
 }

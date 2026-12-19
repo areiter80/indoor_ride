@@ -26,6 +26,8 @@ const NUMBER_COLUMNS: [(&str, f32); 5] = [
     ("IF", 52.0),
     ("TSS", 52.0),
 ];
+/// How a ride's start is shown.
+const DATE: &str = "%a %-d %b %Y %H:%M";
 /// Wide enough for "Wed 30 Dec 2026 18:05".
 const DATE_WIDTH: f32 = 176.0;
 /// The narrowest the title and uploads columns get; their text is cut short with "…".
@@ -133,13 +135,19 @@ impl RideHistoryScreen {
 }
 
 /// A row's text: date, title, time, average power, NP, IF, TSS and `uploads`. A ride
-/// that can't be read shows why in place of its numbers.
+/// that can't be read says so in place of its numbers, dated from its file name; opening
+/// it shows the reason.
 pub fn row_cells(ride: &RideEntry, uploads: &str) -> Vec<RichText> {
     let Ok(summary) = &ride.summary else {
-        let error = ride.summary.as_ref().err().cloned().unwrap_or_default();
+        let date = ride
+            .named_start()
+            .map_or_else(|| "--".to_string(), |at| at.format(DATE).to_string());
         let mut cells = vec![
-            RichText::new("?"),
-            RichText::new(format!("{}: {error}", ride.title)),
+            RichText::new(date),
+            RichText::new(format!(
+                "{}: can't be read (open it to see why)",
+                ride.title
+            )),
         ];
         cells.extend(NUMBER_COLUMNS.iter().map(|_| RichText::new("")));
         cells.push(RichText::new(uploads));
@@ -147,10 +155,11 @@ pub fn row_cells(ride: &RideEntry, uploads: &str) -> Vec<RichText> {
     };
     let dash = || "--".to_string();
     vec![
-        RichText::new(summary.started_at.map_or_else(
-            || "?".to_string(),
-            |at| at.format("%a %-d %b %Y %H:%M").to_string(),
-        )),
+        RichText::new(
+            summary
+                .started_at
+                .map_or_else(|| "--".to_string(), |at| at.format(DATE).to_string()),
+        ),
         RichText::new(&ride.title),
         RichText::new(clock(summary.timer_seconds)),
         RichText::new(summary.avg_power.map_or_else(dash, |w| w.to_string())),
@@ -223,8 +232,8 @@ mod tests {
                 entry("Sweet spot", 14, 225),
                 entry("Recovery", 13, 125),
                 RideEntry {
-                    path: PathBuf::from("/rides/Broken.fit"),
-                    name: "Broken".into(),
+                    path: PathBuf::from("/rides/2026-12-12 0715 Broken.fit"),
+                    name: "2026-12-12 0715 Broken".into(),
                     title: "Broken".into(),
                     summary: Err("not a readable .fit".into()),
                 },
@@ -249,7 +258,8 @@ mod tests {
             "Recovery",
             "0.50",
             "25",
-            "Broken: not a readable .fit",
+            "Broken: can't be read (open it to see why)",
+            "Sat 12 Dec 2026 07:15",
             "Uploads",
             "intervals.icu ok, Strava sending",
         ] {
