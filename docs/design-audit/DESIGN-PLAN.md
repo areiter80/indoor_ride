@@ -145,4 +145,4 @@ Each item is its own commit and uses Phases 1-2.
 
 ## Open questions
 
-None left. A note on size: at about 5 feet from a 32-inch screen, 15-pt text is readable but small (depending on the Mac's display scaling, letters are roughly a quarter to a third the height of the ride numbers' smallest labels). Cmd + enlarges every screen if you want more from the saddle.
+None left. A note on size: at about 5 feet from a 32-inch screen, 15-pt text is readable but small: a capital letter is about 3.5-5 mm tall, depending on the Mac's display scaling. Cmd + enlarges every screen if you want more from the saddle.
