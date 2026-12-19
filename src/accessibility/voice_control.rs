@@ -352,16 +352,12 @@ impl VoiceCommandHandler {
         }
 
         match (&self.last_command, self.last_command_time) {
-            (Some(last_cmd), Some(last_time)) => {
+            (Some(last_cmd), Some(last_time))
                 // Check if it's the same command
-                if std::mem::discriminant(last_cmd) == std::mem::discriminant(command) {
+                if std::mem::discriminant(last_cmd) == std::mem::discriminant(command) => {
                     // Check if cooldown has elapsed
                     last_time.elapsed().as_millis() >= self.cooldown_ms as u128
-                } else {
-                    // Different command, always allowed
-                    true
                 }
-            }
             _ => true, // No previous command, allowed
         }
     }

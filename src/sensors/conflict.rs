@@ -9,11 +9,11 @@
 //! - Multiple heart rate monitors are connected
 //! - Multiple cadence sources are available
 
-use crate::sensors::types::{DiscoveredSensor, Protocol, SensorProtocol, SensorState, SensorType};
+use crate::sensors::types::{DiscoveredSensor, SensorProtocol, SensorState, SensorType};
 use crate::storage::config::get_data_dir;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use thiserror::Error;
 
@@ -279,8 +279,10 @@ impl SensorConflict {
 /// Resolution strategy for conflicts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[derive(Default)]
 pub enum ResolutionStrategy {
     /// User manually selects the primary sensor.
+    #[default]
     UserSelection,
     /// Automatically select based on sensor type priority.
     AutoPriority,
@@ -290,11 +292,6 @@ pub enum ResolutionStrategy {
     MostRecent,
 }
 
-impl Default for ResolutionStrategy {
-    fn default() -> Self {
-        Self::UserSelection
-    }
-}
 
 /// Priority order for automatic conflict resolution.
 ///
@@ -505,7 +502,7 @@ impl ConflictDetector {
         }
 
         // Clean up empty conflicts
-        self.conflicts.retain(|_, c| c.sources.len() > 0);
+        self.conflicts.retain(|_, c| !c.sources.is_empty());
 
         resolved
     }
@@ -519,7 +516,7 @@ impl ConflictDetector {
     pub fn has_conflict(&self, data_type: DataType) -> bool {
         self.conflicts
             .get(&data_type)
-            .map_or(false, |c| c.is_active())
+            .is_some_and(|c| c.is_active())
     }
 
     /// Get all active conflicts.
@@ -895,7 +892,7 @@ impl ConflictDetector {
                     .primary_device_id
                     .as_ref()
                     .and_then(|id| conflict.sources.iter().find(|s| &s.device_id == id))
-                    .map_or(false, |s| s.is_connected);
+                    .is_some_and(|s| s.is_connected);
 
                 if has_primary && !self.has_failover_available(*data_type) {
                     Some(*data_type)

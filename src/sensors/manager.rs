@@ -11,9 +11,9 @@ use crate::sensors::ant::dongle::{AntDongle, AntDongleManager, DefaultDongleMana
 use crate::sensors::ant::{AntConfig, AntDeviceType, AntEvent};
 use crate::sensors::cache::SensorCache;
 use crate::sensors::conflict::{
-    ConflictDetector, ConflictDetectorConfig, DataType, FailoverResult,
+    ConflictDetector, DataType, FailoverResult,
 };
-use crate::sensors::connection_queue::{ConnectionQueue, ConnectionQueueEntry, SensorPriority};
+use crate::sensors::connection_queue::{ConnectionQueue, SensorPriority};
 use crate::sensors::ftms::{
     parse_cycling_power_measurement, parse_heart_rate_measurement, parse_indoor_bike_data,
     CYCLING_POWER_MEASUREMENT_UUID, CYCLING_POWER_SERVICE_UUID, FTMS_SERVICE_UUID,
@@ -1422,7 +1422,7 @@ impl SensorManager {
                         let backoffs = ctx.reconnection_backoff.lock().await;
                         backoffs
                             .get(&ctx.device_id)
-                            .map_or(false, |b| b.is_exhausted())
+                            .is_some_and(|b| b.is_exhausted())
                     };
 
                     // Send final disconnected state if all attempts exhausted
@@ -2061,7 +2061,7 @@ impl SensorManager {
             // Check if this sensor is preferred in the cache
             if cache
                 .get(&sensor.device_id)
-                .map_or(false, |c| c.is_preferred)
+                .is_some_and(|c| c.is_preferred)
             {
                 queue.enqueue_preferred(sensor);
             } else {
@@ -2236,8 +2236,7 @@ impl SensorManager {
         self.health_monitor
             .lock()
             .await
-            .get_status(device_id)
-            .map_or(false, |s| s == HealthStatus::Healthy)
+            .get_status(device_id) == Some(HealthStatus::Healthy)
     }
 
     /// Proactively reconnect to sensors with stale connections.
@@ -2616,7 +2615,7 @@ impl SensorManager {
             .lock()
             .await
             .get_level(device_id)
-            .map_or(false, |level| level >= QualityLevel::Fair)
+            .is_some_and(|level| level >= QualityLevel::Fair)
     }
 
     /// Reset quality tracking for a sensor.

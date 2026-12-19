@@ -93,8 +93,10 @@ pub enum VoskModelError {
 
 /// State of the Vosk model installation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Default)]
 pub enum ModelState {
     /// Model state has not been checked yet.
+    #[default]
     Unknown,
 
     /// Model is not installed and needs to be downloaded.
@@ -116,11 +118,6 @@ pub enum ModelState {
     Error,
 }
 
-impl Default for ModelState {
-    fn default() -> Self {
-        Self::Unknown
-    }
-}
 
 impl std::fmt::Display for ModelState {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

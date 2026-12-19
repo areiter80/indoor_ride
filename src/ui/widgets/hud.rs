@@ -334,7 +334,7 @@ impl HudConnectionQualityIndicator {
             painter.rect_stroke(
                 rect,
                 4.0,
-                Stroke::new(1.0, border_color),
+                Stroke::new(1.0_f32, border_color),
                 egui::StrokeKind::Middle,
             );
         }

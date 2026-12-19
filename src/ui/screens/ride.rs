@@ -1709,7 +1709,7 @@ impl RideScreen {
                 .fill(Color32::BLACK)
                 .inner_margin(0.0)
                 .corner_radius(8.0)
-                .stroke(egui::Stroke::new(1.0, Color32::from_gray(60)));
+                .stroke(egui::Stroke::new(1.0_f32, Color32::from_gray(60)));
 
             frame.show(ui, |ui| {
                 ui.set_min_size(Vec2::new(panel_width, panel_height));

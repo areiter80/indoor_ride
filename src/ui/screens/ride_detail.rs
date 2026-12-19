@@ -9,7 +9,7 @@
 //! 3.4: Add sync status display and retry button for failed syncs
 
 use chrono::Local;
-use egui::{Align, Color32, CursorIcon, Layout, Pos2, RichText, ScrollArea, Stroke, Ui, Vec2};
+use egui::{Align, Color32, CursorIcon, Layout, RichText, ScrollArea, Stroke, Ui, Vec2};
 
 use crate::recording::types::{ExportFormat, Ride, RideSample};
 use crate::sensors::MotionSample;
@@ -475,7 +475,7 @@ impl RideDetailScreen {
                     ui.painter().rect_stroke(
                         egui::Rect::from_min_size(rect.min, Vec2::new(bar_max_width, 16.0)),
                         0.0,
-                        Stroke::new(1.0, Color32::GRAY),
+                        Stroke::new(1.0_f32, Color32::GRAY),
                         egui::StrokeKind::Middle,
                     );
 

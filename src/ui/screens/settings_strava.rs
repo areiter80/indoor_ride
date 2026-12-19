@@ -8,7 +8,7 @@
 use egui::{Align, Color32, Layout, RichText, Ui, Vec2};
 
 use crate::integrations::sync::strava::AthleteProfile;
-use crate::integrations::sync::{PlatformConfig, SyncPlatform};
+use crate::integrations::sync::PlatformConfig;
 
 use super::Screen;
 
@@ -17,8 +17,10 @@ const STRAVA_ORANGE: Color32 = Color32::from_rgb(252, 82, 0);
 
 /// Connection state for Strava
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Default)]
 pub enum StravaConnectionState {
     /// Not connected - show connect button
+    #[default]
     Disconnected,
     /// OAuth flow in progress
     Connecting,
@@ -30,11 +32,6 @@ pub enum StravaConnectionState {
     Error(String),
 }
 
-impl Default for StravaConnectionState {
-    fn default() -> Self {
-        StravaConnectionState::Disconnected
-    }
-}
 
 /// Actions that can result from the Strava settings screen.
 #[derive(Debug, Clone, PartialEq)]

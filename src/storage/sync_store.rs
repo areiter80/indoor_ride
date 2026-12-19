@@ -781,7 +781,7 @@ impl<'a> SyncStore<'a> {
         &self,
         id: &Uuid,
         external_activity_id: Option<&str>,
-        external_activity_url: Option<&str>,
+        _external_activity_url: Option<&str>,
     ) -> Result<(), DatabaseError> {
         let uploaded_at = Utc::now().to_rfc3339();
         self.conn
@@ -1234,6 +1234,7 @@ impl<'a> SyncStore<'a> {
 /// Summary of TrainingPeaks workout sync status.
 /// Provides an overview of the current workout sync state.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Default)]
 pub struct TrainingPeaksWorkoutSyncSummary {
     /// Total number of workouts synced from TrainingPeaks
     pub total_synced: usize,
@@ -1249,18 +1250,6 @@ pub struct TrainingPeaksWorkoutSyncSummary {
     pub latest_scheduled_date: Option<String>,
 }
 
-impl Default for TrainingPeaksWorkoutSyncSummary {
-    fn default() -> Self {
-        Self {
-            total_synced: 0,
-            synced_in_range: 0,
-            last_sync_at: None,
-            auto_sync_enabled: false,
-            earliest_scheduled_date: None,
-            latest_scheduled_date: None,
-        }
-    }
-}
 
 /// Individual TrainingPeaks workout sync entry.
 /// Represents a single workout that has been synced from TrainingPeaks.

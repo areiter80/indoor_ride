@@ -85,7 +85,7 @@ impl std::fmt::Display for StravaApiError {
         if self.errors.is_empty() {
             write!(f, "{}", self.message)
         } else {
-            let details: Vec<String> = self.errors.iter().map(|e| format!("{}", e.code)).collect();
+            let details: Vec<String> = self.errors.iter().map(|e| e.code.to_string()).collect();
             write!(f, "{} ({})", self.message, details.join(", "))
         }
     }

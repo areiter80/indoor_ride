@@ -148,7 +148,7 @@ impl<A: AudioEngine, F: FanController> DefaultActionExecutor<A, F> {
     }
 
     /// Set the active fan profile ID
-    pub fn with_fan_profile(mut self, profile_id: Uuid) -> Self {
+    pub fn with_fan_profile(self, profile_id: Uuid) -> Self {
         *self.fan_profile_id.write().unwrap() = Some(profile_id);
         self
     }

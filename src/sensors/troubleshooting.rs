@@ -710,7 +710,7 @@ impl IssueDetector {
                 tips.push(ContextualTip {
                     tip: tip.clone(),
                     issue: issue.clone(),
-                    context: self.format_context(&issue),
+                    context: self.format_context(issue),
                 });
             }
         }

@@ -18,8 +18,10 @@ const GARMIN_BLUE: Color32 = Color32::from_rgb(0, 118, 206);
 
 /// Connection state for Garmin Connect
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Default)]
 pub enum GarminConnectionState {
     /// Not connected - show connect button
+    #[default]
     Disconnected,
     /// OAuth flow in progress
     Connecting,
@@ -31,11 +33,6 @@ pub enum GarminConnectionState {
     Error(String),
 }
 
-impl Default for GarminConnectionState {
-    fn default() -> Self {
-        GarminConnectionState::Disconnected
-    }
-}
 
 /// Actions that can result from the Garmin settings screen.
 #[derive(Debug, Clone, PartialEq)]

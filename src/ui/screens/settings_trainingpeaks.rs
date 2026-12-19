@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 use crate::integrations::sync::trainingpeaks::AthleteProfile;
 use crate::integrations::sync::{
-    PlatformConfig, SyncPlatform, SyncRecordStatus, TrainingPeaksPlatformConfig,
+    PlatformConfig, SyncRecordStatus, TrainingPeaksPlatformConfig,
 };
 
 use super::Screen;
@@ -31,8 +31,10 @@ const LOOKBACK_OPTIONS: &[i32] = &[0, 3, 7, 14, 30];
 
 /// Connection state for TrainingPeaks
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Default)]
 pub enum TrainingPeaksConnectionState {
     /// Not connected - show connect button
+    #[default]
     Disconnected,
     /// OAuth flow in progress
     Connecting,
@@ -44,11 +46,6 @@ pub enum TrainingPeaksConnectionState {
     Error(String),
 }
 
-impl Default for TrainingPeaksConnectionState {
-    fn default() -> Self {
-        TrainingPeaksConnectionState::Disconnected
-    }
-}
 
 /// Workout sync status for UI display.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -638,15 +635,13 @@ impl TrainingPeaksSettingsScreen {
                                             *label,
                                         )
                                         .clicked()
-                                    {
-                                        if self.tp_config.sync_frequency_hours != current_freq {
+                                        && self.tp_config.sync_frequency_hours != current_freq {
                                             action = Some(
                                                 TrainingPeaksSettingsAction::SetSyncFrequency(
                                                     *hours,
                                                 ),
                                             );
                                         }
-                                    }
                                 }
                             });
                     });
@@ -675,15 +670,13 @@ impl TrainingPeaksSettingsScreen {
                                             format!("{} days", days),
                                         )
                                         .clicked()
-                                    {
-                                        if self.tp_config.lookahead_days != current_lookahead {
+                                        && self.tp_config.lookahead_days != current_lookahead {
                                             action = Some(
                                                 TrainingPeaksSettingsAction::SetLookaheadDays(
                                                     *days,
                                                 ),
                                             );
                                         }
-                                    }
                                 }
                             });
 
@@ -710,13 +703,11 @@ impl TrainingPeaksSettingsScreen {
                                             format!("{} days", days),
                                         )
                                         .clicked()
-                                    {
-                                        if self.tp_config.lookback_days != current_lookback {
+                                        && self.tp_config.lookback_days != current_lookback {
                                             action = Some(
                                                 TrainingPeaksSettingsAction::SetLookbackDays(*days),
                                             );
                                         }
-                                    }
                                 }
                             });
 

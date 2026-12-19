@@ -31,8 +31,8 @@ fn power_to_percent(power: &PowerTarget, ftp: Option<u16>) -> u8 {
     match power {
         PowerTarget::PercentFtp { percent } => *percent,
         PowerTarget::Absolute { watts } => {
-            let percent = (*watts as f32 / ftp_value as f32 * 100.0) as u8;
-            percent.min(255) // Cap at u8 max
+            
+            (*watts as f32 / ftp_value as f32 * 100.0) as u8 // Cap at u8 max
         }
         PowerTarget::Range { start, .. } => power_to_percent(start, ftp),
     }

@@ -110,7 +110,7 @@ impl std::fmt::Display for TrainingPeaksApiError {
         if self.errors.is_empty() {
             write!(f, "{}", self.message)
         } else {
-            let details: Vec<String> = self.errors.iter().map(|e| format!("{}", e.code)).collect();
+            let details: Vec<String> = self.errors.iter().map(|e| e.code.to_string()).collect();
             write!(f, "{} ({})", self.message, details.join(", "))
         }
     }
@@ -1224,7 +1224,7 @@ impl TPWorkout {
         step: &TPWorkoutStep,
         segments: &mut Vec<WorkoutSegment>,
         ftp: Option<u16>,
-        repeat_count: Option<u32>,
+        _repeat_count: Option<u32>,
     ) -> Result<(), WorkoutConversionError> {
         // Handle repeat steps
         if let Some(nested_steps) = &step.steps {
@@ -1836,7 +1836,7 @@ impl TrainingPeaksSyncManager {
 
                     // Parse scheduled date
                     let scheduled_date = NaiveDate::parse_from_str(
-                        &tp_workout
+                        tp_workout
                             .workout_day
                             .split('T')
                             .next()
@@ -1930,7 +1930,7 @@ impl TrainingPeaksSyncManager {
                     workout.source_format = Some(WorkoutFormat::TrainingPeaks);
 
                     let scheduled_date = NaiveDate::parse_from_str(
-                        &tp_workout
+                        tp_workout
                             .workout_day
                             .split('T')
                             .next()
@@ -1982,7 +1982,7 @@ impl TrainingPeaksSyncManager {
         workout.source_format = Some(WorkoutFormat::TrainingPeaks);
 
         let scheduled_date = NaiveDate::parse_from_str(
-            &tp_workout
+            tp_workout
                 .workout_day
                 .split('T')
                 .next()

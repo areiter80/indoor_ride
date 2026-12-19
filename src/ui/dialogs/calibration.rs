@@ -10,9 +10,9 @@
 use egui::{Align, Color32, Layout, RichText, Sense, Stroke, Ui, Vec2};
 
 use crate::sensors::calibration::{
-    CalibrationProcess, CalibrationResult, CalibrationStep, CalibrationType,
+    CalibrationProcess, CalibrationStep, CalibrationType,
 };
-use crate::sensors::types::{Protocol, SensorProtocol, SensorType};
+use crate::sensors::types::{Protocol, SensorProtocol};
 
 /// State for the calibration dialog.
 #[derive(Debug, Clone)]
@@ -116,12 +116,12 @@ impl CalibrationDialogState {
 
     /// Check if a calibration is in progress.
     pub fn is_calibrating(&self) -> bool {
-        self.process.as_ref().map_or(false, |p| p.is_in_progress())
+        self.process.as_ref().is_some_and(|p| p.is_in_progress())
     }
 
     /// Check if the calibration is finished.
     pub fn is_finished(&self) -> bool {
-        self.process.as_ref().map_or(false, |p| p.is_finished())
+        self.process.as_ref().is_some_and(|p| p.is_finished())
     }
 
     /// Advance to the next step.
@@ -369,7 +369,7 @@ impl<'a> CalibrationDialog<'a> {
             let frame = egui::Frame::new()
                 .fill(bg_color)
                 .stroke(Stroke::new(
-                    if is_selected { 2.0 } else { 1.0 },
+                    if is_selected { 2.0_f32 } else { 1.0_f32 },
                     border_color,
                 ))
                 .inner_margin(10.0)
@@ -456,7 +456,7 @@ impl<'a> CalibrationDialog<'a> {
 
             egui::Frame::new()
                 .fill(warning_bg)
-                .stroke(Stroke::new(1.0, warning_border))
+                .stroke(Stroke::new(1.0_f32, warning_border))
                 .inner_margin(10.0)
                 .corner_radius(6.0)
                 .show(ui, |ui| {
@@ -750,7 +750,7 @@ impl<'a> CalibrationDialog<'a> {
 
                 egui::Frame::new()
                     .fill(error_bg)
-                    .stroke(Stroke::new(1.0, error_border))
+                    .stroke(Stroke::new(1.0_f32, error_border))
                     .inner_margin(10.0)
                     .corner_radius(6.0)
                     .show(ui, |ui| {

@@ -459,7 +459,7 @@ impl DefaultAudioEngine {
     /// Clean up expired items from the queue and return the count
     fn cleanup_expired_items(&self) -> usize {
         let mut queue = self.queue.lock().unwrap();
-        let original_len = queue.len();
+        let _original_len = queue.len();
 
         // Collect non-expired items
         let entries: Vec<QueueEntry> = queue.drain().collect();

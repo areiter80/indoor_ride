@@ -8,7 +8,7 @@ use super::generic::{
     GenericReportFormat,
 };
 use super::mapping::{DefaultButtonInputHandler, RawButtonEvent};
-use super::streamdeck::{StreamDeckModel, StreamDeckParser};
+use super::streamdeck::StreamDeckModel;
 use super::{find_known_device, HidDeviceEvent, HidError};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -583,7 +583,9 @@ fn parse_generic_report(
     // For other modes, we track state via device_info.previous_states
 
     // Parse the report
-    let events = match format {
+    
+
+    match format {
         GenericReportFormat::Bitmap => {
             parse_generic_bitmap(device_id, report, device_info, timestamp)
         }
@@ -596,9 +598,7 @@ fn parse_generic_report(
             // Fall back to bitmap parsing
             parse_generic_bitmap(device_id, report, device_info, timestamp)
         }
-    };
-
-    events
+    }
 }
 
 /// Parse bitmap-encoded button report

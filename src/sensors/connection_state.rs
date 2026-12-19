@@ -15,8 +15,10 @@ use std::time::{Duration, Instant};
 /// - Connected: Active connection with data flow
 /// - Reconnecting: Automatic reconnection attempt after disconnect
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Default)]
 pub enum ConnectionLifecycleState {
     /// Not connected, no active connection attempt.
+    #[default]
     Disconnected,
     /// Initial connection attempt in progress.
     Connecting,
@@ -26,11 +28,6 @@ pub enum ConnectionLifecycleState {
     Reconnecting,
 }
 
-impl Default for ConnectionLifecycleState {
-    fn default() -> Self {
-        Self::Disconnected
-    }
-}
 
 impl std::fmt::Display for ConnectionLifecycleState {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -614,7 +611,7 @@ impl ConnectionStateManager {
     pub fn is_connected(&self, device_id: &str) -> bool {
         self.machines
             .get(device_id)
-            .map_or(false, |m| m.is_connected())
+            .is_some_and(|m| m.is_connected())
     }
 
     /// Get all connected devices.

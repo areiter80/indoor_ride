@@ -511,7 +511,7 @@ impl RodioAudioBackend {
 
     /// Create a new audio backend with custom hot-plug configuration
     pub fn with_hot_plug_config(sounds_path: PathBuf, hot_plug_config: HotPlugConfig) -> Self {
-        let mut backend = Self::with_sounds_path(sounds_path);
+        let backend = Self::with_sounds_path(sounds_path);
         *backend.hot_plug_config.write().unwrap() = hot_plug_config;
         backend
     }

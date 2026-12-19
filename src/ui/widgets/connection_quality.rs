@@ -3,7 +3,7 @@
 //! T009-3.3: Visual indicator showing connection quality with signal bars,
 //! color coding (green/yellow/red), and tooltip with details.
 
-use egui::{Color32, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
+use egui::{Color32, Pos2, Rect, RichText, Sense, Ui, Vec2};
 
 use crate::sensors::quality::{QualityLevel, QualityStats};
 
@@ -284,8 +284,8 @@ impl ConnectionQualityIndicator {
         let should_pulse = self.config.animate_degraded && level == QualityLevel::Poor;
         let alpha_modifier = if should_pulse {
             let time = ui.ctx().input(|i| i.time);
-            let pulse = ((time * 2.5).sin() * 0.3 + 0.7) as f32;
-            pulse
+            
+            ((time * 2.5).sin() * 0.3 + 0.7) as f32
         } else {
             1.0
         };

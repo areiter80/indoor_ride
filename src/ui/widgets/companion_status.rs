@@ -4,7 +4,7 @@
 //! Displays the number of connected companion apps and provides
 //! a list of connected devices with disconnect options.
 
-use egui::{Color32, RichText, Ui, Vec2};
+use egui::{Color32, RichText, Ui};
 use uuid::Uuid;
 
 use crate::companion::types::CompanionClient;

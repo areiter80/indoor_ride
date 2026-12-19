@@ -417,7 +417,7 @@ impl AchievementsScreen {
         ui.painter().rect_stroke(
             rect,
             8.0,
-            egui::Stroke::new(if response.hovered() { 2.0 } else { 1.0 }, border_color),
+            egui::Stroke::new(if response.hovered() { 2.0_f32 } else { 1.0_f32 }, border_color),
             egui::StrokeKind::Middle,
         );
 

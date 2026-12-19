@@ -447,13 +447,13 @@ impl ProfileExporter {
         let conn = self.db.connection();
 
         // Query rider profile data
-        let profile_data = self.query_profile_data(&conn, rider_id)?;
+        let profile_data = self.query_profile_data(conn, rider_id)?;
 
         // Query FTP history
-        let ftp_history = self.query_ftp_history(&conn, rider_id)?;
+        let ftp_history = self.query_ftp_history(conn, rider_id)?;
 
         // Query avatar configuration
-        let avatar = self.query_avatar(&conn, rider_id)?;
+        let avatar = self.query_avatar(conn, rider_id)?;
 
         Ok(ProfileExport::new(
             rider_id,
@@ -678,7 +678,7 @@ impl ProfileExporter {
         let mut conflicts = Vec::new();
 
         // Check if a profile with the same rider_id exists
-        let existing_profile = self.query_existing_profile(&conn, export.rider_id)?;
+        let existing_profile = self.query_existing_profile(conn, export.rider_id)?;
 
         if let Some(existing) = existing_profile {
             // ExistingProfile conflict - a profile with this ID already exists
@@ -704,7 +704,7 @@ impl ProfileExporter {
             }
 
             // Check for avatar mismatch
-            let existing_avatar = self.query_avatar(&conn, export.rider_id)?;
+            let existing_avatar = self.query_avatar(conn, export.rider_id)?;
             let import_has_avatar = export.avatar.is_some();
             let existing_has_avatar = existing_avatar.is_some();
 
@@ -732,7 +732,7 @@ impl ProfileExporter {
         } else {
             // No existing profile with same rider_id - check for display name collision
             let name_collision =
-                self.find_rider_by_display_name(&conn, &export.profile.display_name)?;
+                self.find_rider_by_display_name(conn, &export.profile.display_name)?;
 
             if let Some(colliding_rider_id) = name_collision {
                 // Different rider_id but same display_name
@@ -876,7 +876,7 @@ impl ProfileExporter {
         let conn = self.db.connection();
 
         // Check if profile exists
-        let existing_profile = self.query_existing_profile(&conn, export.rider_id)?;
+        let existing_profile = self.query_existing_profile(conn, export.rider_id)?;
 
         let profile_updated;
         let avatar_updated;
@@ -884,17 +884,17 @@ impl ProfileExporter {
         match resolution {
             ConflictResolution::Replace => {
                 // Replace: delete existing data and insert fresh
-                profile_updated = self.import_profile_data_replace(&conn, export)?;
-                avatar_updated = self.import_avatar_replace(&conn, export)?;
+                profile_updated = self.import_profile_data_replace(conn, export)?;
+                avatar_updated = self.import_avatar_replace(conn, export)?;
             }
             ConflictResolution::Merge => {
                 // Merge: update profile, keep existing data where appropriate
                 profile_updated = if existing_profile.is_some() {
-                    self.import_profile_data_update(&conn, export)?
+                    self.import_profile_data_update(conn, export)?
                 } else {
-                    self.import_profile_data_insert(&conn, export)?
+                    self.import_profile_data_insert(conn, export)?
                 };
-                avatar_updated = self.import_avatar_merge(&conn, export)?;
+                avatar_updated = self.import_avatar_merge(conn, export)?;
             }
             ConflictResolution::Skip => {
                 // Already handled above
@@ -906,13 +906,13 @@ impl ProfileExporter {
         let (ftp_entries_imported, ftp_entries_skipped) = match resolution {
             ConflictResolution::Replace => {
                 // Delete all existing FTP entries and import fresh
-                self.delete_ftp_history(&conn, export.rider_id)?;
-                let imported = self.import_ftp_history_all(&conn, export)?;
+                self.delete_ftp_history(conn, export.rider_id)?;
+                let imported = self.import_ftp_history_all(conn, export)?;
                 (imported, 0)
             }
             ConflictResolution::Merge => {
                 // Merge FTP history, skipping duplicates
-                self.import_ftp_history_merge(&conn, export)?
+                self.import_ftp_history_merge(conn, export)?
             }
             ConflictResolution::Skip => (0, 0),
         };

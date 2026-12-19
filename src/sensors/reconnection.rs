@@ -272,7 +272,7 @@ impl ReconnectionManager {
     pub fn is_exhausted(&self, device_id: &str) -> bool {
         self.backoffs
             .get(device_id)
-            .map_or(false, |b| b.is_exhausted())
+            .is_some_and(|b| b.is_exhausted())
     }
 
     /// Remove the backoff state for a device.

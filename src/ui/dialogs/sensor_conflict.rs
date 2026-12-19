@@ -262,19 +262,19 @@ impl<'a> SensorConflictDialog<'a> {
             (
                 Color32::from_rgba_unmultiplied(66, 133, 244, 40),
                 Color32::from_rgb(66, 133, 244),
-                2.0,
+                2.0_f32,
             )
         } else if is_hovered {
             (
                 ui.visuals().widgets.hovered.bg_fill,
                 ui.visuals().widgets.hovered.bg_stroke.color,
-                1.0,
+                1.0_f32,
             )
         } else {
             (
                 ui.visuals().faint_bg_color,
                 ui.visuals().widgets.noninteractive.bg_stroke.color,
-                1.0,
+                1.0_f32,
             )
         };
 
@@ -435,7 +435,7 @@ impl<'a> ConflictNotificationBanner<'a> {
 
         egui::Frame::new()
             .fill(warning_bg)
-            .stroke(Stroke::new(1.0, warning_border))
+            .stroke(Stroke::new(1.0_f32, warning_border))
             .inner_margin(12.0)
             .corner_radius(8.0)
             .show(ui, |ui| {

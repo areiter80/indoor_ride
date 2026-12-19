@@ -139,7 +139,7 @@ impl RouteBrowserScreen {
         match self.sort_order {
             RouteSortOrder::NameAsc => {
                 self.routes
-                    .sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+                    .sort_by_key(|a| a.name.to_lowercase());
             }
             RouteSortOrder::NameDesc => {
                 self.routes
@@ -168,7 +168,7 @@ impl RouteBrowserScreen {
                 });
             }
             RouteSortOrder::DateAsc => {
-                self.routes.sort_by(|a, b| a.created_at.cmp(&b.created_at));
+                self.routes.sort_by_key(|a| a.created_at);
             }
             RouteSortOrder::DateDesc => {
                 self.routes.sort_by(|a, b| b.created_at.cmp(&a.created_at));

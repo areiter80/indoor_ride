@@ -4,11 +4,11 @@
 //! Provides enable/disable toggle, activation mode selection,
 //! push-to-talk key binding, voice feedback toggle, and model download.
 
-use egui::{Align, Color32, Key, Layout, ProgressBar, RichText, Ui};
+use egui::{Color32, Key, ProgressBar, RichText, Ui};
 
 #[cfg(feature = "voice-control")]
 use crate::voice::{
-    ModelState, PushToTalkKey, VoiceActivation, VoskModelManager, DEFAULT_PUSH_TO_TALK_KEY,
+    ModelState, VoiceActivation, DEFAULT_PUSH_TO_TALK_KEY,
 };
 
 #[cfg(not(feature = "voice-control"))]
@@ -76,8 +76,10 @@ pub struct VoiceSettingsResponse {
 
 /// Status of the voice model.
 #[derive(Debug, Clone, PartialEq)]
+#[derive(Default)]
 pub enum VoiceModelStatus {
     /// Model state is unknown.
+    #[default]
     Unknown,
     /// Model is not installed.
     NotInstalled,
@@ -101,11 +103,6 @@ pub enum VoiceModelStatus {
     },
 }
 
-impl Default for VoiceModelStatus {
-    fn default() -> Self {
-        Self::Unknown
-    }
-}
 
 #[cfg(feature = "voice-control")]
 impl From<ModelState> for VoiceModelStatus {
@@ -562,7 +559,7 @@ impl VoiceSettingsPanel {
         mode: VoiceActivation,
     ) -> Option<(bool, VoiceActivation)> {
         let mut new_enabled = enabled;
-        let mut new_mode = mode;
+        let new_mode = mode;
         let mut changed = false;
 
         ui.horizontal(|ui| {

@@ -158,8 +158,10 @@ impl PushToTalkConfig {
 
 /// State of the push-to-talk key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Default)]
 pub enum PushToTalkState {
     /// Key is not pressed, not listening.
+    #[default]
     Idle,
     /// Key is pressed but minimum hold duration not yet reached.
     Pending,
@@ -169,11 +171,6 @@ pub enum PushToTalkState {
     Releasing,
 }
 
-impl Default for PushToTalkState {
-    fn default() -> Self {
-        Self::Idle
-    }
-}
 
 impl std::fmt::Display for PushToTalkState {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -407,16 +404,15 @@ impl PushToTalkHandler {
                     return Some(PushToTalkEvent::Activated);
                 }
             }
-            PushToTalkState::Active => {
+            PushToTalkState::Active
                 // Check for timeout
-                if hold_duration_ms >= config.max_hold_duration_ms {
+                if hold_duration_ms >= config.max_hold_duration_ms => {
                     // Force release
                     *self.state.write().unwrap() = PushToTalkState::Idle;
                     *self.press_time.write().unwrap() = None;
                     self.key_pressed.store(false, Ordering::Release);
                     return Some(PushToTalkEvent::TimedOut { hold_duration_ms });
                 }
-            }
             _ => {}
         }
 

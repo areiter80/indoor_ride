@@ -28,7 +28,6 @@
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
-use std::thread::{self, JoinHandle};
 use thiserror::Error;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -696,7 +695,7 @@ impl AudioInputCapture {
                             })
                             .collect()
                     } else {
-                        data.iter().map(|&s| (((s as i16) - 128) << 8)).collect()
+                        data.iter().map(|&s| ((s as i16) - 128) << 8).collect()
                     };
                     buffer.write(&samples);
                 },

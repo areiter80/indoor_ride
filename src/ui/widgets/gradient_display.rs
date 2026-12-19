@@ -163,7 +163,7 @@ impl GradientDisplay {
         let start = Pos2::new(center.x - dx, center.y + dy);
         let end = Pos2::new(center.x + dx, center.y - dy);
 
-        painter.line_segment([start, end], Stroke::new(3.0, color));
+        painter.line_segment([start, end], Stroke::new(3.0_f32, color));
 
         // Add small arrow head at the end
         let arrow_size = 4.0;
@@ -178,8 +178,8 @@ impl GradientDisplay {
             end.y + arrow_size * (angle - arrow_angle).sin(),
         );
 
-        painter.line_segment([end, arrow_left], Stroke::new(2.0, color));
-        painter.line_segment([end, arrow_right], Stroke::new(2.0, color));
+        painter.line_segment([end, arrow_left], Stroke::new(2.0_f32, color));
+        painter.line_segment([end, arrow_right], Stroke::new(2.0_f32, color));
     }
 
     /// Render a compact gradient badge for status bars.
@@ -255,7 +255,7 @@ impl GradientPreview {
                 Pos2::new(rect.min.x, center_y),
                 Pos2::new(rect.max.x, center_y),
             ],
-            Stroke::new(1.0, Color32::from_gray(60)),
+            Stroke::new(1.0_f32, Color32::from_gray(60)),
         );
 
         // Draw gradient bars
@@ -291,7 +291,7 @@ impl GradientPreview {
                     Pos2::new(marker_x, rect.min.y),
                     Pos2::new(marker_x, rect.max.y),
                 ],
-                Stroke::new(2.0, Color32::WHITE),
+                Stroke::new(2.0_f32, Color32::WHITE),
             );
         }
     }

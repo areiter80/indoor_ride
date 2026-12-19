@@ -26,7 +26,6 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
-use thiserror::Error;
 
 use super::audio_input::AudioInputError;
 use super::download::DownloadError;
@@ -787,7 +786,7 @@ fn rand_simple() -> f64 {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap_or_default()
         .subsec_nanos();
-    (nanos as f64 / u32::MAX as f64)
+    nanos as f64 / u32::MAX as f64
 }
 
 /// Tracks retry state for an operation.

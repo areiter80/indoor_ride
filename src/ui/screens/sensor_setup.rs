@@ -973,7 +973,7 @@ impl SensorSetupScreen {
 
         egui::Frame::new()
             .fill(warning_bg)
-            .stroke(egui::Stroke::new(1.0, warning_border))
+            .stroke(egui::Stroke::new(1.0_f32, warning_border))
             .inner_margin(10.0)
             .corner_radius(4.0)
             .show(ui, |ui| {
@@ -1027,7 +1027,7 @@ impl SensorSetupScreen {
 
         egui::Frame::new()
             .fill(bg_color)
-            .stroke(egui::Stroke::new(1.0, border_color))
+            .stroke(egui::Stroke::new(1.0_f32, border_color))
             .inner_margin(12.0)
             .corner_radius(6.0)
             .show(ui, |ui| {
@@ -1116,7 +1116,7 @@ impl SensorSetupScreen {
 
         egui::Frame::new()
             .fill(bg_color)
-            .stroke(egui::Stroke::new(1.0, border_color))
+            .stroke(egui::Stroke::new(1.0_f32, border_color))
             .inner_margin(10.0)
             .corner_radius(4.0)
             .show(ui, |ui| {
@@ -1159,7 +1159,7 @@ impl SensorSetupScreen {
 
         egui::Frame::new()
             .fill(header_bg)
-            .stroke(egui::Stroke::new(1.0, header_border))
+            .stroke(egui::Stroke::new(1.0_f32, header_border))
             .inner_margin(12.0)
             .corner_radius(6.0)
             .show(ui, |ui| {
@@ -1252,7 +1252,7 @@ impl SensorSetupScreen {
 
         egui::Frame::new()
             .fill(bg_color)
-            .stroke(egui::Stroke::new(1.0, border_color))
+            .stroke(egui::Stroke::new(1.0_f32, border_color))
             .inner_margin(10.0)
             .corner_radius(4.0)
             .show(ui, |ui| {

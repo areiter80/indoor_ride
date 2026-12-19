@@ -18,8 +18,10 @@ use crate::social::types::{Badge, RiderProfile};
 
 /// T020: Status of a profile export/import operation.
 #[derive(Debug, Clone)]
+#[derive(Default)]
 pub enum ProfileOperationStatus {
     /// No operation in progress.
+    #[default]
     Idle,
     /// Export is in progress.
     Exporting,
@@ -48,11 +50,6 @@ pub enum ProfileOperationStatus {
     },
 }
 
-impl Default for ProfileOperationStatus {
-    fn default() -> Self {
-        Self::Idle
-    }
-}
 
 /// T020: Duration to show success/error messages before auto-dismiss (5 seconds).
 const STATUS_DISPLAY_DURATION_SECS: f32 = 5.0;
@@ -524,7 +521,7 @@ impl RiderProfileScreen {
                 ui.painter().circle_stroke(
                     rect.center(),
                     level_size / 2.0 - 4.0,
-                    egui::Stroke::new(6.0, Color32::from_rgb(60, 60, 70)),
+                    egui::Stroke::new(6.0_f32, Color32::from_rgb(60, 60, 70)),
                 );
 
                 // Draw progress arc
@@ -546,7 +543,7 @@ impl RiderProfileScreen {
                         let p2 = center + Vec2::new(a2.cos(), a2.sin()) * radius;
                         ui.painter().line_segment(
                             [p1, p2],
-                            egui::Stroke::new(6.0, Color32::from_rgb(76, 175, 80)),
+                            egui::Stroke::new(6.0_f32, Color32::from_rgb(76, 175, 80)),
                         );
                     }
                 }

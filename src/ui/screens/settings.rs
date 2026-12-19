@@ -38,8 +38,10 @@ use uuid::Uuid;
 
 /// Status of an MQTT connection test.
 #[derive(Debug, Clone, PartialEq)]
+#[derive(Default)]
 pub enum MqttTestStatus {
     /// No test has been run
+    #[default]
     Idle,
     /// Test is currently running
     Testing,
@@ -59,16 +61,13 @@ pub enum MqttTestStatus {
     },
 }
 
-impl Default for MqttTestStatus {
-    fn default() -> Self {
-        Self::Idle
-    }
-}
 
 /// Status of a fan speed test cycle.
 #[derive(Debug, Clone, PartialEq)]
+#[derive(Default)]
 pub enum FanTestStatus {
     /// No test has been run
+    #[default]
     Idle,
     /// Test is currently running, cycling through speeds
     Testing {
@@ -93,16 +92,13 @@ pub enum FanTestStatus {
     },
 }
 
-impl Default for FanTestStatus {
-    fn default() -> Self {
-        Self::Idle
-    }
-}
 
 /// Status of weather location auto-detection.
 #[derive(Debug, Clone, PartialEq)]
+#[derive(Default)]
 pub enum GeolocationStatus {
     /// No detection has been run
+    #[default]
     Idle,
     /// Detection is currently running
     Detecting,
@@ -122,16 +118,13 @@ pub enum GeolocationStatus {
     },
 }
 
-impl Default for GeolocationStatus {
-    fn default() -> Self {
-        Self::Idle
-    }
-}
 
 /// Status of weather API key operations.
 #[derive(Debug, Clone, PartialEq)]
+#[derive(Default)]
 pub enum WeatherApiKeyStatus {
     /// No operation in progress
+    #[default]
     Idle,
     /// API key was saved successfully
     Saved {
@@ -152,11 +145,6 @@ pub enum WeatherApiKeyStatus {
     },
 }
 
-impl Default for WeatherApiKeyStatus {
-    fn default() -> Self {
-        Self::Idle
-    }
-}
 
 /// Settings screen state.
 pub struct SettingsScreen {

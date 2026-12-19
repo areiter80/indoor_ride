@@ -576,7 +576,7 @@ impl SyncNotificationWidget {
         ui.painter().rect_stroke(
             rect,
             8.0,
-            Stroke::new(2.0, border_color),
+            Stroke::new(2.0_f32, border_color),
             StrokeKind::Middle,
         );
 
@@ -672,16 +672,14 @@ impl SyncNotificationWidget {
                         platform,
                         will_retry,
                         ..
-                    } => {
-                        if !will_retry {
-                            if ui.small_button("Retry").clicked() {
+                    }
+                        if !will_retry
+                            && ui.small_button("Retry").clicked() => {
                                 action = SyncNotificationAction::Retry {
                                     ride_id: *ride_id,
                                     platform: *platform,
                                 };
                             }
-                        }
-                    }
                     _ => {}
                 }
 

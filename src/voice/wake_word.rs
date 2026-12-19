@@ -44,7 +44,7 @@
 //! }
 //! ```
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 /// Default active listening duration after wake word detection (5 seconds).
 pub const DEFAULT_ACTIVE_LISTENING_DURATION_MS: u64 = 5000;
@@ -149,8 +149,10 @@ impl WakeWordConfig {
 
 /// State of the wake word detector.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Default)]
 pub enum WakeWordState {
     /// Waiting for wake word (not actively listening for commands).
+    #[default]
     Dormant,
     /// Wake word detected, actively listening for commands.
     Active,
@@ -158,11 +160,6 @@ pub enum WakeWordState {
     Disabled,
 }
 
-impl Default for WakeWordState {
-    fn default() -> Self {
-        Self::Dormant
-    }
-}
 
 impl std::fmt::Display for WakeWordState {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -281,11 +278,7 @@ impl WakeWordDetector {
 
         self.active_since.map(|since| {
             let elapsed = since.elapsed().as_millis() as u64;
-            if elapsed >= self.config.active_duration_ms {
-                0
-            } else {
-                self.config.active_duration_ms - elapsed
-            }
+            self.config.active_duration_ms.saturating_sub(elapsed)
         })
     }
 

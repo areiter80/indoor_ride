@@ -723,7 +723,7 @@ impl AnalyticsExporter {
             let pdc_points: Vec<PdcPointExport> = pdc
                 .points()
                 .iter()
-                .map(|p| PdcPointExport::from(p.clone()))
+                .map(|p| PdcPointExport::from(*p))
                 .collect();
             export = export.with_pdc(PdcExport::from_points(pdc_points));
         }
@@ -853,7 +853,7 @@ impl AnalyticsExporter {
         let pdc_points: Vec<PdcPointExport> = pdc
             .points()
             .iter()
-            .map(|p| PdcPointExport::from(p.clone()))
+            .map(|p| PdcPointExport::from(*p))
             .collect();
         let pdc_export = PdcExport::from_points(pdc_points);
 
@@ -954,7 +954,7 @@ impl AnalyticsExporter {
                 let pdc_points: Vec<PdcPointExport> = pdc
                     .points()
                     .iter()
-                    .map(|p| PdcPointExport::from(p.clone()))
+                    .map(|p| PdcPointExport::from(*p))
                     .collect();
                 export = export.with_pdc(PdcExport::from_points(pdc_points));
             }

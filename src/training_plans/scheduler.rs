@@ -113,7 +113,7 @@ impl PlanScheduler {
         }
 
         // Sort by date
-        scheduled.sort_by(|a, b| a.scheduled_date.cmp(&b.scheduled_date));
+        scheduled.sort_by_key(|a| a.scheduled_date);
 
         scheduled
     }
@@ -219,7 +219,7 @@ impl WeekRescheduler {
         }
 
         // Sort workouts by their original day
-        workouts.sort_by(|a, b| a.day_of_week.cmp(&b.day_of_week));
+        workouts.sort_by_key(|a| a.day_of_week);
 
         // Distribute evenly across available days
         let workouts_per_day = workouts.len() / available_days.len();

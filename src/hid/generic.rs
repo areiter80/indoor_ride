@@ -738,7 +738,7 @@ pub fn detect_report_format(sample_report: &[u8]) -> GenericReportFormat {
             let key_codes = &sample_report[2..8];
             let valid_key_range = key_codes
                 .iter()
-                .all(|&k| k == 0 || (k >= 0x04 && k <= 0x73));
+                .all(|&k| k == 0 || (0x04..=0x73).contains(&k));
             if valid_key_range {
                 return GenericReportFormat::KeyboardScanCode;
             }

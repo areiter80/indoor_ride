@@ -497,7 +497,7 @@ impl DefaultOAuthHandler {
         let client_secret = config
             .client_secret
             .as_ref()
-            .ok_or_else(|| SyncError::NotConfigured(SyncPlatform::Strava))?;
+            .ok_or(SyncError::NotConfigured(SyncPlatform::Strava))?;
 
         // Build the token request
         let params = [
@@ -575,7 +575,7 @@ impl DefaultOAuthHandler {
         let client_secret = config
             .client_secret
             .as_ref()
-            .ok_or_else(|| SyncError::NotConfigured(SyncPlatform::TrainingPeaks))?;
+            .ok_or(SyncError::NotConfigured(SyncPlatform::TrainingPeaks))?;
 
         // Build the token request
         // TrainingPeaks uses standard OAuth2 form-encoded parameters
@@ -654,7 +654,7 @@ impl DefaultOAuthHandler {
         let client_secret = config
             .client_secret
             .as_ref()
-            .ok_or_else(|| SyncError::NotConfigured(SyncPlatform::GarminConnect))?;
+            .ok_or(SyncError::NotConfigured(SyncPlatform::GarminConnect))?;
 
         // Build the token request
         // Garmin Connect uses standard OAuth2 form-encoded parameters
@@ -767,7 +767,7 @@ impl DefaultOAuthHandler {
         let client_secret = config
             .client_secret
             .as_ref()
-            .ok_or_else(|| SyncError::NotConfigured(SyncPlatform::Strava))?;
+            .ok_or(SyncError::NotConfigured(SyncPlatform::Strava))?;
 
         // Build the refresh token request
         let params = [
@@ -861,7 +861,7 @@ impl DefaultOAuthHandler {
         let client_secret = config
             .client_secret
             .as_ref()
-            .ok_or_else(|| SyncError::NotConfigured(SyncPlatform::TrainingPeaks))?;
+            .ok_or(SyncError::NotConfigured(SyncPlatform::TrainingPeaks))?;
 
         // Build the refresh token request
         // TrainingPeaks uses standard OAuth2 form-encoded parameters
@@ -956,7 +956,7 @@ impl DefaultOAuthHandler {
         let client_secret = config
             .client_secret
             .as_ref()
-            .ok_or_else(|| SyncError::NotConfigured(SyncPlatform::GarminConnect))?;
+            .ok_or(SyncError::NotConfigured(SyncPlatform::GarminConnect))?;
 
         // Build the refresh token request
         // Garmin Connect uses standard OAuth2 form-encoded parameters

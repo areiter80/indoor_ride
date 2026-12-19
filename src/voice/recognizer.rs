@@ -600,12 +600,12 @@ impl ThreadSafeRecognizer {
         self.send_command(RecognizerCommand::Initialize { response_tx })?;
 
         // Wait for initialization to complete
-        let result = response_rx
+        response_rx
             .recv_timeout(Duration::from_millis(self.config.timeout_ms * 2))
             .map_err(|_| RecognizerError::Timeout(self.config.timeout_ms * 2))??;
 
         self.initialized.store(true, Ordering::Release);
-        Ok(result)
+        Ok(())
     }
 
     /// Initialize the recognizer (load model and create recognizer).

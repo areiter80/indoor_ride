@@ -353,7 +353,7 @@ impl PowerProfileScreen {
                     egui::Pos2::new(center_x, rect.min.y),
                     egui::Pos2::new(center_x, rect.max.y),
                 ],
-                egui::Stroke::new(1.0, Color32::from_gray(100)),
+                egui::Stroke::new(1.0_f32, Color32::from_gray(100)),
             );
 
             // Bar from center
@@ -493,7 +493,7 @@ impl PowerProfileScreen {
                         egui::Pos2::new(chart_rect.min.x, y),
                         egui::Pos2::new(chart_rect.max.x, y),
                     ],
-                    egui::Stroke::new(1.0, Color32::from_gray(50)),
+                    egui::Stroke::new(1.0_f32, Color32::from_gray(50)),
                 );
                 painter.text(
                     egui::Pos2::new(chart_rect.min.x - 5.0, y),
@@ -513,7 +513,7 @@ impl PowerProfileScreen {
                     egui::Pos2::new(x, chart_rect.min.y),
                     egui::Pos2::new(x, chart_rect.max.y),
                 ],
-                egui::Stroke::new(1.0, Color32::from_gray(50)),
+                egui::Stroke::new(1.0_f32, Color32::from_gray(50)),
             );
             painter.text(
                 egui::Pos2::new(x, chart_rect.max.y + 5.0),
@@ -551,9 +551,9 @@ impl PowerProfileScreen {
         if points.len() >= 2 {
             for window in points.windows(2) {
                 let stroke = if dashed {
-                    egui::Stroke::new(1.5, color.linear_multiply(0.7))
+                    egui::Stroke::new(1.5_f32, color.linear_multiply(0.7))
                 } else {
-                    egui::Stroke::new(2.0, color)
+                    egui::Stroke::new(2.0_f32, color)
                 };
                 painter.line_segment([window[0], window[1]], stroke);
             }
@@ -587,7 +587,7 @@ impl PowerProfileScreen {
         let color = Color32::from_rgba_unmultiplied(255, 200, 100, 150);
         if points.len() >= 2 {
             for window in points.windows(2) {
-                painter.line_segment([window[0], window[1]], egui::Stroke::new(1.5, color));
+                painter.line_segment([window[0], window[1]], egui::Stroke::new(1.5_f32, color));
             }
         }
     }

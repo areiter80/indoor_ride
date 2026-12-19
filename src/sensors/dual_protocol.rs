@@ -8,7 +8,7 @@
 //! protocol (BLE vs ANT+) for each dual-protocol sensor, with persistence
 //! for automatic use on reconnection.
 
-use crate::sensors::types::{DiscoveredSensor, Protocol, SensorProtocol, SensorType};
+use crate::sensors::types::{DiscoveredSensor, SensorProtocol, SensorType};
 use crate::storage::config::get_data_dir;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -576,7 +576,7 @@ impl DualProtocolDetector {
         self.device_to_binding
             .get(device_id)
             .and_then(|binding_id| self.bindings.get(binding_id))
-            .map_or(false, |b| b.is_complete())
+            .is_some_and(|b| b.is_complete())
     }
 
     /// Get the other protocol's device ID for a given device.

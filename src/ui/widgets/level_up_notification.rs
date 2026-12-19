@@ -157,7 +157,7 @@ impl LevelUpNotificationWidget {
         ui.painter().rect_stroke(
             rect,
             12.0,
-            Stroke::new(3.0, border_color),
+            Stroke::new(3.0_f32, border_color),
             StrokeKind::Middle,
         );
 

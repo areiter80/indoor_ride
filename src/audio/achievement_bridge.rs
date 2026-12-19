@@ -305,7 +305,7 @@ impl<A: AlertManager, E: AudioEngine> AchievementAudioBridge<A, E> {
             };
 
             let tones = fallback_pattern.tones();
-            let priority = self.tier_to_priority(tier);
+            let _priority = self.tier_to_priority(tier);
 
             tracing::debug!(
                 "Playing fallback achievement chime for tier {:?} ({} tones)",

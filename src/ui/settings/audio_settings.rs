@@ -516,7 +516,7 @@ impl AudioSettingsPanel {
         ui: &mut Ui,
         config: &mut AudioConfig,
         panel_config: &AudioSettingsPanelConfig,
-        response: &mut AudioSettingsResponse,
+        _response: &mut AudioSettingsResponse,
     ) {
         ui.collapsing("Advanced Audio Settings", |ui| {
             // Speech rate slider
