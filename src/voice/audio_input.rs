@@ -28,7 +28,6 @@
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
-use std::thread::{self, JoinHandle};
 use thiserror::Error;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -362,30 +361,30 @@ impl AudioInputCapture {
             let is_default = default_name.as_ref().map(|n| n == &name).unwrap_or(false);
 
             // Get supported configs to determine sample rates and channels
-            let (sample_rates, max_channels) =
-                if let Ok(configs) = device.supported_input_configs() {
-                    let mut rates = Vec::new();
-                    let mut max_ch = 1u16;
+            let (sample_rates, max_channels) = if let Ok(configs) = device.supported_input_configs()
+            {
+                let mut rates = Vec::new();
+                let mut max_ch = 1u16;
 
-                    for config in configs {
-                        // Add common sample rates that fall within the supported range
-                        let min_rate = config.min_sample_rate().0;
-                        let max_rate = config.max_sample_rate().0;
+                for config in configs {
+                    // Add common sample rates that fall within the supported range
+                    let min_rate = config.min_sample_rate().0;
+                    let max_rate = config.max_sample_rate().0;
 
-                        for &rate in &[8000, 16000, 22050, 44100, 48000, 96000] {
-                            if rate >= min_rate && rate <= max_rate && !rates.contains(&rate) {
-                                rates.push(rate);
-                            }
+                    for &rate in &[8000, 16000, 22050, 44100, 48000, 96000] {
+                        if rate >= min_rate && rate <= max_rate && !rates.contains(&rate) {
+                            rates.push(rate);
                         }
-
-                        max_ch = max_ch.max(config.channels());
                     }
 
-                    rates.sort();
-                    (rates, max_ch)
-                } else {
-                    (vec![16000, 44100, 48000], 2)
-                };
+                    max_ch = max_ch.max(config.channels());
+                }
+
+                rates.sort();
+                (rates, max_ch)
+            } else {
+                (vec![16000, 44100, 48000], 2)
+            };
 
             result.push(AudioInputDeviceInfo {
                 name,
@@ -480,14 +479,26 @@ impl AudioInputCapture {
         let channels = self.config.channels as usize;
 
         let stream = match sample_format {
-            SampleFormat::I16 => self.build_stream_i16(&device, &stream_config, buffer, channels)?,
-            SampleFormat::F32 => self.build_stream_f32(&device, &stream_config, buffer, channels)?,
+            SampleFormat::I16 => {
+                self.build_stream_i16(&device, &stream_config, buffer, channels)?
+            }
+            SampleFormat::F32 => {
+                self.build_stream_f32(&device, &stream_config, buffer, channels)?
+            }
             SampleFormat::I8 => self.build_stream_i8(&device, &stream_config, buffer, channels)?,
-            SampleFormat::I32 => self.build_stream_i32(&device, &stream_config, buffer, channels)?,
+            SampleFormat::I32 => {
+                self.build_stream_i32(&device, &stream_config, buffer, channels)?
+            }
             SampleFormat::U8 => self.build_stream_u8(&device, &stream_config, buffer, channels)?,
-            SampleFormat::U16 => self.build_stream_u16(&device, &stream_config, buffer, channels)?,
-            SampleFormat::U32 => self.build_stream_u32(&device, &stream_config, buffer, channels)?,
-            SampleFormat::F64 => self.build_stream_f64(&device, &stream_config, buffer, channels)?,
+            SampleFormat::U16 => {
+                self.build_stream_u16(&device, &stream_config, buffer, channels)?
+            }
+            SampleFormat::U32 => {
+                self.build_stream_u32(&device, &stream_config, buffer, channels)?
+            }
+            SampleFormat::F64 => {
+                self.build_stream_f64(&device, &stream_config, buffer, channels)?
+            }
             SampleFormat::I64 | SampleFormat::U64 => {
                 return Err(AudioInputError::UnsupportedFormat(sample_format));
             }
@@ -684,9 +695,7 @@ impl AudioInputCapture {
                             })
                             .collect()
                     } else {
-                        data.iter()
-                            .map(|&s| (((s as i16) - 128) << 8))
-                            .collect()
+                        data.iter().map(|&s| ((s as i16) - 128) << 8).collect()
                     };
                     buffer.write(&samples);
                 },
@@ -749,8 +758,7 @@ impl AudioInputCapture {
                     let samples: Vec<i16> = if channels > 1 {
                         data.chunks(channels)
                             .map(|chunk| {
-                                let sum: i64 =
-                                    chunk.iter().map(|&s| (s as i64) - 2147483648).sum();
+                                let sum: i64 = chunk.iter().map(|&s| (s as i64) - 2147483648).sum();
                                 ((sum / channels as i64) >> 16) as i16
                             })
                             .collect()
@@ -1097,7 +1105,9 @@ mod tests {
 
         // ConfigError
         let err = AudioInputError::ConfigError("Invalid config".to_string());
-        assert!(err.to_string().contains("Failed to get default input config"));
+        assert!(err
+            .to_string()
+            .contains("Failed to get default input config"));
         assert!(err.to_string().contains("Invalid config"));
 
         // UnsupportedFormat
@@ -1181,7 +1191,7 @@ mod tests {
         assert_eq!(state, copied);
 
         // Clone trait
-        let cloned = state.clone();
+        let cloned = state;
         assert_eq!(state, cloned);
 
         // Debug trait

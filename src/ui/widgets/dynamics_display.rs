@@ -119,7 +119,7 @@ impl DynamicsDisplay {
         };
 
         // Background arc (gray) - semi-circle from PI to 0
-        let arc_stroke = Stroke::new(8.0, Color32::from_gray(60));
+        let arc_stroke = Stroke::new(8.0_f32, Color32::from_gray(60));
         Self::draw_arc_segments(
             painter,
             center,
@@ -148,7 +148,7 @@ impl DynamicsDisplay {
             radius,
             center_angle,
             std::f32::consts::PI,
-            Stroke::new(8.0, left_color),
+            Stroke::new(8.0_f32, left_color),
             16,
         );
 
@@ -164,7 +164,7 @@ impl DynamicsDisplay {
             radius,
             0.0,
             center_angle,
-            Stroke::new(8.0, right_color),
+            Stroke::new(8.0_f32, right_color),
             16,
         );
 
@@ -174,7 +174,10 @@ impl DynamicsDisplay {
             center.x + indicator_length * indicator_angle.cos(),
             center.y - indicator_length * indicator_angle.sin(),
         );
-        painter.line_segment([center, indicator_end], Stroke::new(3.0, Color32::WHITE));
+        painter.line_segment(
+            [center, indicator_end],
+            Stroke::new(3.0_f32, Color32::WHITE),
+        );
 
         // Center dot
         painter.circle_filled(center, 5.0, Color32::WHITE);
@@ -342,7 +345,7 @@ impl DynamicsDisplay {
         color: Color32,
     ) {
         // Background circle (gray)
-        painter.circle_stroke(center, radius, Stroke::new(3.0, Color32::from_gray(50)));
+        painter.circle_stroke(center, radius, Stroke::new(3.0_f32, Color32::from_gray(50)));
 
         // Power phase arc
         // Convert angles from degrees (0° = top dead center, clockwise) to radians for rendering
@@ -358,7 +361,7 @@ impl DynamicsDisplay {
             radius,
             end_rad,
             start_rad,
-            Stroke::new(4.0, color),
+            Stroke::new(4.0_f32, color),
             24,
         );
 
@@ -378,7 +381,7 @@ impl DynamicsDisplay {
 
     /// Draw an empty placeholder circle.
     fn draw_empty_circle(painter: &egui::Painter, center: Pos2, radius: f32) {
-        painter.circle_stroke(center, radius, Stroke::new(2.0, Color32::from_gray(40)));
+        painter.circle_stroke(center, radius, Stroke::new(2.0_f32, Color32::from_gray(40)));
         painter.circle_filled(center, 3.0, Color32::from_gray(60));
     }
 }
@@ -447,7 +450,7 @@ impl BalanceBar {
         painter.rect_filled(right_rect, 2.0, Color32::from_rgb(210, 105, 30));
 
         // Center line
-        painter.vline(center, rect.y_range(), Stroke::new(1.0, Color32::WHITE));
+        painter.vline(center, rect.y_range(), Stroke::new(1.0_f32, Color32::WHITE));
 
         // Labels
         painter.text(

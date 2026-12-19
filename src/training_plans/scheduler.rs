@@ -113,7 +113,7 @@ impl PlanScheduler {
         }
 
         // Sort by date
-        scheduled.sort_by(|a, b| a.scheduled_date.cmp(&b.scheduled_date));
+        scheduled.sort_by_key(|a| a.scheduled_date);
 
         scheduled
     }
@@ -219,7 +219,7 @@ impl WeekRescheduler {
         }
 
         // Sort workouts by their original day
-        workouts.sort_by(|a, b| a.day_of_week.cmp(&b.day_of_week));
+        workouts.sort_by_key(|a| a.day_of_week);
 
         // Distribute evenly across available days
         let workouts_per_day = workouts.len() / available_days.len();
@@ -298,7 +298,7 @@ impl ScheduleAnalysis {
             *type_counts.entry(type_name).or_default() += 1;
         }
         let mut workout_type_distribution: Vec<_> = type_counts.into_iter().collect();
-        workout_type_distribution.sort_by(|a, b| b.1.cmp(&a.1));
+        workout_type_distribution.sort_by_key(|a| std::cmp::Reverse(a.1));
 
         // Find peak weeks (by TSS)
         let mut week_tss: std::collections::HashMap<u8, f32> = std::collections::HashMap::new();

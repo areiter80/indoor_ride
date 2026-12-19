@@ -45,7 +45,7 @@ impl SyncRecordStatus {
     }
 
     /// Parse from database string representation.
-    pub fn from_str(s: &str) -> Self {
+    pub fn from_db_str(s: &str) -> Self {
         match s.to_lowercase().as_str() {
             "pending" => SyncRecordStatus::Pending,
             "uploading" => SyncRecordStatus::Uploading,
@@ -74,7 +74,7 @@ pub struct StoredSyncRecord {
     pub ride_id: Uuid,
     /// External activity ID from the platform (e.g., Strava activity ID)
     pub external_activity_id: Option<String>,
-    /// External activity URL (e.g., https://strava.com/activities/123456)
+    /// External activity URL (e.g., <https://strava.com/activities/123456>)
     pub external_activity_url: Option<String>,
     /// Current status of the sync
     pub status: SyncRecordStatus,
@@ -223,7 +223,10 @@ impl<'a> SyncStore<'a> {
     }
 
     /// Get an upload queue entry by ID.
-    pub fn get_queue_entry(&self, id: &Uuid) -> Result<Option<StoredUploadQueueEntry>, DatabaseError> {
+    pub fn get_queue_entry(
+        &self,
+        id: &Uuid,
+    ) -> Result<Option<StoredUploadQueueEntry>, DatabaseError> {
         let mut stmt = self
             .conn
             .prepare(
@@ -299,7 +302,10 @@ impl<'a> SyncStore<'a> {
     }
 
     /// Get all entries for a specific ride.
-    pub fn get_entries_for_ride(&self, ride_id: &Uuid) -> Result<Vec<StoredUploadQueueEntry>, DatabaseError> {
+    pub fn get_entries_for_ride(
+        &self,
+        ride_id: &Uuid,
+    ) -> Result<Vec<StoredUploadQueueEntry>, DatabaseError> {
         let mut stmt = self
             .conn
             .prepare(
@@ -362,7 +368,12 @@ impl<'a> SyncStore<'a> {
             .execute(
                 "UPDATE upload_queue SET status = 'completed', external_activity_id = ?1,
                  external_activity_url = ?2, completed_at = ?3 WHERE id = ?4",
-                params![external_activity_id, external_activity_url, completed_at, id.to_string()],
+                params![
+                    external_activity_id,
+                    external_activity_url,
+                    completed_at,
+                    id.to_string()
+                ],
             )
             .map_err(|e| DatabaseError::QueryFailed(e.to_string()))?;
         Ok(())
@@ -387,7 +398,11 @@ impl<'a> SyncStore<'a> {
     }
 
     /// Mark entry as permanently failed (no more retries).
-    pub fn mark_permanently_failed(&self, id: &Uuid, error_message: &str) -> Result<(), DatabaseError> {
+    pub fn mark_permanently_failed(
+        &self,
+        id: &Uuid,
+        error_message: &str,
+    ) -> Result<(), DatabaseError> {
         self.update_status(id, "failed", Some(error_message))
     }
 
@@ -444,13 +459,11 @@ impl<'a> SyncStore<'a> {
 
     /// Get the retry count for a specific entry.
     pub fn get_retry_count(&self, id: &Uuid) -> Result<Option<i32>, DatabaseError> {
-        match self
-            .conn
-            .query_row(
-                "SELECT retry_count FROM upload_queue WHERE id = ?1",
-                params![id.to_string()],
-                |row| row.get::<_, i32>(0),
-            ) {
+        match self.conn.query_row(
+            "SELECT retry_count FROM upload_queue WHERE id = ?1",
+            params![id.to_string()],
+            |row| row.get::<_, i32>(0),
+        ) {
             Ok(count) => Ok(Some(count)),
             Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
             Err(e) => Err(DatabaseError::QueryFailed(e.to_string())),
@@ -602,7 +615,10 @@ impl<'a> SyncStore<'a> {
 
     /// Get all sync records for a specific ride.
     /// This provides the sync history showing uploads to all platforms for a ride.
-    pub fn get_sync_records_by_ride(&self, ride_id: &Uuid) -> Result<Vec<StoredSyncRecord>, DatabaseError> {
+    pub fn get_sync_records_by_ride(
+        &self,
+        ride_id: &Uuid,
+    ) -> Result<Vec<StoredSyncRecord>, DatabaseError> {
         let mut stmt = self
             .conn
             .prepare(
@@ -625,7 +641,10 @@ impl<'a> SyncStore<'a> {
     }
 
     /// Get all sync records for a platform sync configuration.
-    pub fn get_sync_records_by_platform(&self, platform_sync_id: &Uuid) -> Result<Vec<StoredSyncRecord>, DatabaseError> {
+    pub fn get_sync_records_by_platform(
+        &self,
+        platform_sync_id: &Uuid,
+    ) -> Result<Vec<StoredSyncRecord>, DatabaseError> {
         let mut stmt = self
             .conn
             .prepare(
@@ -637,7 +656,10 @@ impl<'a> SyncStore<'a> {
             .map_err(|e| DatabaseError::QueryFailed(e.to_string()))?;
 
         let rows = stmt
-            .query_map(params![platform_sync_id.to_string()], Self::map_sync_record_row)
+            .query_map(
+                params![platform_sync_id.to_string()],
+                Self::map_sync_record_row,
+            )
             .map_err(|e| DatabaseError::QueryFailed(e.to_string()))?;
 
         let mut records = Vec::new();
@@ -648,7 +670,10 @@ impl<'a> SyncStore<'a> {
     }
 
     /// Get sync records by status.
-    pub fn get_sync_records_by_status(&self, status: SyncRecordStatus) -> Result<Vec<StoredSyncRecord>, DatabaseError> {
+    pub fn get_sync_records_by_status(
+        &self,
+        status: SyncRecordStatus,
+    ) -> Result<Vec<StoredSyncRecord>, DatabaseError> {
         let mut stmt = self
             .conn
             .prepare(
@@ -671,7 +696,10 @@ impl<'a> SyncStore<'a> {
     }
 
     /// Get pending sync records for a platform (ready for upload/retry).
-    pub fn get_pending_sync_records(&self, platform_sync_id: &Uuid) -> Result<Vec<StoredSyncRecord>, DatabaseError> {
+    pub fn get_pending_sync_records(
+        &self,
+        platform_sync_id: &Uuid,
+    ) -> Result<Vec<StoredSyncRecord>, DatabaseError> {
         let mut stmt = self
             .conn
             .prepare(
@@ -684,7 +712,10 @@ impl<'a> SyncStore<'a> {
             .map_err(|e| DatabaseError::QueryFailed(e.to_string()))?;
 
         let rows = stmt
-            .query_map(params![platform_sync_id.to_string()], Self::map_sync_record_row)
+            .query_map(
+                params![platform_sync_id.to_string()],
+                Self::map_sync_record_row,
+            )
             .map_err(|e| DatabaseError::QueryFailed(e.to_string()))?;
 
         let mut records = Vec::new();
@@ -695,7 +726,10 @@ impl<'a> SyncStore<'a> {
     }
 
     /// Get failed sync records for a platform (candidates for retry).
-    pub fn get_failed_sync_records(&self, platform_sync_id: &Uuid) -> Result<Vec<StoredSyncRecord>, DatabaseError> {
+    pub fn get_failed_sync_records(
+        &self,
+        platform_sync_id: &Uuid,
+    ) -> Result<Vec<StoredSyncRecord>, DatabaseError> {
         let mut stmt = self
             .conn
             .prepare(
@@ -708,7 +742,10 @@ impl<'a> SyncStore<'a> {
             .map_err(|e| DatabaseError::QueryFailed(e.to_string()))?;
 
         let rows = stmt
-            .query_map(params![platform_sync_id.to_string()], Self::map_sync_record_row)
+            .query_map(
+                params![platform_sync_id.to_string()],
+                Self::map_sync_record_row,
+            )
             .map_err(|e| DatabaseError::QueryFailed(e.to_string()))?;
 
         let mut records = Vec::new();
@@ -744,7 +781,7 @@ impl<'a> SyncStore<'a> {
         &self,
         id: &Uuid,
         external_activity_id: Option<&str>,
-        external_activity_url: Option<&str>,
+        _external_activity_url: Option<&str>,
     ) -> Result<(), DatabaseError> {
         let uploaded_at = Utc::now().to_rfc3339();
         self.conn
@@ -787,7 +824,10 @@ impl<'a> SyncStore<'a> {
     }
 
     /// Get sync record count by status.
-    pub fn get_sync_record_count_by_status(&self, status: SyncRecordStatus) -> Result<usize, DatabaseError> {
+    pub fn get_sync_record_count_by_status(
+        &self,
+        status: SyncRecordStatus,
+    ) -> Result<usize, DatabaseError> {
         let count: i64 = self
             .conn
             .query_row(
@@ -860,7 +900,7 @@ impl<'a> SyncStore<'a> {
             ride_id: Uuid::parse_str(&row.get::<_, String>(2)?).unwrap_or_default(),
             external_activity_id: row.get(3)?,
             external_activity_url: None, // Not stored in current schema
-            status: SyncRecordStatus::from_str(&status_str),
+            status: SyncRecordStatus::from_db_str(&status_str),
             error_message: row.get(5)?,
             retry_count: 0, // Not stored in current schema, tracked via upload_queue
             uploaded_at: row.get(6)?,
@@ -871,10 +911,7 @@ impl<'a> SyncStore<'a> {
 
 /// Directory for storing pending upload FIT files.
 pub fn get_upload_queue_dir() -> PathBuf {
-    let base = dirs::data_local_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("RustRide")
-        .join("upload_queue");
+    let base = crate::storage::config::get_data_dir().join("upload_queue");
 
     // Create directory if it doesn't exist
     if !base.exists() {
@@ -885,7 +922,11 @@ pub fn get_upload_queue_dir() -> PathBuf {
 }
 
 /// Save FIT data to the upload queue directory.
-pub fn save_fit_for_queue(ride_id: &Uuid, platform: &str, fit_data: &[u8]) -> Result<PathBuf, std::io::Error> {
+pub fn save_fit_for_queue(
+    ride_id: &Uuid,
+    platform: &str,
+    fit_data: &[u8],
+) -> Result<PathBuf, std::io::Error> {
     let dir = get_upload_queue_dir();
     let filename = format!("{}_{}.fit", ride_id, platform.to_lowercase());
     let path = dir.join(filename);
@@ -1144,13 +1185,11 @@ impl<'a> SyncStore<'a> {
         user_id: &Uuid,
         platform: &str,
     ) -> Result<bool, DatabaseError> {
-        match self
-            .conn
-            .query_row(
-                "SELECT auto_upload FROM platform_syncs WHERE user_id = ?1 AND platform = ?2",
-                params![user_id.to_string(), platform],
-                |row| row.get::<_, bool>(0),
-            ) {
+        match self.conn.query_row(
+            "SELECT auto_upload FROM platform_syncs WHERE user_id = ?1 AND platform = ?2",
+            params![user_id.to_string(), platform],
+            |row| row.get::<_, bool>(0),
+        ) {
             Ok(auto_upload) => Ok(auto_upload),
             Err(rusqlite::Error::QueryReturnedNoRows) => Ok(false),
             Err(e) => Err(DatabaseError::QueryFailed(e.to_string())),
@@ -1163,13 +1202,11 @@ impl<'a> SyncStore<'a> {
         user_id: &Uuid,
         platform: &str,
     ) -> Result<bool, DatabaseError> {
-        match self
-            .conn
-            .query_row(
-                "SELECT is_enabled FROM platform_syncs WHERE user_id = ?1 AND platform = ?2",
-                params![user_id.to_string(), platform],
-                |row| row.get::<_, bool>(0),
-            ) {
+        match self.conn.query_row(
+            "SELECT is_enabled FROM platform_syncs WHERE user_id = ?1 AND platform = ?2",
+            params![user_id.to_string(), platform],
+            |row| row.get::<_, bool>(0),
+        ) {
             Ok(is_enabled) => Ok(is_enabled),
             Err(rusqlite::Error::QueryReturnedNoRows) => Ok(false),
             Err(e) => Err(DatabaseError::QueryFailed(e.to_string())),
@@ -1196,7 +1233,7 @@ impl<'a> SyncStore<'a> {
 
 /// Summary of TrainingPeaks workout sync status.
 /// Provides an overview of the current workout sync state.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct TrainingPeaksWorkoutSyncSummary {
     /// Total number of workouts synced from TrainingPeaks
     pub total_synced: usize,
@@ -1210,19 +1247,6 @@ pub struct TrainingPeaksWorkoutSyncSummary {
     pub earliest_scheduled_date: Option<String>,
     /// Latest scheduled workout date in synced workouts
     pub latest_scheduled_date: Option<String>,
-}
-
-impl Default for TrainingPeaksWorkoutSyncSummary {
-    fn default() -> Self {
-        Self {
-            total_synced: 0,
-            synced_in_range: 0,
-            last_sync_at: None,
-            auto_sync_enabled: false,
-            earliest_scheduled_date: None,
-            latest_scheduled_date: None,
-        }
-    }
 }
 
 /// Individual TrainingPeaks workout sync entry.
@@ -1280,7 +1304,9 @@ impl<'a> SyncStore<'a> {
     // ========== TrainingPeaks Workout Sync Operations ==========
 
     /// Get the workout sync summary for TrainingPeaks.
-    pub fn get_trainingpeaks_workout_sync_summary(&self) -> Result<TrainingPeaksWorkoutSyncSummary, DatabaseError> {
+    pub fn get_trainingpeaks_workout_sync_summary(
+        &self,
+    ) -> Result<TrainingPeaksWorkoutSyncSummary, DatabaseError> {
         // Get total synced count
         let total_synced: i64 = self
             .conn
@@ -1292,7 +1318,9 @@ impl<'a> SyncStore<'a> {
             .unwrap_or(0);
 
         // Get count in current range (last 30 days from now)
-        let thirty_days_ago = (Utc::now() - chrono::Duration::days(30)).format("%Y-%m-%d").to_string();
+        let thirty_days_ago = (Utc::now() - chrono::Duration::days(30))
+            .format("%Y-%m-%d")
+            .to_string();
         let synced_in_range: i64 = self
             .conn
             .query_row(
@@ -1351,7 +1379,9 @@ impl<'a> SyncStore<'a> {
     }
 
     /// Get all TrainingPeaks workout sync entries.
-    pub fn get_all_trainingpeaks_workout_syncs(&self) -> Result<Vec<TrainingPeaksWorkoutSyncEntry>, DatabaseError> {
+    pub fn get_all_trainingpeaks_workout_syncs(
+        &self,
+    ) -> Result<Vec<TrainingPeaksWorkoutSyncEntry>, DatabaseError> {
         let mut stmt = self
             .conn
             .prepare(
@@ -1391,7 +1421,10 @@ impl<'a> SyncStore<'a> {
             .map_err(|e| DatabaseError::QueryFailed(e.to_string()))?;
 
         let rows = stmt
-            .query_map(params![start_date, end_date], Self::map_workout_sync_entry_row)
+            .query_map(
+                params![start_date, end_date],
+                Self::map_workout_sync_entry_row,
+            )
             .map_err(|e| DatabaseError::QueryFailed(e.to_string()))?;
 
         let mut entries = Vec::new();
@@ -1417,7 +1450,10 @@ impl<'a> SyncStore<'a> {
             .map_err(|e| DatabaseError::QueryFailed(e.to_string()))?;
 
         let mut rows = stmt
-            .query_map(params![external_workout_id], Self::map_workout_sync_entry_row)
+            .query_map(
+                params![external_workout_id],
+                Self::map_workout_sync_entry_row,
+            )
             .map_err(|e| DatabaseError::QueryFailed(e.to_string()))?;
 
         match rows.next() {
@@ -1443,7 +1479,10 @@ impl<'a> SyncStore<'a> {
             .map_err(|e| DatabaseError::QueryFailed(e.to_string()))?;
 
         let mut rows = stmt
-            .query_map(params![local_workout_id.to_string()], Self::map_workout_sync_entry_row)
+            .query_map(
+                params![local_workout_id.to_string()],
+                Self::map_workout_sync_entry_row,
+            )
             .map_err(|e| DatabaseError::QueryFailed(e.to_string()))?;
 
         match rows.next() {
@@ -1454,7 +1493,10 @@ impl<'a> SyncStore<'a> {
     }
 
     /// Check if a workout has been synced from TrainingPeaks.
-    pub fn is_trainingpeaks_workout_synced(&self, external_workout_id: i64) -> Result<bool, DatabaseError> {
+    pub fn is_trainingpeaks_workout_synced(
+        &self,
+        external_workout_id: i64,
+    ) -> Result<bool, DatabaseError> {
         let count: i64 = self
             .conn
             .query_row(
@@ -1573,7 +1615,10 @@ impl<'a> SyncStore<'a> {
     }
 
     /// Delete a TrainingPeaks workout sync entry.
-    pub fn delete_trainingpeaks_workout_sync(&self, external_workout_id: i64) -> Result<bool, DatabaseError> {
+    pub fn delete_trainingpeaks_workout_sync(
+        &self,
+        external_workout_id: i64,
+    ) -> Result<bool, DatabaseError> {
         let rows_affected = self
             .conn
             .execute(
@@ -1594,7 +1639,9 @@ impl<'a> SyncStore<'a> {
     }
 
     /// Get the last sync time for TrainingPeaks workouts.
-    pub fn get_trainingpeaks_last_workout_sync_time(&self) -> Result<Option<DateTime<Utc>>, DatabaseError> {
+    pub fn get_trainingpeaks_last_workout_sync_time(
+        &self,
+    ) -> Result<Option<DateTime<Utc>>, DatabaseError> {
         let result: Result<String, rusqlite::Error> = self.conn.query_row(
             "SELECT MAX(synced_at) FROM trainingpeaks_workout_sync",
             [],
@@ -1653,7 +1700,10 @@ impl<'a> SyncStore<'a> {
     }
 
     /// Check if a sync is due based on last sync time and interval.
-    pub fn is_trainingpeaks_workout_sync_due(&self, sync_interval_hours: i32) -> Result<bool, DatabaseError> {
+    pub fn is_trainingpeaks_workout_sync_due(
+        &self,
+        sync_interval_hours: i32,
+    ) -> Result<bool, DatabaseError> {
         match self.get_trainingpeaks_last_workout_sync_time()? {
             Some(last_sync) => {
                 let next_sync = last_sync + chrono::Duration::hours(sync_interval_hours as i64);
@@ -1706,7 +1756,9 @@ impl<'a> SyncStore<'a> {
     }
 
     /// Helper function to map a row to TrainingPeaksWorkoutSyncEntry.
-    fn map_workout_sync_entry_row(row: &rusqlite::Row) -> rusqlite::Result<TrainingPeaksWorkoutSyncEntry> {
+    fn map_workout_sync_entry_row(
+        row: &rusqlite::Row,
+    ) -> rusqlite::Result<TrainingPeaksWorkoutSyncEntry> {
         let id_str: String = row.get(0)?;
         let local_workout_id_str: String = row.get(2)?;
         let synced_at_str: String = row.get(4)?;
@@ -1852,7 +1904,13 @@ mod tests {
         };
 
         store.add_to_queue(&entry).unwrap();
-        store.mark_completed(&entry.id, Some("123456"), Some("https://strava.com/activities/123456")).unwrap();
+        store
+            .mark_completed(
+                &entry.id,
+                Some("123456"),
+                Some("https://strava.com/activities/123456"),
+            )
+            .unwrap();
 
         let loaded = store.get_queue_entry(&entry.id).unwrap().unwrap();
         assert_eq!(loaded.status, "completed");
@@ -1884,7 +1942,9 @@ mod tests {
         store.add_to_queue(&entry).unwrap();
 
         let next_retry = Utc::now() + chrono::Duration::minutes(5);
-        store.mark_failed(&entry.id, "Network error", Some(next_retry)).unwrap();
+        store
+            .mark_failed(&entry.id, "Network error", Some(next_retry))
+            .unwrap();
 
         let loaded = store.get_queue_entry(&entry.id).unwrap().unwrap();
         assert_eq!(loaded.status, "pending"); // Still pending for retry
@@ -1948,7 +2008,12 @@ mod tests {
         store.add_to_queue(&entry).unwrap();
         assert_eq!(store.get_pending_count().unwrap(), 1);
         assert_eq!(store.get_pending_count_for_platform("Strava").unwrap(), 1);
-        assert_eq!(store.get_pending_count_for_platform("GarminConnect").unwrap(), 0);
+        assert_eq!(
+            store
+                .get_pending_count_for_platform("GarminConnect")
+                .unwrap(),
+            0
+        );
     }
 
     #[test]
@@ -2093,7 +2158,8 @@ mod tests {
             CREATE INDEX IF NOT EXISTS idx_sync_records_ride ON sync_records(ride_id);
             CREATE INDEX IF NOT EXISTS idx_sync_records_status ON sync_records(status);
             "#,
-        ).unwrap();
+        )
+        .unwrap();
 
         conn
     }
@@ -2107,7 +2173,8 @@ mod tests {
             "INSERT INTO users (id, name, ftp, weight_kg, power_zones_json, created_at, updated_at)
              VALUES (?1, 'Test', 200, 70.0, '{}', datetime('now'), datetime('now'))",
             params![user_id.to_string()],
-        ).unwrap();
+        )
+        .unwrap();
 
         conn.execute(
             "INSERT INTO rides (id, user_id, started_at, duration_seconds, distance_meters, calories, ftp_at_ride, created_at)
@@ -2134,13 +2201,31 @@ mod tests {
 
     #[test]
     fn test_sync_record_status_from_str() {
-        assert_eq!(SyncRecordStatus::from_str("pending"), SyncRecordStatus::Pending);
-        assert_eq!(SyncRecordStatus::from_str("PENDING"), SyncRecordStatus::Pending);
-        assert_eq!(SyncRecordStatus::from_str("uploading"), SyncRecordStatus::Uploading);
-        assert_eq!(SyncRecordStatus::from_str("completed"), SyncRecordStatus::Completed);
-        assert_eq!(SyncRecordStatus::from_str("failed"), SyncRecordStatus::Failed);
+        assert_eq!(
+            SyncRecordStatus::from_db_str("pending"),
+            SyncRecordStatus::Pending
+        );
+        assert_eq!(
+            SyncRecordStatus::from_db_str("PENDING"),
+            SyncRecordStatus::Pending
+        );
+        assert_eq!(
+            SyncRecordStatus::from_db_str("uploading"),
+            SyncRecordStatus::Uploading
+        );
+        assert_eq!(
+            SyncRecordStatus::from_db_str("completed"),
+            SyncRecordStatus::Completed
+        );
+        assert_eq!(
+            SyncRecordStatus::from_db_str("failed"),
+            SyncRecordStatus::Failed
+        );
         // Unknown values default to pending
-        assert_eq!(SyncRecordStatus::from_str("unknown"), SyncRecordStatus::Pending);
+        assert_eq!(
+            SyncRecordStatus::from_db_str("unknown"),
+            SyncRecordStatus::Pending
+        );
     }
 
     #[test]
@@ -2264,7 +2349,9 @@ mod tests {
         store.create_sync_record(&record1).unwrap();
         store.create_sync_record(&record2).unwrap();
 
-        let records = store.get_sync_records_by_platform(&platform_sync_id).unwrap();
+        let records = store
+            .get_sync_records_by_platform(&platform_sync_id)
+            .unwrap();
         assert_eq!(records.len(), 2);
     }
 
@@ -2295,7 +2382,9 @@ mod tests {
         assert_eq!(loaded.status, SyncRecordStatus::Uploading);
 
         // Update to completed
-        store.mark_sync_completed(&record.id, Some("12345"), None).unwrap();
+        store
+            .mark_sync_completed(&record.id, Some("12345"), None)
+            .unwrap();
         let loaded = store.get_sync_record(&record.id).unwrap().unwrap();
         assert_eq!(loaded.status, SyncRecordStatus::Completed);
         assert_eq!(loaded.external_activity_id, Some("12345".to_string()));
@@ -2322,7 +2411,9 @@ mod tests {
         };
 
         store.create_sync_record(&record).unwrap();
-        store.mark_sync_failed(&record.id, "Network timeout").unwrap();
+        store
+            .mark_sync_failed(&record.id, "Network timeout")
+            .unwrap();
 
         let loaded = store.get_sync_record(&record.id).unwrap().unwrap();
         assert_eq!(loaded.status, SyncRecordStatus::Failed);
@@ -2404,7 +2495,9 @@ mod tests {
         assert!(!store.is_ride_synced(&platform_sync_id, &ride_id).unwrap());
 
         // Mark as completed - now synced
-        store.mark_sync_completed(&record.id, Some("123"), None).unwrap();
+        store
+            .mark_sync_completed(&record.id, Some("123"), None)
+            .unwrap();
         assert!(store.is_ride_synced(&platform_sync_id, &ride_id).unwrap());
     }
 
@@ -2459,7 +2552,12 @@ mod tests {
         ).unwrap();
 
         // Initially no records
-        assert_eq!(store.get_sync_record_count_by_status(SyncRecordStatus::Pending).unwrap(), 0);
+        assert_eq!(
+            store
+                .get_sync_record_count_by_status(SyncRecordStatus::Pending)
+                .unwrap(),
+            0
+        );
 
         // Add records with different statuses
         let pending = StoredSyncRecord {
@@ -2491,9 +2589,24 @@ mod tests {
         store.create_sync_record(&pending).unwrap();
         store.create_sync_record(&completed).unwrap();
 
-        assert_eq!(store.get_sync_record_count_by_status(SyncRecordStatus::Pending).unwrap(), 1);
-        assert_eq!(store.get_sync_record_count_by_status(SyncRecordStatus::Completed).unwrap(), 1);
-        assert_eq!(store.get_sync_record_count_by_status(SyncRecordStatus::Failed).unwrap(), 0);
+        assert_eq!(
+            store
+                .get_sync_record_count_by_status(SyncRecordStatus::Pending)
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            store
+                .get_sync_record_count_by_status(SyncRecordStatus::Completed)
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            store
+                .get_sync_record_count_by_status(SyncRecordStatus::Failed)
+                .unwrap(),
+            0
+        );
     }
 
     #[test]
@@ -2503,7 +2616,9 @@ mod tests {
         let (_, ride_id, platform_sync_id) = create_test_sync_dependencies(&conn);
 
         // No records yet
-        let latest = store.get_latest_sync_record(&platform_sync_id, &ride_id).unwrap();
+        let latest = store
+            .get_latest_sync_record(&platform_sync_id, &ride_id)
+            .unwrap();
         assert!(latest.is_none());
 
         // Add first record
@@ -2521,7 +2636,9 @@ mod tests {
         };
         store.create_sync_record(&record1).unwrap();
 
-        let latest = store.get_latest_sync_record(&platform_sync_id, &ride_id).unwrap();
+        let latest = store
+            .get_latest_sync_record(&platform_sync_id, &ride_id)
+            .unwrap();
         assert!(latest.is_some());
         assert_eq!(latest.unwrap().id, record1.id);
     }
@@ -2639,7 +2756,10 @@ mod tests {
         let failed = store.get_failed_entries().unwrap();
         assert_eq!(failed.len(), 1);
         assert_eq!(failed[0].id, failed_entry.id);
-        assert_eq!(failed[0].error_message, Some("Max retries exceeded".to_string()));
+        assert_eq!(
+            failed[0].error_message,
+            Some("Max retries exceeded".to_string())
+        );
     }
 
     #[test]
@@ -2829,20 +2949,33 @@ mod tests {
         store.upsert_platform_sync(&sync).unwrap();
 
         // Verify initial state
-        let loaded = store.get_platform_sync(&user_id, "Strava").unwrap().unwrap();
+        let loaded = store
+            .get_platform_sync(&user_id, "Strava")
+            .unwrap()
+            .unwrap();
         assert!(!loaded.auto_upload);
 
         // Update auto_upload to true
-        let updated = store.update_platform_auto_upload(&user_id, "Strava", true).unwrap();
+        let updated = store
+            .update_platform_auto_upload(&user_id, "Strava", true)
+            .unwrap();
         assert!(updated);
 
         // Verify update
-        let loaded = store.get_platform_sync(&user_id, "Strava").unwrap().unwrap();
+        let loaded = store
+            .get_platform_sync(&user_id, "Strava")
+            .unwrap()
+            .unwrap();
         assert!(loaded.auto_upload);
 
         // Update back to false
-        store.update_platform_auto_upload(&user_id, "Strava", false).unwrap();
-        let loaded = store.get_platform_sync(&user_id, "Strava").unwrap().unwrap();
+        store
+            .update_platform_auto_upload(&user_id, "Strava", false)
+            .unwrap();
+        let loaded = store
+            .get_platform_sync(&user_id, "Strava")
+            .unwrap()
+            .unwrap();
         assert!(!loaded.auto_upload);
     }
 
@@ -2854,7 +2987,9 @@ mod tests {
         let user_id = Uuid::new_v4();
 
         // Try to update non-existent record
-        let updated = store.update_platform_auto_upload(&user_id, "Strava", true).unwrap();
+        let updated = store
+            .update_platform_auto_upload(&user_id, "Strava", true)
+            .unwrap();
         assert!(!updated);
     }
 
@@ -2881,10 +3016,15 @@ mod tests {
         store.upsert_platform_sync(&sync).unwrap();
 
         // Update is_enabled to true
-        let updated = store.update_platform_enabled(&user_id, "Strava", true).unwrap();
+        let updated = store
+            .update_platform_enabled(&user_id, "Strava", true)
+            .unwrap();
         assert!(updated);
 
-        let loaded = store.get_platform_sync(&user_id, "Strava").unwrap().unwrap();
+        let loaded = store
+            .get_platform_sync(&user_id, "Strava")
+            .unwrap()
+            .unwrap();
         assert!(loaded.is_enabled);
     }
 
@@ -2911,10 +3051,15 @@ mod tests {
         store.upsert_platform_sync(&sync).unwrap();
 
         // Update both settings at once
-        let updated = store.update_platform_config(&user_id, "Strava", true, true).unwrap();
+        let updated = store
+            .update_platform_config(&user_id, "Strava", true, true)
+            .unwrap();
         assert!(updated);
 
-        let loaded = store.get_platform_sync(&user_id, "Strava").unwrap().unwrap();
+        let loaded = store
+            .get_platform_sync(&user_id, "Strava")
+            .unwrap()
+            .unwrap();
         assert!(loaded.is_enabled);
         assert!(loaded.auto_upload);
     }
@@ -3043,14 +3188,20 @@ mod tests {
         store.upsert_platform_sync(&sync).unwrap();
 
         // Verify it exists
-        assert!(store.get_platform_sync(&user_id, "Strava").unwrap().is_some());
+        assert!(store
+            .get_platform_sync(&user_id, "Strava")
+            .unwrap()
+            .is_some());
 
         // Delete it
         let deleted = store.delete_platform_sync(&user_id, "Strava").unwrap();
         assert!(deleted);
 
         // Verify it's gone
-        assert!(store.get_platform_sync(&user_id, "Strava").unwrap().is_none());
+        assert!(store
+            .get_platform_sync(&user_id, "Strava")
+            .unwrap()
+            .is_none());
 
         // Deleting again returns false
         let deleted = store.delete_platform_sync(&user_id, "Strava").unwrap();
@@ -3080,7 +3231,10 @@ mod tests {
         store.upsert_platform_sync(&sync).unwrap();
 
         // Verify no last_sync_at initially
-        let loaded = store.get_platform_sync(&user_id, "Strava").unwrap().unwrap();
+        let loaded = store
+            .get_platform_sync(&user_id, "Strava")
+            .unwrap()
+            .unwrap();
         assert!(loaded.last_sync_at.is_none());
 
         // Update last_sync
@@ -3088,7 +3242,10 @@ mod tests {
         assert!(updated);
 
         // Verify last_sync_at is now set
-        let loaded = store.get_platform_sync(&user_id, "Strava").unwrap().unwrap();
+        let loaded = store
+            .get_platform_sync(&user_id, "Strava")
+            .unwrap()
+            .unwrap();
         assert!(loaded.last_sync_at.is_some());
     }
 
@@ -3132,7 +3289,10 @@ mod tests {
         store.upsert_platform_sync(&sync2).unwrap();
 
         // Should have updated the existing record
-        let loaded = store.get_platform_sync(&user_id, "Strava").unwrap().unwrap();
+        let loaded = store
+            .get_platform_sync(&user_id, "Strava")
+            .unwrap()
+            .unwrap();
         // The id should be the original one (sync1.id) since we're doing ON CONFLICT UPDATE
         assert_eq!(loaded.id, sync1.id);
         // But the values should be updated
@@ -3168,7 +3328,10 @@ mod tests {
         conn
     }
 
-    fn create_test_workout_sync_entry(external_id: i64, scheduled_date: Option<&str>) -> TrainingPeaksWorkoutSyncEntry {
+    fn create_test_workout_sync_entry(
+        external_id: i64,
+        scheduled_date: Option<&str>,
+    ) -> TrainingPeaksWorkoutSyncEntry {
         TrainingPeaksWorkoutSyncEntry {
             id: Uuid::new_v4(),
             external_workout_id: external_id,
@@ -3191,7 +3354,9 @@ mod tests {
         store.record_trainingpeaks_workout_sync(&entry).unwrap();
 
         // Get by external ID
-        let loaded = store.get_trainingpeaks_workout_sync_by_external_id(12345).unwrap();
+        let loaded = store
+            .get_trainingpeaks_workout_sync_by_external_id(12345)
+            .unwrap();
         assert!(loaded.is_some());
         let loaded = loaded.unwrap();
         assert_eq!(loaded.external_workout_id, 12345);
@@ -3245,12 +3410,16 @@ mod tests {
         store.record_trainingpeaks_workout_sync(&entry).unwrap();
 
         // Get external ID
-        let external_id = store.get_external_workout_id_for_local(&entry.local_workout_id).unwrap();
+        let external_id = store
+            .get_external_workout_id_for_local(&entry.local_workout_id)
+            .unwrap();
         assert!(external_id.is_some());
         assert_eq!(external_id.unwrap(), 12345);
 
         // Non-existent returns None
-        let missing = store.get_external_workout_id_for_local(&Uuid::new_v4()).unwrap();
+        let missing = store
+            .get_external_workout_id_for_local(&Uuid::new_v4())
+            .unwrap();
         assert!(missing.is_none());
     }
 
@@ -3289,12 +3458,16 @@ mod tests {
         store.record_trainingpeaks_workout_sync(&entry3).unwrap();
 
         // Query mid-range
-        let range = store.get_trainingpeaks_workout_syncs_by_date_range("2026-01-12", "2026-01-18").unwrap();
+        let range = store
+            .get_trainingpeaks_workout_syncs_by_date_range("2026-01-12", "2026-01-18")
+            .unwrap();
         assert_eq!(range.len(), 1);
         assert_eq!(range[0].external_workout_id, 1002);
 
         // Query all
-        let all = store.get_trainingpeaks_workout_syncs_by_date_range("2026-01-01", "2026-01-31").unwrap();
+        let all = store
+            .get_trainingpeaks_workout_syncs_by_date_range("2026-01-01", "2026-01-31")
+            .unwrap();
         assert_eq!(all.len(), 3);
     }
 
@@ -3307,13 +3480,17 @@ mod tests {
         store.record_trainingpeaks_workout_sync(&entry).unwrap();
 
         // Get by local ID
-        let loaded = store.get_trainingpeaks_workout_sync_by_local_id(&entry.local_workout_id).unwrap();
+        let loaded = store
+            .get_trainingpeaks_workout_sync_by_local_id(&entry.local_workout_id)
+            .unwrap();
         assert!(loaded.is_some());
         let loaded = loaded.unwrap();
         assert_eq!(loaded.external_workout_id, 12345);
 
         // Non-existent returns None
-        let missing = store.get_trainingpeaks_workout_sync_by_local_id(&Uuid::new_v4()).unwrap();
+        let missing = store
+            .get_trainingpeaks_workout_sync_by_local_id(&Uuid::new_v4())
+            .unwrap();
         assert!(missing.is_none());
     }
 
@@ -3326,15 +3503,22 @@ mod tests {
         store.record_trainingpeaks_workout_sync(&entry).unwrap();
 
         // Update hash
-        let updated = store.update_trainingpeaks_workout_sync_hash(12345, "abc123hash").unwrap();
+        let updated = store
+            .update_trainingpeaks_workout_sync_hash(12345, "abc123hash")
+            .unwrap();
         assert!(updated);
 
         // Verify
-        let loaded = store.get_trainingpeaks_workout_sync_by_external_id(12345).unwrap().unwrap();
+        let loaded = store
+            .get_trainingpeaks_workout_sync_by_external_id(12345)
+            .unwrap()
+            .unwrap();
         assert_eq!(loaded.sync_hash, Some("abc123hash".to_string()));
 
         // Non-existent returns false
-        let not_updated = store.update_trainingpeaks_workout_sync_hash(99999, "test").unwrap();
+        let not_updated = store
+            .update_trainingpeaks_workout_sync_hash(99999, "test")
+            .unwrap();
         assert!(!not_updated);
     }
 
@@ -3347,12 +3531,20 @@ mod tests {
         store.record_trainingpeaks_workout_sync(&entry).unwrap();
 
         // Update last_modified
-        let updated = store.update_trainingpeaks_workout_last_modified(12345, "2026-01-15T10:00:00Z").unwrap();
+        let updated = store
+            .update_trainingpeaks_workout_last_modified(12345, "2026-01-15T10:00:00Z")
+            .unwrap();
         assert!(updated);
 
         // Verify
-        let loaded = store.get_trainingpeaks_workout_sync_by_external_id(12345).unwrap().unwrap();
-        assert_eq!(loaded.last_modified, Some("2026-01-15T10:00:00Z".to_string()));
+        let loaded = store
+            .get_trainingpeaks_workout_sync_by_external_id(12345)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            loaded.last_modified,
+            Some("2026-01-15T10:00:00Z".to_string())
+        );
     }
 
     #[test]
@@ -3384,9 +3576,15 @@ mod tests {
         let store = SyncStore::new(&conn);
 
         // Add multiple entries
-        store.record_trainingpeaks_workout_sync(&create_test_workout_sync_entry(1001, None)).unwrap();
-        store.record_trainingpeaks_workout_sync(&create_test_workout_sync_entry(1002, None)).unwrap();
-        store.record_trainingpeaks_workout_sync(&create_test_workout_sync_entry(1003, None)).unwrap();
+        store
+            .record_trainingpeaks_workout_sync(&create_test_workout_sync_entry(1001, None))
+            .unwrap();
+        store
+            .record_trainingpeaks_workout_sync(&create_test_workout_sync_entry(1002, None))
+            .unwrap();
+        store
+            .record_trainingpeaks_workout_sync(&create_test_workout_sync_entry(1003, None))
+            .unwrap();
 
         assert_eq!(store.get_trainingpeaks_workout_sync_count().unwrap(), 3);
 
@@ -3407,8 +3605,12 @@ mod tests {
         assert_eq!(store.get_trainingpeaks_workout_sync_count().unwrap(), 0);
 
         // Add entries
-        store.record_trainingpeaks_workout_sync(&create_test_workout_sync_entry(1001, None)).unwrap();
-        store.record_trainingpeaks_workout_sync(&create_test_workout_sync_entry(1002, None)).unwrap();
+        store
+            .record_trainingpeaks_workout_sync(&create_test_workout_sync_entry(1001, None))
+            .unwrap();
+        store
+            .record_trainingpeaks_workout_sync(&create_test_workout_sync_entry(1002, None))
+            .unwrap();
 
         assert_eq!(store.get_trainingpeaks_workout_sync_count().unwrap(), 2);
     }
@@ -3419,16 +3621,35 @@ mod tests {
         let store = SyncStore::new(&conn);
 
         // Add entries with different dates
-        store.record_trainingpeaks_workout_sync(&create_test_workout_sync_entry(1001, Some("2026-01-10"))).unwrap();
-        store.record_trainingpeaks_workout_sync(&create_test_workout_sync_entry(1002, Some("2026-01-15"))).unwrap();
-        store.record_trainingpeaks_workout_sync(&create_test_workout_sync_entry(1003, Some("2026-01-20"))).unwrap();
+        store
+            .record_trainingpeaks_workout_sync(&create_test_workout_sync_entry(
+                1001,
+                Some("2026-01-10"),
+            ))
+            .unwrap();
+        store
+            .record_trainingpeaks_workout_sync(&create_test_workout_sync_entry(
+                1002,
+                Some("2026-01-15"),
+            ))
+            .unwrap();
+        store
+            .record_trainingpeaks_workout_sync(&create_test_workout_sync_entry(
+                1003,
+                Some("2026-01-20"),
+            ))
+            .unwrap();
 
         // Count in mid-range
-        let count = store.get_trainingpeaks_workout_sync_count_in_range("2026-01-12", "2026-01-18").unwrap();
+        let count = store
+            .get_trainingpeaks_workout_sync_count_in_range("2026-01-12", "2026-01-18")
+            .unwrap();
         assert_eq!(count, 1);
 
         // Count all
-        let count = store.get_trainingpeaks_workout_sync_count_in_range("2026-01-01", "2026-01-31").unwrap();
+        let count = store
+            .get_trainingpeaks_workout_sync_count_in_range("2026-01-01", "2026-01-31")
+            .unwrap();
         assert_eq!(count, 3);
     }
 
@@ -3441,7 +3662,9 @@ mod tests {
         assert!(store.is_trainingpeaks_workout_sync_due(6).unwrap());
 
         // Add a recent sync
-        store.record_trainingpeaks_workout_sync(&create_test_workout_sync_entry(1001, None)).unwrap();
+        store
+            .record_trainingpeaks_workout_sync(&create_test_workout_sync_entry(1001, None))
+            .unwrap();
 
         // Should not be due yet (we just synced)
         assert!(!store.is_trainingpeaks_workout_sync_due(6).unwrap());
@@ -3461,14 +3684,30 @@ mod tests {
         assert!(summary.latest_scheduled_date.is_none());
 
         // Add entries
-        store.record_trainingpeaks_workout_sync(&create_test_workout_sync_entry(1001, Some("2026-01-10"))).unwrap();
-        store.record_trainingpeaks_workout_sync(&create_test_workout_sync_entry(1002, Some("2026-01-20"))).unwrap();
+        store
+            .record_trainingpeaks_workout_sync(&create_test_workout_sync_entry(
+                1001,
+                Some("2026-01-10"),
+            ))
+            .unwrap();
+        store
+            .record_trainingpeaks_workout_sync(&create_test_workout_sync_entry(
+                1002,
+                Some("2026-01-20"),
+            ))
+            .unwrap();
 
         let summary = store.get_trainingpeaks_workout_sync_summary().unwrap();
         assert_eq!(summary.total_synced, 2);
         assert!(summary.last_sync_at.is_some());
-        assert_eq!(summary.earliest_scheduled_date, Some("2026-01-10".to_string()));
-        assert_eq!(summary.latest_scheduled_date, Some("2026-01-20".to_string()));
+        assert_eq!(
+            summary.earliest_scheduled_date,
+            Some("2026-01-10".to_string())
+        );
+        assert_eq!(
+            summary.latest_scheduled_date,
+            Some("2026-01-20".to_string())
+        );
     }
 
     #[test]
@@ -3489,7 +3728,10 @@ mod tests {
         assert_eq!(store.get_trainingpeaks_workout_sync_count().unwrap(), 1);
 
         // Should have updated values
-        let loaded = store.get_trainingpeaks_workout_sync_by_external_id(12345).unwrap().unwrap();
+        let loaded = store
+            .get_trainingpeaks_workout_sync_by_external_id(12345)
+            .unwrap()
+            .unwrap();
         assert_eq!(loaded.scheduled_date, Some("2026-01-16".to_string()));
         assert_eq!(loaded.sync_hash, Some("updated_hash".to_string()));
     }

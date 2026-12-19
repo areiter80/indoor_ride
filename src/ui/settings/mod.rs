@@ -11,6 +11,6 @@ pub use audio_settings::{
     AudioTestType,
 };
 pub use voice_settings::{
-    VoiceSettingsAction, VoiceSettingsPanel, VoiceSettingsPanelConfig, VoiceSettingsResponse,
-    VoiceSettings, VoiceModelStatus,
+    VoiceModelStatus, VoiceSettings, VoiceSettingsAction, VoiceSettingsPanel,
+    VoiceSettingsPanelConfig, VoiceSettingsResponse,
 };

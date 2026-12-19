@@ -8,7 +8,7 @@ use super::generic::{
     GenericReportFormat,
 };
 use super::mapping::{DefaultButtonInputHandler, RawButtonEvent};
-use super::streamdeck::{StreamDeckModel, StreamDeckParser};
+use super::streamdeck::StreamDeckModel;
 use super::{find_known_device, HidDeviceEvent, HidError};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -118,9 +118,9 @@ impl OpenDeviceInfo {
 
     /// Set a custom generic device configuration
     pub fn with_generic_config(mut self, config: GenericDeviceConfig) -> Self {
-        self.generic_config = Some(config);
         self.button_count = config.button_count;
         self.previous_states = vec![false; config.button_count as usize];
+        self.generic_config = Some(config);
         self
     }
 
@@ -583,26 +583,21 @@ fn parse_generic_report(
     // For other modes, we track state via device_info.previous_states
 
     // Parse the report
-    let events = match format {
+
+    match format {
         GenericReportFormat::Bitmap => {
             parse_generic_bitmap(device_id, report, device_info, timestamp)
         }
         GenericReportFormat::BytePerButton => {
             parse_generic_byte_per_button(device_id, report, device_info, timestamp)
         }
-        GenericReportFormat::KeyboardScanCode => {
-            parser.parse_report(device_id, report, timestamp)
-        }
-        GenericReportFormat::ConsumerControl => {
-            parser.parse_report(device_id, report, timestamp)
-        }
+        GenericReportFormat::KeyboardScanCode => parser.parse_report(device_id, report, timestamp),
+        GenericReportFormat::ConsumerControl => parser.parse_report(device_id, report, timestamp),
         GenericReportFormat::Unknown => {
             // Fall back to bitmap parsing
             parse_generic_bitmap(device_id, report, device_info, timestamp)
         }
-    };
-
-    events
+    }
 }
 
 /// Parse bitmap-encoded button report
@@ -706,6 +701,7 @@ fn parse_generic_byte_per_button(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::hid::mapping::ButtonInputHandler;
 
     #[test]
     fn test_device_type_detection() {
@@ -826,7 +822,10 @@ mod tests {
         // Verify device is registered
         let devices = reader.open_devices.read().await;
         assert!(devices.contains_key(&device_id));
-        assert_eq!(devices.get(&device_id).unwrap().device_type, HidDeviceType::StreamDeck);
+        assert_eq!(
+            devices.get(&device_id).unwrap().device_type,
+            HidDeviceType::StreamDeck
+        );
     }
 
     #[tokio::test]
@@ -992,7 +991,8 @@ mod tests {
 
         // Report too short for button data
         let short_report = [0x01]; // Only report ID
-        let events = parse_streamdeck_report(&device_id, &short_report, &mut device_info, timestamp);
+        let events =
+            parse_streamdeck_report(&device_id, &short_report, &mut device_info, timestamp);
         assert!(events.is_empty());
     }
 
@@ -1029,7 +1029,7 @@ mod tests {
         let info = OpenDeviceInfo::new(id, 0x1234, 0x5678)
             .with_generic_config(GenericDeviceConfig::keyboard());
 
-        assert_eq!(info.button_count, 128);
+        assert_eq!(info.button_count, 136);
         assert_eq!(
             info.generic_config.as_ref().unwrap().format,
             GenericReportFormat::KeyboardScanCode
@@ -1042,7 +1042,10 @@ mod tests {
         let info = OpenDeviceInfo::new(id, 0x1234, 0x5678)
             .with_detected_format(GenericReportFormat::BytePerButton);
 
-        assert_eq!(info.detected_format, Some(GenericReportFormat::BytePerButton));
+        assert_eq!(
+            info.detected_format,
+            Some(GenericReportFormat::BytePerButton)
+        );
         assert_eq!(
             info.generic_config.as_ref().unwrap().format,
             GenericReportFormat::BytePerButton
@@ -1079,7 +1082,8 @@ mod tests {
         // Buttons 0 and 2 pressed
         let report = [0x01, 0x00, 0x01, 0x00];
 
-        let events = parse_generic_byte_per_button(&device_id, &report, &mut device_info, timestamp);
+        let events =
+            parse_generic_byte_per_button(&device_id, &report, &mut device_info, timestamp);
 
         assert_eq!(events.len(), 2);
         let codes: Vec<u8> = events.iter().map(|e| e.button_code).collect();
@@ -1124,8 +1128,7 @@ mod tests {
         let handler = Arc::new(DefaultButtonInputHandler::new());
 
         // Test that builder pattern methods work correctly
-        let reader = HidInputReader::new(handles)
-            .with_button_handler(handler);
+        let reader = HidInputReader::new(handles).with_button_handler(handler);
 
         assert!(reader.button_handler().is_some());
         assert!(!reader.is_running().await);
@@ -1133,8 +1136,8 @@ mod tests {
 
     #[tokio::test]
     async fn test_button_handler_receives_events() {
-        use super::actions::ButtonAction;
-        use super::mapping::ButtonMapping;
+        use crate::hid::actions::ButtonAction;
+        use crate::hid::mapping::ButtonMapping;
 
         let handler = Arc::new(DefaultButtonInputHandler::new());
         let device_id = Uuid::new_v4();
@@ -1198,8 +1201,8 @@ mod tests {
 
     #[tokio::test]
     async fn test_learning_mode_ignores_mappings() {
-        use super::actions::ButtonAction;
-        use super::mapping::ButtonMapping;
+        use crate::hid::actions::ButtonAction;
+        use crate::hid::mapping::ButtonMapping;
 
         let handler = Arc::new(DefaultButtonInputHandler::new());
         let device_id = Uuid::new_v4();
@@ -1226,10 +1229,11 @@ mod tests {
         handler.process_event(event).await;
 
         // Should NOT receive any action event (learning mode takes priority)
-        match tokio::time::timeout(Duration::from_millis(50), action_rx.recv()).await {
-            Ok(_) => panic!("Should not receive action event during learning mode"),
-            Err(_) => {} // Expected timeout
-        }
+        let result = tokio::time::timeout(Duration::from_millis(50), action_rx.recv()).await;
+        assert!(
+            result.is_err(),
+            "Should not receive action event during learning mode"
+        );
 
         // Button should be learned instead
         assert_eq!(handler.get_learned_button(), Some(0));

@@ -136,10 +136,7 @@ impl<'a> SensorConnectionCard<'a> {
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(&self.sensor.name).strong());
                             if is_poor_quality {
-                                ui.label(
-                                    RichText::new("⚠")
-                                        .color(Color32::from_rgb(234, 67, 53)),
-                                );
+                                ui.label(RichText::new("⚠").color(Color32::from_rgb(234, 67, 53)));
                             }
                         });
 

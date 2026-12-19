@@ -193,12 +193,12 @@ impl AvatarScreen {
         ui.painter().circle_stroke(
             egui::pos2(center_x - 40.0, wheel_y),
             wheel_radius,
-            egui::Stroke::new(3.0, bike_color),
+            egui::Stroke::new(3.0_f32, bike_color),
         );
         ui.painter().circle_stroke(
             egui::pos2(center_x + 40.0, wheel_y),
             wheel_radius,
-            egui::Stroke::new(3.0, bike_color),
+            egui::Stroke::new(3.0_f32, bike_color),
         );
 
         // Frame
@@ -212,7 +212,7 @@ impl AvatarScreen {
         for i in 0..frame_points.len() - 1 {
             ui.painter().line_segment(
                 [frame_points[i], frame_points[i + 1]],
-                egui::Stroke::new(3.0, bike_color),
+                egui::Stroke::new(3.0_f32, bike_color),
             );
         }
 
@@ -245,14 +245,14 @@ impl AvatarScreen {
                 egui::pos2(center_x + 10.0, wheel_y - 70.0),
                 egui::pos2(center_x + 20.0, wheel_y - 50.0),
             ],
-            egui::Stroke::new(4.0, arm_color),
+            egui::Stroke::new(4.0_f32, arm_color),
         );
         ui.painter().line_segment(
             [
                 egui::pos2(center_x - 10.0, wheel_y - 70.0),
                 egui::pos2(center_x + 15.0, wheel_y - 55.0),
             ],
-            egui::Stroke::new(4.0, arm_color),
+            egui::Stroke::new(4.0_f32, arm_color),
         );
 
         // Bike style label
@@ -291,7 +291,7 @@ impl AvatarScreen {
                     ui.painter().rect_stroke(
                         rect,
                         4.0,
-                        egui::Stroke::new(3.0, Color32::WHITE),
+                        egui::Stroke::new(3.0_f32, Color32::WHITE),
                         egui::StrokeKind::Middle,
                     );
                 }
@@ -370,7 +370,7 @@ impl AvatarScreen {
                         ui.painter().circle_stroke(
                             indicator_rect.center(),
                             7.0,
-                            egui::Stroke::new(2.0, indicator_color),
+                            egui::Stroke::new(2.0_f32, indicator_color),
                         );
                         if is_selected {
                             ui.painter().circle_filled(

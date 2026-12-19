@@ -268,10 +268,7 @@ impl VoiceCommandExecutor {
                         "No active ride to pause",
                     )
                 } else if context.ride_paused {
-                    MappingResult::invalid_context(
-                        ActionContext::DuringRide,
-                        "Ride already paused",
-                    )
+                    MappingResult::invalid_context(ActionContext::DuringRide, "Ride already paused")
                 } else {
                     MappingResult::success(ButtonAction::PauseResume, ActionContext::DuringRide)
                 }
@@ -284,10 +281,7 @@ impl VoiceCommandExecutor {
                         "No active ride to resume",
                     )
                 } else if !context.ride_paused {
-                    MappingResult::invalid_context(
-                        ActionContext::DuringRide,
-                        "Ride not paused",
-                    )
+                    MappingResult::invalid_context(ActionContext::DuringRide, "Ride not paused")
                 } else {
                     MappingResult::success(ButtonAction::PauseResume, ActionContext::DuringRide)
                 }
@@ -373,7 +367,11 @@ impl VoiceCommandExecutor {
     }
 
     /// Get a user-friendly error message for an invalid command.
-    pub fn get_error_message(&self, command: &VoiceCommand, context: &ExecutorContext) -> Option<String> {
+    pub fn get_error_message(
+        &self,
+        command: &VoiceCommand,
+        context: &ExecutorContext,
+    ) -> Option<String> {
         let result = self.map_with_context(command, context);
         if result.valid {
             None
@@ -633,7 +631,10 @@ mod tests {
         let unknown = VoiceCommand::Unknown("blah blah".to_string());
         assert!(!executor.is_valid(&unknown, &ctx));
         let result = executor.map_with_context(&unknown, &ctx);
-        assert_eq!(result.reason, Some("Unknown command: blah blah".to_string()));
+        assert_eq!(
+            result.reason,
+            Some("Unknown command: blah blah".to_string())
+        );
     }
 
     // ========================================
@@ -788,7 +789,9 @@ mod tests {
         let ctx = ExecutorContext::new();
 
         // Valid command has no error
-        assert!(executor.get_error_message(&VoiceCommand::Increase, &ctx).is_none());
+        assert!(executor
+            .get_error_message(&VoiceCommand::Increase, &ctx)
+            .is_none());
 
         // Invalid command has error message
         let error = executor.get_error_message(&VoiceCommand::Pause, &ctx);
@@ -932,6 +935,9 @@ mod tests {
         assert!(!result.valid);
         assert!(result.action.is_none());
         assert_eq!(result.required_context, ActionContext::Always);
-        assert_eq!(result.reason, Some("Unknown command: gibberish".to_string()));
+        assert_eq!(
+            result.reason,
+            Some("Unknown command: gibberish".to_string())
+        );
     }
 }

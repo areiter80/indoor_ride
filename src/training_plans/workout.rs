@@ -294,8 +294,7 @@ impl UpcomingWorkoutList {
 
     /// Sort workouts by scheduled date.
     pub fn sort_by_date(&mut self) {
-        self.workouts
-            .sort_by(|a, b| a.workout.scheduled_date.cmp(&b.workout.scheduled_date));
+        self.workouts.sort_by_key(|a| a.workout.scheduled_date);
     }
 
     /// Sort workouts by priority.

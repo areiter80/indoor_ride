@@ -122,7 +122,7 @@ impl GenericDeviceConfig {
     pub fn keyboard() -> Self {
         Self {
             format: GenericReportFormat::KeyboardScanCode,
-            button_count: 128, // Standard keyboard has ~104 keys, allow more
+            button_count: 136, // 128 key codes plus 8 modifier keys (buttons 128-135)
             button_data_offset: 0,
             has_report_id: false,
             expected_report_id: None,
@@ -206,9 +206,7 @@ impl GenericHidParser {
         }
 
         match self.config.format {
-            GenericReportFormat::Bitmap => {
-                self.parse_bitmap_report(device_id, report, timestamp)
-            }
+            GenericReportFormat::Bitmap => self.parse_bitmap_report(device_id, report, timestamp),
             GenericReportFormat::BytePerButton => {
                 self.parse_byte_per_button_report(device_id, report, timestamp)
             }
@@ -262,7 +260,8 @@ impl GenericHidParser {
                 }
 
                 let is_pressed = (byte >> bit) & 1 != 0;
-                let was_pressed = self.previous_states
+                let was_pressed = self
+                    .previous_states
                     .get(button_index)
                     .copied()
                     .unwrap_or(false);
@@ -317,10 +316,7 @@ impl GenericHidParser {
             }
 
             let is_pressed = button_byte != 0;
-            let was_pressed = self.previous_states
-                .get(index)
-                .copied()
-                .unwrap_or(false);
+            let was_pressed = self.previous_states.get(index).copied().unwrap_or(false);
 
             if is_pressed != was_pressed {
                 events.push(RawButtonEvent {
@@ -381,7 +377,8 @@ impl GenericHidParser {
             }
 
             let is_pressed = (modifier_byte >> bit) & 1 != 0;
-            let was_pressed = self.previous_states
+            let was_pressed = self
+                .previous_states
                 .get(modifier_index)
                 .copied()
                 .unwrap_or(false);
@@ -523,7 +520,8 @@ impl GenericHidParser {
             if usage_code != 0 {
                 // Key pressed
                 let code_index = code as usize;
-                let was_pressed = self.previous_states
+                let was_pressed = self
+                    .previous_states
                     .get(code_index)
                     .copied()
                     .unwrap_or(false);
@@ -536,7 +534,11 @@ impl GenericHidParser {
                         timestamp,
                     });
 
-                    tracing::debug!("Consumer control 0x{:04X} pressed (button {})", usage_code, code);
+                    tracing::debug!(
+                        "Consumer control 0x{:04X} pressed (button {})",
+                        usage_code,
+                        code
+                    );
 
                     if code_index < self.previous_states.len() {
                         self.previous_states[code_index] = true;
@@ -549,7 +551,8 @@ impl GenericHidParser {
         if usage_code == 0 {
             // Find any buttons that were previously pressed and release them
             for (index, was_pressed) in self.previous_states.iter_mut().enumerate() {
-                if *was_pressed && index < 32 { // Only check consumer control range
+                if *was_pressed && index < 32 {
+                    // Only check consumer control range
                     events.push(RawButtonEvent {
                         device_id: *device_id,
                         button_code: index as u8,
@@ -589,29 +592,27 @@ impl GenericHidParser {
                     keyboard_scancode_name(button_code)
                 }
             }
-            GenericReportFormat::ConsumerControl => {
-                match button_code {
-                    0 => "Mute".to_string(),
-                    1 => "Volume Up".to_string(),
-                    2 => "Volume Down".to_string(),
-                    3 => "Next Track".to_string(),
-                    4 => "Previous Track".to_string(),
-                    5 => "Stop".to_string(),
-                    6 => "Play/Pause".to_string(),
-                    7 => "Media Select".to_string(),
-                    8 => "Mail".to_string(),
-                    9 => "Calculator".to_string(),
-                    10 => "My Computer".to_string(),
-                    11 => "Search".to_string(),
-                    12 => "Home".to_string(),
-                    13 => "Back".to_string(),
-                    14 => "Forward".to_string(),
-                    15 => "Stop (Browser)".to_string(),
-                    16 => "Refresh".to_string(),
-                    17 => "Favorites".to_string(),
-                    _ => format!("Media {}", button_code),
-                }
-            }
+            GenericReportFormat::ConsumerControl => match button_code {
+                0 => "Mute".to_string(),
+                1 => "Volume Up".to_string(),
+                2 => "Volume Down".to_string(),
+                3 => "Next Track".to_string(),
+                4 => "Previous Track".to_string(),
+                5 => "Stop".to_string(),
+                6 => "Play/Pause".to_string(),
+                7 => "Media Select".to_string(),
+                8 => "Mail".to_string(),
+                9 => "Calculator".to_string(),
+                10 => "My Computer".to_string(),
+                11 => "Search".to_string(),
+                12 => "Home".to_string(),
+                13 => "Back".to_string(),
+                14 => "Forward".to_string(),
+                15 => "Stop (Browser)".to_string(),
+                16 => "Refresh".to_string(),
+                17 => "Favorites".to_string(),
+                _ => format!("Media {}", button_code),
+            },
             _ => format!("Button {}", button_code + 1),
         }
     }
@@ -729,13 +730,14 @@ pub fn detect_report_format(sample_report: &[u8]) -> GenericReportFormat {
 
     // Check for keyboard report pattern (8 bytes with modifier byte)
     if sample_report.len() == 8 {
-        let modifier = sample_report[0];
         let reserved = sample_report[1];
 
         // Keyboards have reserved byte as 0 and modifiers in valid range
-        if reserved == 0 && modifier <= 0xFF {
+        if reserved == 0 {
             let key_codes = &sample_report[2..8];
-            let valid_key_range = key_codes.iter().all(|&k| k == 0 || (k >= 0x04 && k <= 0x73));
+            let valid_key_range = key_codes
+                .iter()
+                .all(|&k| k == 0 || (0x04..=0x73).contains(&k));
             if valid_key_range {
                 return GenericReportFormat::KeyboardScanCode;
             }
@@ -791,7 +793,7 @@ pub struct GenericDeviceProfile {
 pub const KNOWN_GENERIC_DEVICES: &[GenericDeviceProfile] = &[
     // Common USB foot pedals (these typically use keyboard emulation)
     GenericDeviceProfile {
-        vendor_id: 0x0C45,  // Microdia
+        vendor_id: 0x0C45, // Microdia
         product_id: 0x7403,
         name: "Generic USB Foot Pedal",
         config: GenericDeviceConfig {
@@ -804,7 +806,7 @@ pub const KNOWN_GENERIC_DEVICES: &[GenericDeviceProfile] = &[
     },
     // VEC USB Foot Pedal (common medical transcription pedal)
     GenericDeviceProfile {
-        vendor_id: 0x05F3,  // VEC
+        vendor_id: 0x05F3, // VEC
         product_id: 0x00FF,
         name: "VEC USB Foot Pedal",
         config: GenericDeviceConfig {
@@ -817,7 +819,7 @@ pub const KNOWN_GENERIC_DEVICES: &[GenericDeviceProfile] = &[
     },
     // Olympus RS foot control
     GenericDeviceProfile {
-        vendor_id: 0x07B4,  // Olympus
+        vendor_id: 0x07B4, // Olympus
         product_id: 0x0218,
         name: "Olympus RS Foot Control",
         config: GenericDeviceConfig {
@@ -831,7 +833,10 @@ pub const KNOWN_GENERIC_DEVICES: &[GenericDeviceProfile] = &[
 ];
 
 /// Find a known generic device profile by VID/PID
-pub fn find_generic_device_profile(vendor_id: u16, product_id: u16) -> Option<&'static GenericDeviceProfile> {
+pub fn find_generic_device_profile(
+    vendor_id: u16,
+    product_id: u16,
+) -> Option<&'static GenericDeviceProfile> {
     KNOWN_GENERIC_DEVICES
         .iter()
         .find(|p| p.vendor_id == vendor_id && p.product_id == product_id)
@@ -1085,25 +1090,37 @@ mod tests {
     fn test_detect_report_format_keyboard() {
         // Standard keyboard report
         let report = [0x02, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00];
-        assert_eq!(detect_report_format(&report), GenericReportFormat::KeyboardScanCode);
+        assert_eq!(
+            detect_report_format(&report),
+            GenericReportFormat::KeyboardScanCode
+        );
     }
 
     #[test]
     fn test_detect_report_format_consumer() {
         // Play/Pause consumer control
         let report = [0xCD, 0x00];
-        assert_eq!(detect_report_format(&report), GenericReportFormat::ConsumerControl);
+        assert_eq!(
+            detect_report_format(&report),
+            GenericReportFormat::ConsumerControl
+        );
 
         // Mute
         let report = [0xE2, 0x00];
-        assert_eq!(detect_report_format(&report), GenericReportFormat::ConsumerControl);
+        assert_eq!(
+            detect_report_format(&report),
+            GenericReportFormat::ConsumerControl
+        );
     }
 
     #[test]
     fn test_detect_report_format_byte_per_button() {
         // All zeros and ones
         let report = [0x01, 0x00, 0x01, 0x00];
-        assert_eq!(detect_report_format(&report), GenericReportFormat::BytePerButton);
+        assert_eq!(
+            detect_report_format(&report),
+            GenericReportFormat::BytePerButton
+        );
     }
 
     #[test]
@@ -1478,7 +1495,7 @@ mod tests {
     fn test_keyboard_config() {
         let config = GenericDeviceConfig::keyboard();
         assert_eq!(config.format, GenericReportFormat::KeyboardScanCode);
-        assert_eq!(config.button_count, 128);
+        assert_eq!(config.button_count, 136);
     }
 
     #[test]
@@ -1504,7 +1521,10 @@ mod tests {
         assert_eq!(GenericReportFormat::Bitmap.name(), "Bitmap");
         assert_eq!(GenericReportFormat::BytePerButton.name(), "Byte-per-button");
         assert_eq!(GenericReportFormat::KeyboardScanCode.name(), "Keyboard");
-        assert_eq!(GenericReportFormat::ConsumerControl.name(), "Consumer Control");
+        assert_eq!(
+            GenericReportFormat::ConsumerControl.name(),
+            "Consumer Control"
+        );
         assert_eq!(GenericReportFormat::Unknown.name(), "Unknown");
     }
 
@@ -1514,12 +1534,16 @@ mod tests {
         let common_scancodes = [
             0x04, 0x05, 0x06, 0x07, 0x08, // A-E
             0x28, 0x29, 0x2A, 0x2B, 0x2C, // Enter, Escape, Backspace, Tab, Space
-            0x3A, 0x3B, 0x3C, 0x3D,       // F1-F4
+            0x3A, 0x3B, 0x3C, 0x3D, // F1-F4
         ];
 
         for scancode in common_scancodes {
             let name = keyboard_scancode_name(scancode);
-            assert!(!name.starts_with("Key 0x"), "Scancode 0x{:02X} should have a name", scancode);
+            assert!(
+                !name.starts_with("Key 0x"),
+                "Scancode 0x{:02X} should have a name",
+                scancode
+            );
         }
     }
 

@@ -707,24 +707,38 @@ impl RideSummaryScreen {
                             // Create a small badge for each platform
                             let (badge_text, badge_color) = match status {
                                 Some(SyncRecordStatus::Completed) => {
-                                    let (icon, color) = status_icon_and_color(SyncRecordStatus::Completed);
+                                    let (icon, color) =
+                                        status_icon_and_color(SyncRecordStatus::Completed);
                                     (format!("{} {}", icon, platform.display_name()), color)
                                 }
                                 Some(SyncRecordStatus::Uploading) => {
-                                    let (icon, _) = status_icon_and_color(SyncRecordStatus::Uploading);
-                                    (format!("{} {}", icon, platform.display_name()), WARNING_AMBER)
+                                    let (icon, _) =
+                                        status_icon_and_color(SyncRecordStatus::Uploading);
+                                    (
+                                        format!("{} {}", icon, platform.display_name()),
+                                        WARNING_AMBER,
+                                    )
                                 }
                                 Some(SyncRecordStatus::Failed) => {
-                                    let (icon, color) = status_icon_and_color(SyncRecordStatus::Failed);
+                                    let (icon, color) =
+                                        status_icon_and_color(SyncRecordStatus::Failed);
                                     (format!("{} {}", icon, platform.display_name()), color)
                                 }
                                 Some(SyncRecordStatus::Pending) => {
-                                    let (icon, _) = status_icon_and_color(SyncRecordStatus::Pending);
-                                    (format!("{} {}", icon, platform.display_name()), Color32::GRAY)
+                                    let (icon, _) =
+                                        status_icon_and_color(SyncRecordStatus::Pending);
+                                    (
+                                        format!("{} {}", icon, platform.display_name()),
+                                        Color32::GRAY,
+                                    )
                                 }
                                 Some(SyncRecordStatus::Cancelled) => {
-                                    let (icon, _) = status_icon_and_color(SyncRecordStatus::Cancelled);
-                                    (format!("{} {}", icon, platform.display_name()), Color32::GRAY)
+                                    let (icon, _) =
+                                        status_icon_and_color(SyncRecordStatus::Cancelled);
+                                    (
+                                        format!("{} {}", icon, platform.display_name()),
+                                        Color32::GRAY,
+                                    )
                                 }
                                 None => {
                                     // Not synced yet - show platform name with neutral indicator
@@ -741,11 +755,7 @@ impl RideSummaryScreen {
                             ui.painter().circle_filled(dot_center, 3.0, platform_col);
 
                             ui.add_space(8.0);
-                            ui.label(
-                                RichText::new(&badge_text)
-                                    .size(11.0)
-                                    .color(badge_color),
-                            );
+                            ui.label(RichText::new(&badge_text).size(11.0).color(badge_color));
                         }
                     });
                 });
@@ -852,6 +862,7 @@ fn status_icon_and_color(status: SyncRecordStatus) -> (&'static str, Color32) {
 }
 
 /// Get status description text.
+#[allow(dead_code)]
 fn status_description(status: SyncRecordStatus) -> &'static str {
     match status {
         SyncRecordStatus::Completed => "Synced",
@@ -892,7 +903,10 @@ mod tests {
 
     #[test]
     fn test_platform_color_trainingpeaks() {
-        assert_eq!(platform_color(SyncPlatform::TrainingPeaks), TRAININGPEAKS_TEAL);
+        assert_eq!(
+            platform_color(SyncPlatform::TrainingPeaks),
+            TRAININGPEAKS_TEAL
+        );
     }
 
     #[test]
@@ -945,7 +959,10 @@ mod tests {
     #[test]
     fn test_status_description() {
         assert_eq!(status_description(SyncRecordStatus::Completed), "Synced");
-        assert_eq!(status_description(SyncRecordStatus::Uploading), "Uploading...");
+        assert_eq!(
+            status_description(SyncRecordStatus::Uploading),
+            "Uploading..."
+        );
         assert_eq!(status_description(SyncRecordStatus::Pending), "Pending");
         assert_eq!(status_description(SyncRecordStatus::Failed), "Failed");
         assert_eq!(status_description(SyncRecordStatus::Cancelled), "Cancelled");

@@ -17,6 +17,7 @@
 //! ```rust,no_run
 //! use rustride::audio::{AudioConfig, AudioEngine, DefaultAudioEngine};
 //!
+//! # async fn run() -> Result<(), rustride::audio::AudioError> {
 //! // Create and configure the audio engine
 //! let config = AudioConfig::default();
 //! let engine = DefaultAudioEngine::new(config);
@@ -28,7 +29,8 @@
 //! engine.play_tone(440, 200).await?;     // Play a 440Hz tone for 200ms
 //! engine.speak("Interval starting").await?;  // TTS announcement
 //! engine.play_sound("countdown_tick").await?; // Play sound effect
-//! # Ok::<(), rustride::audio::AudioError>(())
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! ## Architecture
@@ -115,15 +117,19 @@
 //! ```rust,no_run
 //! use std::sync::Arc;
 //! use rustride::audio::{
-//!     DefaultAudioEngine, AudioConfig,
+//!     AudioConfig, AudioEngine, DefaultAlertManager, DefaultAudioEngine,
 //!     WorkoutAudioBridge, WorkoutAudioBridgeConfig,
 //! };
 //!
 //! let engine = Arc::new(DefaultAudioEngine::new(AudioConfig::default()));
 //! engine.initialize().ok();
 //!
-//! let bridge_config = WorkoutAudioBridgeConfig::default();
-//! let bridge = WorkoutAudioBridge::new(bridge_config, engine);
+//! let alert_manager = Arc::new(DefaultAlertManager::new(Arc::clone(&engine)));
+//! let bridge = WorkoutAudioBridge::with_config(
+//!     alert_manager,
+//!     engine,
+//!     WorkoutAudioBridgeConfig::default(),
+//! );
 //!
 //! // Bridge handles workout events and produces appropriate audio
 //! ```
@@ -187,6 +193,7 @@ use std::time::Duration;
 use thiserror::Error;
 
 // Re-export main types
+pub use achievement_bridge::{AchievementAudioBridge, AchievementAudioBridgeConfig};
 pub use alerts::{
     AlertCategory, AlertConfig, AlertContext, AlertData, AlertManager, AlertType,
     DefaultAlertManager,
@@ -197,14 +204,15 @@ pub use backend::{
 };
 pub use cues::{CueBuilder, CueTemplate};
 pub use engine::{AudioEngine, DefaultAudioEngine};
+pub use milestone_bridge::{
+    MilestoneAudioBridge, MilestoneAudioBridgeConfig, MilestoneData, MilestoneType,
+};
+pub use sounds::{SoundAsset, SoundCatalog, SoundCategory, SoundDefinition};
 pub use tones::{
     CuePattern, Tone, ToneError, ToneGenerator, ZoneChange, ZoneChangeDetector, ZoneDirection,
 };
 pub use tts::{DefaultTtsProvider, ThreadSafeTtsProvider, TtsProvider, VoiceInfo};
-pub use sounds::{SoundAsset, SoundCatalog, SoundCategory, SoundDefinition};
 pub use workout_bridge::{WorkoutAudioBridge, WorkoutAudioBridgeConfig};
-pub use achievement_bridge::{AchievementAudioBridge, AchievementAudioBridgeConfig};
-pub use milestone_bridge::{MilestoneAudioBridge, MilestoneAudioBridgeConfig, MilestoneData, MilestoneType};
 
 // Volume control types
 // AudioCategory is re-exported through the enum defined in this module
@@ -232,7 +240,7 @@ pub enum AudioError {
 ///
 /// These settings control how the audio engine handles timing-sensitive audio
 /// items like countdown sounds, and how it prevents audio pileup.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct AudioTimingConfig {
     /// Maximum number of items allowed in the audio queue
     /// When exceeded, low-priority items will be dropped
@@ -323,7 +331,8 @@ impl AudioTimingConfig {
 }
 
 /// Audio configuration
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct AudioConfig {
     /// Master enable for all audio
     pub enabled: bool,
@@ -449,7 +458,7 @@ impl Default for AudioConfig {
 ///
 /// Provides insight into the audio queue state for debugging
 /// audio timing and pileup issues.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct QueueStats {
     /// Current number of items in the queue
     pub item_count: usize,
@@ -463,19 +472,6 @@ pub struct QueueStats {
     pub high_priority_count: usize,
     /// Whether queue is currently under pressure
     pub under_pressure: bool,
-}
-
-impl Default for QueueStats {
-    fn default() -> Self {
-        Self {
-            item_count: 0,
-            expired_count: 0,
-            dropped_count: 0,
-            low_priority_count: 0,
-            high_priority_count: 0,
-            under_pressure: false,
-        }
-    }
 }
 
 impl QueueStats {
@@ -516,10 +512,7 @@ pub enum AudioEvent {
     /// Audio error occurred
     Error { message: String },
     /// Audio item expired before playback
-    ItemExpired {
-        audio_type: String,
-        age_ms: u64,
-    },
+    ItemExpired { audio_type: String, age_ms: u64 },
     /// Audio item dropped due to queue pressure
     ItemDropped {
         audio_type: String,
@@ -912,7 +905,7 @@ impl AudioItem {
 ///
 /// Provides a snapshot of the current mute state for all audio categories.
 /// This is useful for displaying mute indicators in the UI.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, Default)]
 pub struct MuteState {
     /// Global mute is active (all audio silenced)
     pub globally_muted: bool,
@@ -984,19 +977,6 @@ impl MuteState {
             "volume_mute"
         } else {
             "volume_up"
-        }
-    }
-}
-
-impl Default for MuteState {
-    fn default() -> Self {
-        Self {
-            globally_muted: false,
-            voice_muted: false,
-            sound_effects_muted: false,
-            countdown_muted: false,
-            achievement_muted: false,
-            milestone_muted: false,
         }
     }
 }
@@ -1266,7 +1246,10 @@ mod tests {
         let item = AudioItem::countdown_tone(880, 100);
         assert_eq!(item.category, Some(AudioCategory::Countdown));
         match item.audio_type {
-            AudioType::Tone { frequency_hz, duration_ms } => {
+            AudioType::Tone {
+                frequency_hz,
+                duration_ms,
+            } => {
                 assert_eq!(frequency_hz, 880);
                 assert_eq!(duration_ms, 100);
             }
@@ -1634,7 +1617,10 @@ mod tests {
 
         let deserialized: AudioTimingConfig = serde_json::from_str(&json).unwrap();
         assert_eq!(deserialized.max_queue_size, timing.max_queue_size);
-        assert_eq!(deserialized.countdown_max_age_ms, timing.countdown_max_age_ms);
+        assert_eq!(
+            deserialized.countdown_max_age_ms,
+            timing.countdown_max_age_ms
+        );
     }
 
     #[test]

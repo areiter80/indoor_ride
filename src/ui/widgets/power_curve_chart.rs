@@ -187,7 +187,7 @@ impl<'a> PowerCurveChart<'a> {
 
         Line::new(name.to_string(), PlotPoints::new(coords))
             .color(color)
-            .width(2.0)
+            .width(2.0_f32)
     }
 
     /// Build a reference curve line.
@@ -213,7 +213,7 @@ impl<'a> PowerCurveChart<'a> {
             PlotPoints::new(coords),
         )
         .color(self.config.reference_color)
-        .width(1.5)
+        .width(1.5_f32)
     }
 
     /// Format tooltip.

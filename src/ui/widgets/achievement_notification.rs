@@ -119,7 +119,7 @@ impl AchievementNotificationWidget {
         ui.painter().rect_stroke(
             rect,
             8.0,
-            Stroke::new(2.0, border_color),
+            Stroke::new(2.0_f32, border_color),
             StrokeKind::Middle,
         );
 
@@ -307,7 +307,7 @@ impl AchievementBadge {
 
         egui::Frame::new()
             .fill(bg_color)
-            .stroke(Stroke::new(1.0, accent))
+            .stroke(Stroke::new(1.0_f32, accent))
             .corner_radius(4.0)
             .inner_margin(8.0)
             .show(ui, |ui| {

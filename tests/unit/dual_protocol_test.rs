@@ -3,11 +3,11 @@
 //! Tests the detection of sensors available on both BLE and ANT+
 //! and the creation of bindings between dual-protocol instances.
 
-use rust_ride::sensors::types::{DiscoveredSensor, Protocol, SensorType};
-use rust_ride::sensors::dual_protocol::{
-    DetectionResult, DualProtocolBinding, DualProtocolDetector, MatchConfidence,
-    SensorIdentifier, SensorManufacturer,
+use rustride::sensors::dual_protocol::{
+    DualProtocolBinding, DualProtocolDetector, MatchConfidence, SensorIdentifier,
+    SensorManufacturer,
 };
+use rustride::sensors::types::{DiscoveredSensor, Protocol, SensorType};
 use std::time::Instant;
 
 // ============================================================================
@@ -113,7 +113,10 @@ fn test_sensor_identifier_matching_with_serial() {
     let ble_id = SensorIdentifier::from_discovered(&ble_sensor);
     let ant_id = SensorIdentifier::from_discovered(&ant_sensor);
 
-    assert!(ble_id.matches(&ant_id), "Sensors with same serial should match");
+    assert!(
+        ble_id.matches(&ant_id),
+        "Sensors with same serial should match"
+    );
 }
 
 #[test]
@@ -124,7 +127,10 @@ fn test_sensor_identifier_matching_with_manufacturer() {
     let ble_id = SensorIdentifier::from_discovered(&ble_sensor);
     let ant_id = SensorIdentifier::from_discovered(&ant_sensor);
 
-    assert!(ble_id.matches(&ant_id), "Wahoo sensors with same name should match");
+    assert!(
+        ble_id.matches(&ant_id),
+        "Wahoo sensors with same name should match"
+    );
 }
 
 #[test]
@@ -212,7 +218,7 @@ fn test_binding_available_protocols() {
 
     let protocols = binding.available_protocols();
     assert_eq!(protocols.len(), 1);
-    assert!(protocols.contains(&rust_ride::sensors::types::SensorProtocol::Ble));
+    assert!(protocols.contains(&rustride::sensors::types::SensorProtocol::Ble));
 }
 
 #[test]
@@ -310,7 +316,11 @@ fn test_detector_different_sensor_types_no_match() {
     detector.process_sensor(&trainer);
     detector.process_sensor(&hr);
 
-    assert_eq!(detector.len(), 2, "Different types should create separate bindings");
+    assert_eq!(
+        detector.len(),
+        2,
+        "Different types should create separate bindings"
+    );
     assert_eq!(detector.complete_count(), 0);
 }
 
@@ -411,61 +421,65 @@ fn test_detector_clear() {
 
 #[test]
 fn test_manufacturer_detection_wahoo() {
-    let sensors = [
-        "KICKR CORE 1234",
-        "TICKR X",
-        "Wahoo ELEMNT",
-    ];
+    let sensors = ["KICKR CORE 1234", "TICKR X", "Wahoo ELEMNT"];
 
     for name in sensors {
         let sensor = make_ble_sensor(name, SensorType::Trainer);
         let id = SensorIdentifier::from_discovered(&sensor);
-        assert_eq!(id.manufacturer, Some(SensorManufacturer::Wahoo), "Failed for: {}", name);
+        assert_eq!(
+            id.manufacturer,
+            Some(SensorManufacturer::Wahoo),
+            "Failed for: {}",
+            name
+        );
     }
 }
 
 #[test]
 fn test_manufacturer_detection_garmin() {
-    let sensors = [
-        "Garmin HRM-Dual",
-        "Rally XC200",
-        "Edge 530",
-    ];
+    let sensors = ["Garmin HRM-Dual", "Rally XC200", "Edge 530"];
 
     for name in sensors {
         let sensor = make_ble_sensor(name, SensorType::HeartRate);
         let id = SensorIdentifier::from_discovered(&sensor);
-        assert_eq!(id.manufacturer, Some(SensorManufacturer::Garmin), "Failed for: {}", name);
+        assert_eq!(
+            id.manufacturer,
+            Some(SensorManufacturer::Garmin),
+            "Failed for: {}",
+            name
+        );
     }
 }
 
 #[test]
 fn test_manufacturer_detection_tacx() {
-    let sensors = [
-        "Tacx NEO 2T",
-        "NEO Bike Plus",
-        "Flux 2",
-    ];
+    let sensors = ["Tacx NEO 2T", "NEO Bike Plus", "Flux 2"];
 
     for name in sensors {
         let sensor = make_ble_sensor(name, SensorType::Trainer);
         let id = SensorIdentifier::from_discovered(&sensor);
-        assert_eq!(id.manufacturer, Some(SensorManufacturer::Tacx), "Failed for: {}", name);
+        assert_eq!(
+            id.manufacturer,
+            Some(SensorManufacturer::Tacx),
+            "Failed for: {}",
+            name
+        );
     }
 }
 
 #[test]
 fn test_manufacturer_detection_polar() {
-    let sensors = [
-        "Polar H10",
-        "H9 Heart Rate",
-        "Verity Sense",
-    ];
+    let sensors = ["Polar H10", "H9 Heart Rate", "Verity Sense"];
 
     for name in sensors {
         let sensor = make_ble_sensor(name, SensorType::HeartRate);
         let id = SensorIdentifier::from_discovered(&sensor);
-        assert_eq!(id.manufacturer, Some(SensorManufacturer::Polar), "Failed for: {}", name);
+        assert_eq!(
+            id.manufacturer,
+            Some(SensorManufacturer::Polar),
+            "Failed for: {}",
+            name
+        );
     }
 }
 
@@ -516,7 +530,14 @@ fn test_min_confidence_threshold() {
     let binding_id = detector.process_sensor(&unknown);
 
     // Should be rejected (no manufacturer = Low confidence)
-    assert!(binding_id.is_none() || detector.get_binding(&binding_id.unwrap()).unwrap().confidence >= MatchConfidence::Medium);
+    assert!(
+        binding_id.is_none()
+            || detector
+                .get_binding(&binding_id.unwrap())
+                .unwrap()
+                .confidence
+                >= MatchConfidence::Medium
+    );
 
     // Known manufacturer should be accepted
     let wahoo = make_ble_sensor("KICKR", SensorType::Trainer);

@@ -16,7 +16,7 @@ use rustride::achievements::{
     AchievementTracker, AllCheckers, CumulativeStats, DefaultAchievementTracker, NotificationQueue,
     RideMetrics,
 };
-use rustride::audio::{AudioEngine, DefaultAudioEngine};
+use rustride::audio::{AudioEngine, DefaultAudioEngine, TtsProvider};
 use rustride::companion::CompanionServer;
 use rustride::hid::{
     load_hid_config_from_db, save_hid_config_to_db, ButtonInputHandler, ButtonMapping,
@@ -56,9 +56,8 @@ use rustride::ui::theme::Theme;
 use rustride::ui::widgets::AchievementNotificationWidget;
 #[cfg(feature = "voice-control")]
 use rustride::voice::{
-    ExecutorContext, ModelState, VoiceCommandExecutor, VoiceEngine, VoiceEngineConfig,
-    VoiceEngineEvent, VoiceEngineState, VoiceFeedback, VoiceFeedbackConfig, VoiceFeedbackEvent,
-    VoskModelManager,
+    ExecutorContext, ModelState, VoiceCommandExecutor, VoiceEngine, VoiceEngineEvent,
+    VoiceEngineState, VoiceFeedback, VoiceFeedbackConfig, VoiceFeedbackEvent, VoskModelManager,
 };
 use rustride::workouts::WorkoutEngine;
 use rustride::world::physics::GradientController;
@@ -791,6 +790,19 @@ impl RustRideApp {
         // Now process collected events
         for event in events {
             match event {
+                SensorEvent::FailoverActivated {
+                    data_type,
+                    from_sensor_name,
+                    to_sensor_name,
+                    ..
+                } => {
+                    tracing::warn!(
+                        "{} sensor failover: {} -> {}",
+                        data_type,
+                        from_sensor_name,
+                        to_sensor_name
+                    );
+                }
                 SensorEvent::Discovered(sensor) => {
                     tracing::debug!("Discovered sensor: {} ({})", sensor.name, sensor.device_id);
                     // Update sensor setup screen with discovered sensors
@@ -1737,10 +1749,14 @@ impl RustRideApp {
 
                 if mapping.valid {
                     // Play feedback tone
-                    if let Some(ref feedback) = self.voice_feedback {
+                    if self.voice_feedback.is_some() {
                         // Pause recognition during feedback
                         self.pause_voice_for_audio();
-                        feedback.play(VoiceFeedbackEvent::CommandRecognized);
+                        if let Some(ref feedback) = self.voice_feedback {
+                            if let Err(e) = feedback.play(VoiceFeedbackEvent::CommandRecognized) {
+                                tracing::debug!("Voice feedback failed: {}", e);
+                            }
+                        }
                         // Resume after a short delay (feedback will be async)
                         // In practice, we'd wait for TTS to complete
                     }
@@ -1761,7 +1777,9 @@ impl RustRideApp {
 
                     // Play error feedback
                     if let Some(ref feedback) = self.voice_feedback {
-                        feedback.play(VoiceFeedbackEvent::CommandFailed);
+                        if let Err(e) = feedback.play(VoiceFeedbackEvent::CommandFailed) {
+                            tracing::debug!("Voice feedback failed: {}", e);
+                        }
                     }
                 }
             }
@@ -1775,9 +1793,13 @@ impl RustRideApp {
                     duration_ms
                 );
 
-                if let Some(ref feedback) = self.voice_feedback {
+                if self.voice_feedback.is_some() {
                     self.pause_voice_for_audio();
-                    feedback.play(VoiceFeedbackEvent::WakeWordDetected);
+                    if let Some(ref feedback) = self.voice_feedback {
+                        if let Err(e) = feedback.play(VoiceFeedbackEvent::WakeWordDetected) {
+                            tracing::debug!("Voice feedback failed: {}", e);
+                        }
+                    }
                     self.resume_voice_after_audio();
                 }
             }
@@ -1785,7 +1807,9 @@ impl RustRideApp {
                 tracing::debug!("Wake word listening period timed out");
 
                 if let Some(ref feedback) = self.voice_feedback {
-                    feedback.play(VoiceFeedbackEvent::ListeningEnded);
+                    if let Err(e) = feedback.play(VoiceFeedbackEvent::ListeningEnded) {
+                        tracing::debug!("Voice feedback failed: {}", e);
+                    }
                 }
             }
             VoiceEngineEvent::CommandCooldown {
@@ -1799,7 +1823,9 @@ impl RustRideApp {
                 );
 
                 if let Some(ref feedback) = self.voice_feedback {
-                    feedback.play(VoiceFeedbackEvent::CooldownBlocked);
+                    if let Err(e) = feedback.play(VoiceFeedbackEvent::CooldownBlocked) {
+                        tracing::debug!("Voice feedback failed: {}", e);
+                    }
                 }
             }
             VoiceEngineEvent::StateChanged { from, to } => {
@@ -1830,7 +1856,7 @@ impl RustRideApp {
         use rustride::hid::ButtonAction;
 
         match action {
-            ButtonAction::PlayPause => {
+            ButtonAction::PauseResume => {
                 if self.current_screen == Screen::Ride {
                     self.ride_screen.is_paused = !self.ride_screen.is_paused;
                     tracing::info!(
@@ -1843,7 +1869,7 @@ impl RustRideApp {
                     );
                 }
             }
-            ButtonAction::Skip => {
+            ButtonAction::SkipInterval => {
                 if self.current_screen == Screen::Ride && self.ride_screen.workout.is_some() {
                     // Skip to next interval in workout
                     tracing::info!("Voice command: Skip interval");
@@ -1857,7 +1883,7 @@ impl RustRideApp {
                     // Lap marking would be implemented via ride recorder
                 }
             }
-            ButtonAction::Stop => {
+            ButtonAction::EndRide => {
                 if self.current_screen == Screen::Ride {
                     // End workout/ride
                     tracing::info!("Voice command: End workout");
@@ -2461,6 +2487,38 @@ impl eframe::App for RustRideApp {
                             // Navigate to Garmin Connect settings screen
                             self.navigate(Screen::GarminSettings);
                         }
+                        SettingsAction::AutoDetectWeatherLocation => {
+                            // No geolocation provider is wired up yet.
+                            self.settings_screen.set_geolocation_error(
+                                "Automatic location detection is not available yet. \
+                                 Enter latitude and longitude manually."
+                                    .to_string(),
+                            );
+                        }
+                        SettingsAction::SaveWeatherApiKey(api_key) => {
+                            let result = self
+                                .settings_screen
+                                .weather_credential_store()
+                                .save_api_key(&api_key);
+                            match result {
+                                Ok(()) => self.settings_screen.set_weather_api_key_saved(),
+                                Err(e) => self
+                                    .settings_screen
+                                    .set_weather_api_key_error(format!("Failed to save: {}", e)),
+                            }
+                        }
+                        SettingsAction::ClearWeatherApiKey => {
+                            let result = self
+                                .settings_screen
+                                .weather_credential_store()
+                                .clear_api_key();
+                            match result {
+                                Ok(()) => self.settings_screen.set_weather_api_key_cleared(),
+                                Err(e) => self
+                                    .settings_screen
+                                    .set_weather_api_key_error(format!("Failed to clear: {}", e)),
+                            }
+                        }
                     }
                 }
                 Screen::GarminSettings => {
@@ -2764,7 +2822,7 @@ impl eframe::App for RustRideApp {
             let rt = self.tokio_runtime.clone();
 
             // Block on stopping the server to ensure clean shutdown
-            let _ = rt.block_on(async move {
+            rt.block_on(async move {
                 if server.is_running() {
                     tracing::info!("Stopping companion server...");
                     if let Err(e) = server.stop().await {

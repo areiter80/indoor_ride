@@ -571,10 +571,18 @@ fn test_workout_without_structure_conversion() {
         None, // No structure
     );
 
-    let result = workout.to_workout(Some(250));
+    // Falls back to a single steady segment covering the total time
+    let result = workout
+        .to_workout(Some(250))
+        .expect("Unstructured workout with total time should convert");
+    assert_eq!(result.segments.len(), 1);
+    assert_eq!(result.segments[0].duration_seconds, 3600);
+
+    // Without structure or total time there is nothing to convert
+    let workout = create_tp_workout(1012, "Unstructured Ride", "Bike", None, None);
     assert!(
-        result.is_err(),
-        "Workout without structure should fail to convert"
+        workout.to_workout(Some(250)).is_err(),
+        "Workout without structure or total time should fail to convert"
     );
 }
 
@@ -633,8 +641,8 @@ fn test_batch_conversion_with_convert_tp_workouts() {
                 ],
             }),
         ),
-        // One without structure - should be filtered out
-        create_tp_workout(2003, "No Structure", "Bike", Some(1800.0), None),
+        // No structure and no total time - cannot be converted
+        create_tp_workout(2003, "No Structure", "Bike", None, None),
     ];
 
     let results = convert_tp_workouts(workouts, Some(250));

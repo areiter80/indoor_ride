@@ -152,7 +152,7 @@ pub struct PlatformConfig {
 ///
 /// Extends the base PlatformConfig with TrainingPeaks-specific options
 /// for workout plan syncing and sync frequency control.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TrainingPeaksPlatformConfig {
     /// Base platform configuration
     pub enabled: bool,

@@ -19,8 +19,8 @@ use rustride::achievements::{
 use rustride::audio::{
     AchievementAudioBridge, AchievementAudioBridgeConfig, AlertConfig, AlertContext, AlertManager,
     AlertType, AudioCategory, AudioConfig, AudioEngine, AudioError, AudioEvent, AudioItem,
-    AudioPriority, CuePattern, MilestoneAudioBridge, MilestoneAudioBridgeConfig, MilestoneData,
-    MilestoneType, MuteState, WorkoutAudioBridge, WorkoutAudioBridgeConfig,
+    AudioPriority, AudioType, CuePattern, MilestoneAudioBridge, MilestoneAudioBridgeConfig,
+    MuteState, WorkoutAudioBridge, WorkoutAudioBridgeConfig,
 };
 use rustride::workouts::types::WorkoutEvent;
 use std::collections::HashMap;
@@ -156,9 +156,7 @@ impl AudioEngine for MockAudioBackend {
     fn initialize(&self) -> Result<(), AudioError> {
         if self.simulate_failure.load(Ordering::Relaxed) {
             self.error_count.fetch_add(1, Ordering::Relaxed);
-            return Err(AudioError::DeviceNotAvailable(
-                "Mock device unavailable".to_string(),
-            ));
+            return Err(AudioError::DeviceNotAvailable);
         }
         self.initialized.store(true, Ordering::Relaxed);
         Ok(())
@@ -174,7 +172,9 @@ impl AudioEngine for MockAudioBackend {
         self.played_sounds.lock().unwrap().push(name.to_string());
         self.playback_count.fetch_add(1, Ordering::Relaxed);
         self.is_playing.store(true, Ordering::Relaxed);
-        let _ = self.event_tx.send(AudioEvent::PlaybackStarted);
+        let _ = self.event_tx.send(AudioEvent::SoundPlayed {
+            name: name.to_string(),
+        });
         Ok(())
     }
 
@@ -189,7 +189,7 @@ impl AudioEngine for MockAudioBackend {
     async fn speak(&self, text: &str) -> Result<(), AudioError> {
         if self.simulate_failure.load(Ordering::Relaxed) {
             self.error_count.fetch_add(1, Ordering::Relaxed);
-            return Err(AudioError::TtsFailed("Mock TTS failure".to_string()));
+            return Err(AudioError::PlaybackFailed("Mock TTS failure".to_string()));
         }
         self.spoken_texts.lock().unwrap().push(text.to_string());
         self.playback_count.fetch_add(1, Ordering::Relaxed);
@@ -207,7 +207,9 @@ impl AudioEngine for MockAudioBackend {
             .push((frequency_hz, duration_ms));
         self.playback_count.fetch_add(1, Ordering::Relaxed);
         self.is_playing.store(true, Ordering::Relaxed);
-        let _ = self.event_tx.send(AudioEvent::PlaybackStarted);
+        let _ = self.event_tx.send(AudioEvent::SoundPlayed {
+            name: format!("tone:{}Hz", frequency_hz),
+        });
         Ok(())
     }
 
@@ -238,6 +240,17 @@ impl AudioEngine for MockAudioBackend {
 
     fn queue(&self, item: AudioItem) {
         if self.queue_processing_enabled.load(Ordering::Relaxed) {
+            // The real engine plays queued tones; record them like play_tone does.
+            if let AudioType::Tone {
+                frequency_hz,
+                duration_ms,
+            } = item.audio_type
+            {
+                self.played_tones
+                    .lock()
+                    .unwrap()
+                    .push((frequency_hz, duration_ms));
+            }
             self.queued_items.lock().unwrap().push(item);
         }
     }
@@ -248,7 +261,6 @@ impl AudioEngine for MockAudioBackend {
 
     fn stop(&self) {
         self.is_playing.store(false, Ordering::Relaxed);
-        let _ = self.event_tx.send(AudioEvent::PlaybackStopped);
     }
 
     fn subscribe_events(&self) -> broadcast::Receiver<AudioEvent> {
@@ -660,7 +672,7 @@ async fn test_mock_backend_event_subscription() {
 
 #[tokio::test]
 async fn test_workout_start_triggers_audio() {
-    let (bridge, alert_manager, audio_backend) = create_workout_bridge();
+    let (bridge, alert_manager, _audio_backend) = create_workout_bridge();
 
     let event = WorkoutEvent::Started {
         workout_name: "Test Workout".to_string(),
@@ -846,6 +858,7 @@ async fn test_workout_config_disables_announcements() {
         countdown_voice_enabled: false,
         countdown_thresholds: vec![10, 5, 3, 2, 1],
         countdown_voice_thresholds: vec![10, 5],
+        ..WorkoutAudioBridgeConfig::default()
     };
 
     let bridge =
@@ -1149,7 +1162,7 @@ async fn test_milestone_voice_enabled() {
 
 #[tokio::test]
 async fn test_all_milestone_types() {
-    let (bridge, alert_manager, audio_backend) = create_milestone_bridge();
+    let (_bridge, alert_manager, audio_backend) = create_milestone_bridge();
 
     // Enable all voice announcements for this test
     let mut config = MilestoneAudioBridgeConfig::default();
@@ -1198,6 +1211,7 @@ fn test_mute_state_creation() {
         countdown_muted: false,
         achievement_muted: false,
         milestone_muted: true,
+        ..AudioConfig::default()
     };
 
     let mute_state = MuteState::from_config(&config);
@@ -1214,11 +1228,12 @@ fn test_audio_category_muting() {
         countdown_muted: true,
         achievement_muted: false,
         milestone_muted: false,
+        ..AudioConfig::default()
     };
 
     let mute_state = MuteState::from_config(&config);
     assert!(mute_state.is_category_muted(AudioCategory::Voice));
-    assert!(!mute_state.is_category_muted(AudioCategory::SoundEffects));
+    assert!(!mute_state.is_category_muted(AudioCategory::SoundEffect));
     assert!(mute_state.is_category_muted(AudioCategory::Countdown));
 }
 
@@ -1533,7 +1548,7 @@ async fn test_rapid_event_processing() {
     // Should have processed all events
     let alerts = alert_manager.get_triggered_alerts();
     // Only 10 and 5 second countdowns trigger voice (10 occurrences each)
-    assert!(alerts.len() > 0);
+    assert!(!alerts.is_empty());
 
     // Should have played many tones
     let tones = audio_backend.get_played_tones();

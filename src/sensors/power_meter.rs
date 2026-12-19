@@ -53,7 +53,12 @@ pub struct WakeUpHint {
 
 impl WakeUpHint {
     /// Create a new wake-up hint.
-    pub fn new(device_id: String, name: String, protocol: Protocol, hint_type: WakeUpHintType) -> Self {
+    pub fn new(
+        device_id: String,
+        name: String,
+        protocol: Protocol,
+        hint_type: WakeUpHintType,
+    ) -> Self {
         Self {
             device_id,
             name,
@@ -255,7 +260,8 @@ impl ExtendedPowerMeterDiscoveryConfig {
     /// Get the additional time added by extended discovery.
     pub fn extension_time(&self) -> Duration {
         Duration::from_secs(
-            self.extended_timeout_secs.saturating_sub(self.standard_timeout_secs),
+            self.extended_timeout_secs
+                .saturating_sub(self.standard_timeout_secs),
         )
     }
 

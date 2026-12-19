@@ -3,12 +3,13 @@
 //! Tests the calibration tracking, reminder generation, and persistence
 //! functionality for power meters.
 
-use rust_ride::sensors::calibration::{
-    CalibrationManager, CalibrationRecord, CalibrationReminder, CalibrationReminderConfig,
-    CalibrationReminderType, get_calibration_path, is_calibratable_sensor,
-    DEFAULT_CALIBRATION_REMINDER_DAYS, MAX_CALIBRATION_REMINDER_DAYS, MIN_CALIBRATION_REMINDER_DAYS,
+use rustride::sensors::calibration::{
+    get_calibration_path, is_calibratable_sensor, CalibrationManager, CalibrationRecord,
+    CalibrationReminder, CalibrationReminderConfig, CalibrationReminderType,
+    DEFAULT_CALIBRATION_REMINDER_DAYS, MAX_CALIBRATION_REMINDER_DAYS,
+    MIN_CALIBRATION_REMINDER_DAYS,
 };
-use rust_ride::sensors::types::{Protocol, SensorType};
+use rustride::sensors::types::{Protocol, SensorType};
 use std::path::PathBuf;
 
 // ============================================================================
@@ -262,7 +263,10 @@ fn test_calibration_reminder_type_display() {
         format!("{}", CalibrationReminderType::NeverCalibrated),
         "Never Calibrated"
     );
-    assert_eq!(format!("{}", CalibrationReminderType::RecentFailure), "Failed");
+    assert_eq!(
+        format!("{}", CalibrationReminderType::RecentFailure),
+        "Failed"
+    );
 }
 
 // ============================================================================
@@ -604,7 +608,10 @@ fn test_manager_check_for_reminders_never_calibrated() {
 
     assert_eq!(reminders.len(), 1);
     assert_eq!(reminders[0].device_id, "device1");
-    assert_eq!(reminders[0].reminder_type, CalibrationReminderType::NeverCalibrated);
+    assert_eq!(
+        reminders[0].reminder_type,
+        CalibrationReminderType::NeverCalibrated
+    );
 
     // Cleanup
     let _ = std::fs::remove_file(&path);
@@ -663,7 +670,10 @@ fn test_manager_check_for_reminders_failed_calibration() {
     let reminders = manager.check_for_reminders(&power_meters);
 
     assert_eq!(reminders.len(), 1);
-    assert_eq!(reminders[0].reminder_type, CalibrationReminderType::RecentFailure);
+    assert_eq!(
+        reminders[0].reminder_type,
+        CalibrationReminderType::RecentFailure
+    );
 
     // Cleanup
     let _ = std::fs::remove_file(&path);
@@ -945,7 +955,9 @@ fn test_get_calibration_path() {
     let path = get_calibration_path();
 
     // Should end with the expected filename
-    assert!(path.to_string_lossy().ends_with("power_meter_calibration.json"));
+    assert!(path
+        .to_string_lossy()
+        .ends_with("power_meter_calibration.json"));
 }
 
 // ============================================================================
@@ -1023,7 +1035,10 @@ fn test_manager_check_reminders_multiple_power_meters() {
     // Should only get reminder for Quarq (never calibrated)
     assert_eq!(reminders.len(), 1);
     assert_eq!(reminders[0].device_id, "quarq_001");
-    assert_eq!(reminders[0].reminder_type, CalibrationReminderType::NeverCalibrated);
+    assert_eq!(
+        reminders[0].reminder_type,
+        CalibrationReminderType::NeverCalibrated
+    );
 
     // Cleanup
     let _ = std::fs::remove_file(&path);
@@ -1049,7 +1064,10 @@ fn test_scenario_new_power_meter_first_ride() {
     // Should get "never calibrated" reminder
     let reminders = manager.check_for_reminders(&power_meters);
     assert_eq!(reminders.len(), 1);
-    assert_eq!(reminders[0].reminder_type, CalibrationReminderType::NeverCalibrated);
+    assert_eq!(
+        reminders[0].reminder_type,
+        CalibrationReminderType::NeverCalibrated
+    );
 
     // User performs calibration
     manager.record_calibration(
@@ -1093,7 +1111,10 @@ fn test_scenario_calibration_failure_retry() {
     // Should get failure reminder
     let reminders = manager.check_for_reminders(&power_meters);
     assert_eq!(reminders.len(), 1);
-    assert_eq!(reminders[0].reminder_type, CalibrationReminderType::RecentFailure);
+    assert_eq!(
+        reminders[0].reminder_type,
+        CalibrationReminderType::RecentFailure
+    );
 
     // User retries and succeeds
     manager.record_calibration(

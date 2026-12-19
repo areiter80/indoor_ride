@@ -14,7 +14,7 @@
 //! ## T005: Implement metrics streaming handler
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use tokio::sync::{broadcast, RwLock};

@@ -304,6 +304,7 @@ fn test_cue_builder_personal_record() {
 
 /// Test TTS provider creation.
 #[test]
+#[ignore = "requires a system TTS engine (speech-dispatcher); run with --ignored on a desktop"]
 fn test_tts_provider_creation() {
     let provider = DefaultTtsProvider::new();
     assert!(provider.initialize().is_ok());
@@ -331,6 +332,7 @@ fn test_tts_provider_settings() {
 
 /// Test TTS provider voices.
 #[test]
+#[ignore = "requires a system TTS engine (speech-dispatcher); run with --ignored on a desktop"]
 fn test_tts_provider_voices() {
     let provider = DefaultTtsProvider::new();
 

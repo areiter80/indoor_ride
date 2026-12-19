@@ -45,7 +45,9 @@ pub mod types;
 pub use discovery::{CompanionMdnsAdvertiser, COMPANION_PROTOCOL_VERSION, COMPANION_SERVICE_TYPE};
 pub use qr::{generate_pairing_qr_code, CompanionConnectionData, CompanionQrCode, QrCodeError};
 pub use server::CompanionServer;
-pub use streaming::{MetricsStreamer, MetricsStreamerConfig, SensorEventProcessor, StreamingMetrics};
+pub use streaming::{
+    MetricsStreamer, MetricsStreamerConfig, SensorEventProcessor, StreamingMetrics,
+};
 pub use types::{
     CompanionConfig, CompanionError, CompanionEvent, CompanionRequest, CompanionResponse,
 };

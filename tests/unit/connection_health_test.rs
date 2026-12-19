@@ -8,7 +8,7 @@
 //! - Configuration presets work correctly
 
 use rustride::sensors::health::{
-    ConnectionHealth, ConnectionHealthConfig, ConnectionHealthMonitor, HealthStats, HealthStatus,
+    ConnectionHealth, ConnectionHealthConfig, ConnectionHealthMonitor, HealthStatus,
     DEFAULT_DEGRADED_TIMEOUT_MS, DEFAULT_STALE_TIMEOUT_SECS,
 };
 use std::thread::sleep;
@@ -22,8 +22,14 @@ use std::time::Duration;
 fn test_default_config() {
     let config = ConnectionHealthConfig::default();
 
-    assert_eq!(config.stale_timeout, Duration::from_secs(DEFAULT_STALE_TIMEOUT_SECS));
-    assert_eq!(config.degraded_timeout, Duration::from_millis(DEFAULT_DEGRADED_TIMEOUT_MS));
+    assert_eq!(
+        config.stale_timeout,
+        Duration::from_secs(DEFAULT_STALE_TIMEOUT_SECS)
+    );
+    assert_eq!(
+        config.degraded_timeout,
+        Duration::from_millis(DEFAULT_DEGRADED_TIMEOUT_MS)
+    );
     assert_eq!(config.min_data_rate, 0.5);
     assert!(config.enabled);
 }
@@ -113,15 +119,16 @@ fn test_record_data_updates_timestamp() {
     let mut health = ConnectionHealth::new("device_a".to_string());
 
     health.record_data_received();
-    let first = health.time_since_last_data().unwrap();
 
-    // Small delay then record again
-    sleep(Duration::from_millis(10));
+    // After a delay, the time since last data reflects that delay
+    sleep(Duration::from_millis(20));
+    let before = health.time_since_last_data().unwrap();
+    assert!(before >= Duration::from_millis(20));
+
+    // Recording again resets the timestamp
     health.record_data_received();
-    let second = health.time_since_last_data().unwrap();
-
-    // Second time should be smaller (more recent)
-    assert!(second < first);
+    let after = health.time_since_last_data().unwrap();
+    assert!(after < before);
 }
 
 #[test]
@@ -661,13 +668,13 @@ fn test_multiple_sensors_monitored_independently() {
 
     // Trainer and power meter should still be healthy (recent data)
     let trainer_status = monitor.get_status("trainer");
-    let power_status = monitor.get_status("power_meter");
+    let _power_status = monitor.get_status("power_meter");
 
     // Note: They might be degraded if 80ms > degraded_timeout
     // But they shouldn't need reconnection since they have recent data
     assert!(
-        trainer_status == Some(HealthStatus::Healthy) ||
-        trainer_status == Some(HealthStatus::Degraded)
+        trainer_status == Some(HealthStatus::Healthy)
+            || trainer_status == Some(HealthStatus::Degraded)
     );
 }
 

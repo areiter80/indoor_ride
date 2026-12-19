@@ -312,7 +312,7 @@ impl LayoutEditor {
                         Pos2::new(x, container.top()),
                         Pos2::new(x, container.bottom()),
                     ],
-                    Stroke::new(1.0, grid_color),
+                    Stroke::new(1.0_f32, grid_color),
                 );
                 x += step_x;
             }
@@ -324,7 +324,7 @@ impl LayoutEditor {
                         Pos2::new(container.left(), y),
                         Pos2::new(container.right(), y),
                     ],
-                    Stroke::new(1.0, grid_color),
+                    Stroke::new(1.0_f32, grid_color),
                 );
                 y += step_y;
             }
@@ -349,7 +349,7 @@ impl LayoutEditor {
             painter.rect_stroke(
                 rect,
                 2.0,
-                Stroke::new(2.0, stroke_color),
+                Stroke::new(2.0_f32, stroke_color),
                 StrokeKind::Middle,
             );
 
@@ -364,7 +364,11 @@ impl LayoutEditor {
                     rect.right_bottom(),
                 ] {
                     painter.circle_filled(pos, handle_size / 2.0, handle_color);
-                    painter.circle_stroke(pos, handle_size / 2.0, Stroke::new(1.0, Color32::BLACK));
+                    painter.circle_stroke(
+                        pos,
+                        handle_size / 2.0,
+                        Stroke::new(1.0_f32, Color32::BLACK),
+                    );
                 }
             }
         }

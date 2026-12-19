@@ -4,6 +4,16 @@
 //! Provides BLE sensor connectivity, structured workout execution with ERG mode,
 //! real-time metrics display, and ride recording with export capabilities.
 
+// Test code builds configs field by field and asserts on constants on purpose.
+#![cfg_attr(
+    test,
+    allow(
+        clippy::field_reassign_with_default,
+        clippy::assertions_on_constants,
+        clippy::arc_with_non_send_sync
+    )
+)]
+
 // Core modules
 pub mod goals;
 pub mod leaderboards;

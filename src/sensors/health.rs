@@ -343,10 +343,7 @@ impl HealthStats {
     /// Get a human-readable status text.
     pub fn status_text(&self) -> String {
         match self.status {
-            HealthStatus::Healthy => format!(
-                "Healthy ({:.1} pkt/s)",
-                self.data_rate
-            ),
+            HealthStatus::Healthy => format!("Healthy ({:.1} pkt/s)", self.data_rate),
             HealthStatus::Degraded => {
                 let secs = self.time_since_last_data.map_or(0.0, |d| d.as_secs_f32());
                 format!("Degraded (no data for {:.1}s)", secs)
@@ -397,7 +394,11 @@ impl ConnectionHealthMonitor {
     }
 
     /// Start monitoring with a custom configuration.
-    pub fn start_monitoring_with_config(&mut self, device_id: &str, config: ConnectionHealthConfig) {
+    pub fn start_monitoring_with_config(
+        &mut self,
+        device_id: &str,
+        config: ConnectionHealthConfig,
+    ) {
         let health = ConnectionHealth::with_config(device_id.to_string(), config);
         self.health_trackers.insert(device_id.to_string(), health);
         tracing::debug!("Started health monitoring for {}", device_id);
@@ -475,7 +476,9 @@ impl ConnectionHealthMonitor {
     pub fn get_devices_needing_attention(&self) -> Vec<String> {
         self.health_trackers
             .iter()
-            .filter(|(_, h)| h.status() == HealthStatus::Degraded || h.status() == HealthStatus::Stale)
+            .filter(|(_, h)| {
+                h.status() == HealthStatus::Degraded || h.status() == HealthStatus::Stale
+            })
             .map(|(id, _)| id.clone())
             .collect()
     }
@@ -514,7 +517,6 @@ impl ConnectionHealthMonitor {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::thread::sleep;
 
     #[test]
     fn test_default_config() {

@@ -506,7 +506,7 @@ impl DefaultLayoutRenderer {
         painter.rect_stroke(
             rect,
             4.0,
-            egui::Stroke::new(1.0, Color32::from_rgb(60, 60, 70)),
+            egui::Stroke::new(1.0_f32, Color32::from_rgb(60, 60, 70)),
             egui::StrokeKind::Inside,
         );
 

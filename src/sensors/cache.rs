@@ -158,8 +158,7 @@ impl SensorCache {
 
         // Ensure parent directory exists
         if let Some(parent) = self.cache_path.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| CacheError::IoError(e.to_string()))?;
+            std::fs::create_dir_all(parent).map_err(|e| CacheError::IoError(e.to_string()))?;
         }
 
         let content = serde_json::to_string_pretty(self)
@@ -243,7 +242,7 @@ impl SensorCache {
     /// Get cached sensors sorted by last connected (most recent first).
     pub fn recent_sensors(&self) -> Vec<&CachedSensor> {
         let mut sensors: Vec<_> = self.sensors.values().collect();
-        sensors.sort_by(|a, b| b.last_connected.cmp(&a.last_connected));
+        sensors.sort_by_key(|a| std::cmp::Reverse(a.last_connected));
         sensors
     }
 

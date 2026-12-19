@@ -126,7 +126,7 @@ impl CareerScreen {
             };
             ui.painter().circle_filled(center, 38.0, bg_color);
             ui.painter()
-                .circle_stroke(center, 38.0, Stroke::new(3.0, level_color));
+                .circle_stroke(center, 38.0, Stroke::new(3.0_f32, level_color));
 
             // Level number
             ui.painter().text(
@@ -416,7 +416,10 @@ impl CareerScreen {
         ui.painter().rect_stroke(
             rect,
             6.0,
-            Stroke::new(if response.hovered() { 2.0 } else { 1.0 }, border_color),
+            Stroke::new(
+                if response.hovered() { 2.0_f32 } else { 1.0_f32 },
+                border_color,
+            ),
             StrokeKind::Middle,
         );
 
@@ -533,7 +536,7 @@ impl CareerScreen {
         egui::Frame::new()
             .fill(bg_color)
             .stroke(Stroke::new(
-                if is_milestone { 2.0 } else { 0.0 },
+                if is_milestone { 2.0_f32 } else { 0.0_f32 },
                 border_color,
             ))
             .corner_radius(4.0)
@@ -616,7 +619,7 @@ impl CareerScreen {
                                         Color32::from_gray(100)
                                     };
                                     ui.label(
-                                        RichText::new(format!("{} {}", emoji, &reward.name))
+                                        RichText::new(format!("{} {}", emoji, reward.name))
                                             .size(11.0)
                                             .color(color),
                                     );

@@ -3,7 +3,9 @@
 //! Concrete implementation of the ActionExecutor trait that handles all
 //! ButtonAction types by calling appropriate app subsystems.
 
-use super::actions::{ActionContext, ActionError, ActionExecutor, ActionInfo, ActionResult, ButtonAction};
+use super::actions::{
+    ActionContext, ActionError, ActionExecutor, ActionInfo, ActionResult, ButtonAction,
+};
 use crate::audio::AudioEngine;
 use crate::integrations::mqtt::{FanController, MqttError};
 use crate::recording::RideRecorder;
@@ -146,9 +148,14 @@ impl<A: AudioEngine, F: FanController> DefaultActionExecutor<A, F> {
     }
 
     /// Set the active fan profile ID
-    pub fn with_fan_profile(mut self, profile_id: Uuid) -> Self {
+    pub fn with_fan_profile(self, profile_id: Uuid) -> Self {
         *self.fan_profile_id.write().unwrap() = Some(profile_id);
         self
+    }
+
+    /// Get a snapshot of the current app context
+    pub fn context(&self) -> AppContext {
+        *self.context.read().unwrap()
     }
 
     /// Update the app context
@@ -277,11 +284,7 @@ impl<A: AudioEngine, F: FanController> DefaultActionExecutor<A, F> {
 
         if let Some(recorder) = &self.ride_recorder {
             let mut rec = recorder.write().unwrap();
-            let result = if is_paused {
-                rec.resume()
-            } else {
-                rec.pause()
-            };
+            let result = if is_paused { rec.resume() } else { rec.pause() };
 
             match result {
                 Ok(()) => {
@@ -295,10 +298,7 @@ impl<A: AudioEngine, F: FanController> DefaultActionExecutor<A, F> {
                             let _ = eng.pause();
                         }
                     }
-                    tracing::info!(
-                        "Ride {}",
-                        if is_paused { "resumed" } else { "paused" }
-                    );
+                    tracing::info!("Ride {}", if is_paused { "resumed" } else { "paused" });
                     Ok(())
                 }
                 Err(e) => Err(ActionError::ExecutionFailed(e.to_string())),
@@ -341,9 +341,10 @@ impl<A: AudioEngine, F: FanController> DefaultActionExecutor<A, F> {
         }
         drop(context);
 
-        let engine = self.workout_engine.as_ref().ok_or_else(|| {
-            ActionError::NotAvailable("Workout engine not available".to_string())
-        })?;
+        let engine = self
+            .workout_engine
+            .as_ref()
+            .ok_or_else(|| ActionError::NotAvailable("Workout engine not available".to_string()))?;
 
         let mut eng = engine.write().unwrap();
 
@@ -366,7 +367,9 @@ impl<A: AudioEngine, F: FanController> DefaultActionExecutor<A, F> {
                 tracing::info!("Restarted current interval");
                 Ok(())
             }
-            _ => Err(ActionError::NotAvailable("Not a workout action".to_string())),
+            _ => Err(ActionError::NotAvailable(
+                "Not a workout action".to_string(),
+            )),
         }
     }
 
@@ -419,59 +422,65 @@ impl<A: AudioEngine, F: FanController> DefaultActionExecutor<A, F> {
 
     /// Execute a fan control action
     async fn execute_fan_action(&self, action: &ButtonAction) -> Result<(), ActionError> {
-        let controller = self.fan_controller.as_ref().ok_or_else(|| {
-            ActionError::NotAvailable("Fan controller not available".to_string())
-        })?;
+        let controller = self
+            .fan_controller
+            .as_ref()
+            .ok_or_else(|| ActionError::NotAvailable("Fan controller not available".to_string()))?;
 
-        let profile_id = self
-            .fan_profile_id
-            .read()
-            .unwrap()
-            .ok_or_else(|| ActionError::NotAvailable("No fan profile configured".to_string()))?;
+        let profile_id =
+            self.fan_profile_id.read().unwrap().ok_or_else(|| {
+                ActionError::NotAvailable("No fan profile configured".to_string())
+            })?;
 
         match action {
             ButtonAction::FanSpeedUp => {
-                let mut speed = self.fan_speed.write().unwrap();
-                *speed = (*speed + 10).min(100);
-                let new_speed = *speed;
-                drop(speed);
+                let new_speed = {
+                    let mut speed = self.fan_speed.write().unwrap();
+                    *speed = (*speed + 10).min(100);
+                    *speed
+                };
 
                 *self.fan_on.write().unwrap() = true;
-                controller.set_speed(&profile_id, new_speed).await.map_err(
-                    |e: MqttError| ActionError::ExecutionFailed(e.to_string()),
-                )?;
+                controller
+                    .set_speed(&profile_id, new_speed)
+                    .await
+                    .map_err(|e: MqttError| ActionError::ExecutionFailed(e.to_string()))?;
                 tracing::debug!("Fan speed up to {}", new_speed);
                 Ok(())
             }
             ButtonAction::FanSpeedDown => {
-                let mut speed = self.fan_speed.write().unwrap();
-                *speed = speed.saturating_sub(10);
-                let new_speed = *speed;
-                drop(speed);
+                let new_speed = {
+                    let mut speed = self.fan_speed.write().unwrap();
+                    *speed = speed.saturating_sub(10);
+                    *speed
+                };
 
                 if new_speed == 0 {
                     *self.fan_on.write().unwrap() = false;
                 }
-                controller.set_speed(&profile_id, new_speed).await.map_err(
-                    |e: MqttError| ActionError::ExecutionFailed(e.to_string()),
-                )?;
+                controller
+                    .set_speed(&profile_id, new_speed)
+                    .await
+                    .map_err(|e: MqttError| ActionError::ExecutionFailed(e.to_string()))?;
                 tracing::debug!("Fan speed down to {}", new_speed);
                 Ok(())
             }
             ButtonAction::FanToggle => {
-                let mut on = self.fan_on.write().unwrap();
-                *on = !*on;
-                let is_now_on = *on;
-                drop(on);
+                let is_now_on = {
+                    let mut on = self.fan_on.write().unwrap();
+                    *on = !*on;
+                    *on
+                };
 
                 let speed = if is_now_on {
                     *self.fan_speed.read().unwrap()
                 } else {
                     0
                 };
-                controller.set_speed(&profile_id, speed).await.map_err(
-                    |e: MqttError| ActionError::ExecutionFailed(e.to_string()),
-                )?;
+                controller
+                    .set_speed(&profile_id, speed)
+                    .await
+                    .map_err(|e: MqttError| ActionError::ExecutionFailed(e.to_string()))?;
                 tracing::debug!("Fan {}", if is_now_on { "on" } else { "off" });
                 Ok(())
             }
@@ -671,6 +680,105 @@ mod tests {
     }
 
     impl AudioEngine for MockAudioEngine {
+        async fn play_sound_with_category(
+            &self,
+            name: &str,
+            _category: crate::audio::AudioCategory,
+        ) -> Result<(), AudioError> {
+            self.play_sound(name).await
+        }
+
+        async fn play_tone_with_category(
+            &self,
+            frequency_hz: u32,
+            duration_ms: u32,
+            _category: crate::audio::AudioCategory,
+        ) -> Result<(), AudioError> {
+            self.play_tone(frequency_hz, duration_ms).await
+        }
+
+        fn set_category_volume(&self, _category: crate::audio::AudioCategory, _volume: u8) {}
+
+        fn get_category_volume(&self, _category: crate::audio::AudioCategory) -> u8 {
+            self.get_volume()
+        }
+
+        fn mute(&self) {}
+
+        fn unmute(&self) {}
+
+        fn toggle_mute(&self) -> bool {
+            false
+        }
+
+        fn is_muted(&self) -> bool {
+            false
+        }
+
+        fn mute_category(&self, _category: crate::audio::AudioCategory) {}
+
+        fn unmute_category(&self, _category: crate::audio::AudioCategory) {}
+
+        fn toggle_category_mute(&self, _category: crate::audio::AudioCategory) -> bool {
+            false
+        }
+
+        fn is_category_muted(&self, _category: crate::audio::AudioCategory) -> bool {
+            false
+        }
+
+        fn get_mute_state(&self) -> crate::audio::MuteState {
+            crate::audio::MuteState::default()
+        }
+
+        fn get_device_status(&self) -> crate::audio::AudioDeviceStatus {
+            crate::audio::AudioDeviceStatus::default()
+        }
+
+        fn get_platform(&self) -> crate::audio::Platform {
+            crate::audio::Platform::detect()
+        }
+
+        fn is_device_available(&self) -> bool {
+            true
+        }
+
+        fn try_device_recovery(&self) -> bool {
+            true
+        }
+
+        fn reset_device_recovery(&self) {}
+
+        fn get_hot_plug_config(&self) -> crate::audio::HotPlugConfig {
+            crate::audio::HotPlugConfig::default()
+        }
+
+        fn set_hot_plug_config(&self, _config: crate::audio::HotPlugConfig) {}
+
+        fn get_troubleshooting_hints(&self) -> Vec<&'static str> {
+            Vec::new()
+        }
+
+        fn get_timing_config(&self) -> crate::audio::AudioTimingConfig {
+            crate::audio::AudioTimingConfig::default()
+        }
+
+        fn set_timing_config(&self, _config: crate::audio::AudioTimingConfig) {}
+
+        fn get_queue_stats(&self) -> crate::audio::QueueStats {
+            crate::audio::QueueStats::default()
+        }
+
+        fn reset_queue_stats(&self) {}
+
+        fn cleanup_expired(&self) -> usize {
+            0
+        }
+
+        fn queue_size(&self) -> usize {
+            0
+        }
+
         fn initialize(&self) -> Result<(), AudioError> {
             Ok(())
         }
@@ -760,10 +868,7 @@ mod tests {
         }
 
         async fn set_speed(&self, profile_id: &Uuid, speed: u8) -> Result<(), MqttError> {
-            if self
-                .should_fail
-                .load(std::sync::atomic::Ordering::SeqCst)
-            {
+            if self.should_fail.load(std::sync::atomic::Ordering::SeqCst) {
                 return Err(MqttError::NotConnected);
             }
             self.set_speed_calls
@@ -797,8 +902,10 @@ mod tests {
     }
 
     /// Create executor with mock audio engine
-    fn create_executor_with_mock_audio(
-    ) -> (DefaultActionExecutor<MockAudioEngine, MockFanController>, Arc<MockAudioEngine>) {
+    fn create_executor_with_mock_audio() -> (
+        DefaultActionExecutor<MockAudioEngine, MockFanController>,
+        Arc<MockAudioEngine>,
+    ) {
         let audio = Arc::new(MockAudioEngine::new());
         let executor = DefaultActionExecutor::<MockAudioEngine, MockFanController>::new()
             .with_audio_engine(audio.clone());
@@ -806,8 +913,7 @@ mod tests {
     }
 
     /// Create executor with mock fan controller and profile
-    fn create_executor_with_mock_fan(
-    ) -> (
+    fn create_executor_with_mock_fan() -> (
         DefaultActionExecutor<MockAudioEngine, MockFanController>,
         Arc<MockFanController>,
         Uuid,
@@ -1148,9 +1254,7 @@ mod tests {
     async fn test_fan_speed_up_calls_controller() {
         let (executor, fan, profile_id) = create_executor_with_mock_fan();
 
-        let result = executor
-            .execute_fan_action(&ButtonAction::FanSpeedUp)
-            .await;
+        let result = executor.execute_fan_action(&ButtonAction::FanSpeedUp).await;
         assert!(result.is_ok());
 
         // Verify set_speed was called
@@ -1204,9 +1308,7 @@ mod tests {
     async fn test_fan_action_without_controller() {
         let executor = DefaultActionExecutor::<MockAudioEngine, MockFanController>::new();
 
-        let result = executor
-            .execute_fan_action(&ButtonAction::FanSpeedUp)
-            .await;
+        let result = executor.execute_fan_action(&ButtonAction::FanSpeedUp).await;
 
         // Should fail gracefully with NotAvailable error
         assert!(matches!(result, Err(ActionError::NotAvailable(_))));
@@ -1222,9 +1324,7 @@ mod tests {
         let executor = DefaultActionExecutor::<MockAudioEngine, MockFanController>::new()
             .with_fan_controller(fan);
 
-        let result = executor
-            .execute_fan_action(&ButtonAction::FanSpeedUp)
-            .await;
+        let result = executor.execute_fan_action(&ButtonAction::FanSpeedUp).await;
 
         // Should fail gracefully with NotAvailable error
         assert!(matches!(result, Err(ActionError::NotAvailable(_))));
@@ -1240,9 +1340,7 @@ mod tests {
         // Configure mock to fail
         fan.set_should_fail(true);
 
-        let result = executor
-            .execute_fan_action(&ButtonAction::FanSpeedUp)
-            .await;
+        let result = executor.execute_fan_action(&ButtonAction::FanSpeedUp).await;
 
         // Should fail gracefully with ExecutionFailed error
         assert!(matches!(result, Err(ActionError::ExecutionFailed(_))));
@@ -1258,9 +1356,7 @@ mod tests {
         // Set speed near max
         *executor.fan_speed.write().unwrap() = 95;
 
-        let result = executor
-            .execute_fan_action(&ButtonAction::FanSpeedUp)
-            .await;
+        let result = executor.execute_fan_action(&ButtonAction::FanSpeedUp).await;
         assert!(result.is_ok());
         assert_eq!(executor.get_fan_speed(), 100);
 
@@ -1296,9 +1392,7 @@ mod tests {
         assert!(!executor.is_fan_on());
 
         // Speed up should turn fan on
-        let result = executor
-            .execute_fan_action(&ButtonAction::FanSpeedUp)
-            .await;
+        let result = executor.execute_fan_action(&ButtonAction::FanSpeedUp).await;
         assert!(result.is_ok());
         assert!(executor.is_fan_on());
     }

@@ -79,7 +79,7 @@ impl PlanDetailWidget {
         egui::Frame::new()
             .fill(Color32::from_rgb(30, 30, 40))
             .corner_radius(12.0)
-            .stroke(Stroke::new(1.0, Color32::from_rgb(60, 60, 70)))
+            .stroke(Stroke::new(1.0_f32, Color32::from_rgb(60, 60, 70)))
             .inner_margin(16.0)
             .show(ui, |ui| {
                 ui.set_min_width(self.config.panel_width);

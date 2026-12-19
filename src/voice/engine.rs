@@ -76,8 +76,7 @@ use crate::storage::config::VoiceActivation;
 
 use super::audio_input::{AudioInputCapture, AudioInputConfig, AudioInputError};
 use super::recognizer::{
-    RecognizerConfig, RecognizerError, ThreadSafeRecognizer,
-    RECOGNIZER_SAMPLE_RATE,
+    RecognizerConfig, RecognizerError, ThreadSafeRecognizer, RECOGNIZER_SAMPLE_RATE,
 };
 use super::wake_word::{
     WakeWordConfig, WakeWordDetector, WakeWordEvent, WakeWordState,
@@ -198,9 +197,10 @@ pub enum VoiceEngineError {
 }
 
 /// State of the voice engine.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum VoiceEngineState {
     /// Engine is not initialized.
+    #[default]
     Uninitialized,
     /// Engine is initialized but not listening.
     Ready,
@@ -212,12 +212,6 @@ pub enum VoiceEngineState {
     Error,
     /// Engine is shutting down.
     ShuttingDown,
-}
-
-impl Default for VoiceEngineState {
-    fn default() -> Self {
-        Self::Uninitialized
-    }
 }
 
 impl std::fmt::Display for VoiceEngineState {
@@ -358,16 +352,12 @@ impl CommandCooldown {
         }
 
         match (&self.last_command, self.last_command_time) {
-            (Some(last_cmd), Some(last_time)) => {
+            (Some(last_cmd), Some(last_time))
                 // Check if it's the same command
-                if std::mem::discriminant(last_cmd) == std::mem::discriminant(command) {
+                if std::mem::discriminant(last_cmd) == std::mem::discriminant(command) => {
                     // Check if cooldown has elapsed
                     last_time.elapsed().as_millis() >= self.cooldown_ms as u128
-                } else {
-                    // Different command, always allowed
-                    true
                 }
-            }
             _ => true, // No previous command, allowed
         }
     }
@@ -742,11 +732,13 @@ impl VoiceEngine {
     }
 
     /// Emit an event to all subscribers.
+    #[allow(dead_code)]
     fn emit_event(&self, event: VoiceEngineEvent) {
         let _ = self.event_tx.send(event);
     }
 
     /// Update the state and emit state change event.
+    #[allow(dead_code)]
     fn set_state(&self, new_state: VoiceEngineState) {
         let old_state = {
             let mut state = self.state.write().unwrap();
@@ -764,6 +756,7 @@ impl VoiceEngine {
     }
 
     /// Set an error state with message.
+    #[allow(dead_code)]
     fn set_error(&self, message: impl Into<String>) {
         let msg = message.into();
         *self.last_error.write().unwrap() = Some(msg.clone());
@@ -955,13 +948,15 @@ impl VoiceEngine {
                     }
                     EngineCommand::Activate { response_tx } => {
                         // Manually enter active mode (for push-to-talk)
-                        if let Some(event) = wake_word_detector.activate() {
-                            if let WakeWordEvent::StateChanged { to: WakeWordState::Active, .. } = event {
-                                emit(VoiceEngineEvent::WakeWordDetected {
-                                    phrase: "manual activation".to_string(),
-                                    duration_ms: current_config.wake_word_active_duration_ms,
-                                });
-                            }
+                        if let Some(WakeWordEvent::StateChanged {
+                            to: WakeWordState::Active,
+                            ..
+                        }) = wake_word_detector.activate()
+                        {
+                            emit(VoiceEngineEvent::WakeWordDetected {
+                                phrase: "manual activation".to_string(),
+                                duration_ms: current_config.wake_word_active_duration_ms,
+                            });
                         }
                         let _ = response_tx.send(Ok(()));
                     }
@@ -989,12 +984,13 @@ impl VoiceEngine {
             if is_listening {
                 // Check for wake word timeout (only in WakeWord mode)
                 if activation_mode == ActivationMode::WakeWord {
-                    if let Some(event) = wake_word_detector.check_timeout() {
-                        if let WakeWordEvent::StateChanged { to: WakeWordState::Dormant, .. } = event
-                        {
-                            emit(VoiceEngineEvent::WakeWordTimeout);
-                            tracing::debug!("Wake word active period expired");
-                        }
+                    if let Some(WakeWordEvent::StateChanged {
+                        to: WakeWordState::Dormant,
+                        ..
+                    }) = wake_word_detector.check_timeout()
+                    {
+                        emit(VoiceEngineEvent::WakeWordTimeout);
+                        tracing::debug!("Wake word active period expired");
                     }
                 }
 
@@ -1176,6 +1172,7 @@ impl VoiceEngine {
     }
 
     /// Process and emit a partial recognition result.
+    #[allow(dead_code)]
     fn process_partial_result(
         recognizer: &ThreadSafeRecognizer,
         event_tx: &broadcast::Sender<VoiceEngineEvent>,
@@ -1193,6 +1190,7 @@ impl VoiceEngine {
     ///
     /// This method applies cooldown checking to prevent rapid command repetition.
     /// If a command is blocked by cooldown, a `CommandCooldown` event is emitted.
+    #[allow(dead_code)]
     fn process_final_result(
         recognizer: &ThreadSafeRecognizer,
         config: &VoiceEngineConfig,
@@ -1210,11 +1208,7 @@ impl VoiceEngine {
                 // Skip low confidence results
                 if let Some(conf) = confidence {
                     if conf < config.min_confidence {
-                        tracing::debug!(
-                            "Skipping low confidence result: '{}' ({:.2})",
-                            text,
-                            conf
-                        );
+                        tracing::debug!("Skipping low confidence result: '{}' ({:.2})", text, conf);
                         return;
                     }
                 }
@@ -1278,16 +1272,18 @@ impl VoiceEngine {
             if activation_mode == ActivationMode::WakeWord && !wake_word_detector.is_active() {
                 if let Some(wake_event) = wake_word_detector.process_text(&text) {
                     match wake_event {
-                        WakeWordEvent::Detected { phrase, duration_ms } => {
+                        WakeWordEvent::Detected {
+                            phrase,
+                            duration_ms,
+                        } => {
                             let _ = event_tx.send(VoiceEngineEvent::WakeWordDetected {
                                 phrase,
                                 duration_ms,
                             });
                         }
                         WakeWordEvent::Extended { remaining_ms } => {
-                            let _ = event_tx.send(VoiceEngineEvent::WakeWordExtended {
-                                remaining_ms,
-                            });
+                            let _ =
+                                event_tx.send(VoiceEngineEvent::WakeWordExtended { remaining_ms });
                         }
                         _ => {}
                     }
@@ -1329,11 +1325,7 @@ impl VoiceEngine {
             // Skip low confidence results
             if let Some(conf) = confidence {
                 if conf < config.min_confidence {
-                    tracing::debug!(
-                        "Skipping low confidence result: '{}' ({:.2})",
-                        text,
-                        conf
-                    );
+                    tracing::debug!("Skipping low confidence result: '{}' ({:.2})", text, conf);
                     return;
                 }
             }
@@ -1343,18 +1335,17 @@ impl VoiceEngine {
                 ActivationMode::AlwaysListening => {
                     // Process all speech as commands
                     Self::process_command_with_cooldown(
-                        &text,
-                        confidence,
-                        config,
-                        event_tx,
-                        cooldown,
+                        &text, confidence, config, event_tx, cooldown,
                     );
                 }
                 ActivationMode::WakeWord => {
                     // Check for wake word first
                     if let Some(wake_event) = wake_word_detector.process_text(&text) {
                         match wake_event {
-                            WakeWordEvent::Detected { phrase, duration_ms } => {
+                            WakeWordEvent::Detected {
+                                phrase,
+                                duration_ms,
+                            } => {
                                 let _ = event_tx.send(VoiceEngineEvent::WakeWordDetected {
                                     phrase,
                                     duration_ms,
@@ -1363,9 +1354,8 @@ impl VoiceEngine {
                                 return;
                             }
                             WakeWordEvent::Extended { remaining_ms } => {
-                                let _ = event_tx.send(VoiceEngineEvent::WakeWordExtended {
-                                    remaining_ms,
-                                });
+                                let _ = event_tx
+                                    .send(VoiceEngineEvent::WakeWordExtended { remaining_ms });
                             }
                             _ => {}
                         }
@@ -1377,17 +1367,12 @@ impl VoiceEngine {
                         if let Some(WakeWordEvent::Extended { remaining_ms }) =
                             wake_word_detector.extend_active()
                         {
-                            let _ = event_tx.send(VoiceEngineEvent::WakeWordExtended {
-                                remaining_ms,
-                            });
+                            let _ =
+                                event_tx.send(VoiceEngineEvent::WakeWordExtended { remaining_ms });
                         }
 
                         Self::process_command_with_cooldown(
-                            &text,
-                            confidence,
-                            config,
-                            event_tx,
-                            cooldown,
+                            &text, confidence, config, event_tx, cooldown,
                         );
                     } else {
                         // Not active - emit as final result but don't process as command
@@ -1402,18 +1387,11 @@ impl VoiceEngine {
                     // Only process commands when manually activated
                     if wake_word_detector.is_active() {
                         Self::process_command_with_cooldown(
-                            &text,
-                            confidence,
-                            config,
-                            event_tx,
-                            cooldown,
+                            &text, confidence, config, event_tx, cooldown,
                         );
                     } else {
                         // Not active - ignore
-                        tracing::trace!(
-                            "Ignoring '{}' - push-to-talk not active",
-                            text
-                        );
+                        tracing::trace!("Ignoring '{}' - push-to-talk not active", text);
                     }
                 }
             }
@@ -1490,9 +1468,9 @@ impl VoiceEngine {
         T: Send + 'static,
     {
         let guard = self.command_tx.lock().unwrap();
-        let tx = guard
-            .as_ref()
-            .ok_or(VoiceEngineError::WorkerError("Worker not started".to_string()))?;
+        let tx = guard.as_ref().ok_or(VoiceEngineError::WorkerError(
+            "Worker not started".to_string(),
+        ))?;
 
         let (response_tx, response_rx) = mpsc::channel();
         let command = make_command(response_tx);
@@ -1590,7 +1568,10 @@ impl VoiceEngine {
 
         // Update worker config if running
         if self.command_tx.lock().unwrap().is_some() {
-            self.send_command(|response_tx| EngineCommand::UpdateConfig { config, response_tx })?;
+            self.send_command(|response_tx| EngineCommand::UpdateConfig {
+                config,
+                response_tx,
+            })?;
         }
 
         Ok(())
@@ -1667,7 +1648,10 @@ impl VoiceEngine {
     /// let new_activation = VoiceActivation::PushToTalk;
     /// engine.apply_voice_activation(new_activation)?;
     /// ```
-    pub fn apply_voice_activation(&self, activation: VoiceActivation) -> Result<(), VoiceEngineError> {
+    pub fn apply_voice_activation(
+        &self,
+        activation: VoiceActivation,
+    ) -> Result<(), VoiceEngineError> {
         let mode: ActivationMode = activation.into();
         self.set_activation_mode(mode)
     }
@@ -1726,10 +1710,7 @@ mod tests {
         assert_eq!(VoiceEngineState::Listening.to_string(), "Listening");
         assert_eq!(VoiceEngineState::Paused.to_string(), "Paused");
         assert_eq!(VoiceEngineState::Error.to_string(), "Error");
-        assert_eq!(
-            VoiceEngineState::ShuttingDown.to_string(),
-            "Shutting Down"
-        );
+        assert_eq!(VoiceEngineState::ShuttingDown.to_string(), "Shutting Down");
     }
 
     #[test]
@@ -1976,7 +1957,9 @@ mod tests {
         let mut cooldown = CommandCooldown::new(1000);
 
         // No remaining time before first command
-        assert!(cooldown.remaining_cooldown_ms(&VoiceCommand::Pause).is_none());
+        assert!(cooldown
+            .remaining_cooldown_ms(&VoiceCommand::Pause)
+            .is_none());
 
         cooldown.record_command(&VoiceCommand::Pause);
 
@@ -1987,7 +1970,9 @@ mod tests {
         assert!(remaining.unwrap() > 0);
 
         // No remaining time for different command
-        assert!(cooldown.remaining_cooldown_ms(&VoiceCommand::Resume).is_none());
+        assert!(cooldown
+            .remaining_cooldown_ms(&VoiceCommand::Resume)
+            .is_none());
     }
 
     #[test]
@@ -2065,7 +2050,9 @@ mod tests {
 
         // Should be allowed now
         assert!(cooldown.is_allowed(&VoiceCommand::Pause));
-        assert!(cooldown.remaining_cooldown_ms(&VoiceCommand::Pause).is_none());
+        assert!(cooldown
+            .remaining_cooldown_ms(&VoiceCommand::Pause)
+            .is_none());
     }
 
     // ========================================
@@ -2119,7 +2106,11 @@ mod tests {
         };
 
         // Verify the event can be constructed and matches
-        if let VoiceEngineEvent::CommandCooldown { command, remaining_ms } = event {
+        if let VoiceEngineEvent::CommandCooldown {
+            command,
+            remaining_ms,
+        } = event
+        {
             assert_eq!(command, VoiceCommand::Pause);
             assert_eq!(remaining_ms, 500);
         } else {
@@ -2138,7 +2129,10 @@ mod tests {
 
     #[test]
     fn test_activation_mode_display() {
-        assert_eq!(ActivationMode::AlwaysListening.to_string(), "Always Listening");
+        assert_eq!(
+            ActivationMode::AlwaysListening.to_string(),
+            "Always Listening"
+        );
         assert_eq!(ActivationMode::WakeWord.to_string(), "Wake Word");
         assert_eq!(ActivationMode::PushToTalk.to_string(), "Push to Talk");
     }
@@ -2152,7 +2146,10 @@ mod tests {
         let config = VoiceEngineConfig::new(&model_path);
         assert_eq!(config.activation_mode, ActivationMode::WakeWord);
         assert!(config.wake_word_enabled);
-        assert_eq!(config.wake_word_active_duration_ms, DEFAULT_ACTIVE_LISTENING_DURATION_MS);
+        assert_eq!(
+            config.wake_word_active_duration_ms,
+            DEFAULT_ACTIVE_LISTENING_DURATION_MS
+        );
     }
 
     #[test]
@@ -2199,8 +2196,8 @@ mod tests {
         let model_path = temp_dir.path().join("model");
         std::fs::create_dir_all(&model_path).unwrap();
 
-        let config = VoiceEngineConfig::new(&model_path)
-            .with_activation_mode(ActivationMode::PushToTalk);
+        let config =
+            VoiceEngineConfig::new(&model_path).with_activation_mode(ActivationMode::PushToTalk);
         let engine = VoiceEngine::new(config).unwrap();
 
         assert_eq!(engine.activation_mode(), ActivationMode::PushToTalk);
@@ -2233,9 +2230,7 @@ mod tests {
         let _e2 = VoiceEngineEvent::WakeWordTimeout;
 
         // Test WakeWordExtended
-        let _e3 = VoiceEngineEvent::WakeWordExtended {
-            remaining_ms: 4000,
-        };
+        let _e3 = VoiceEngineEvent::WakeWordExtended { remaining_ms: 4000 };
 
         // Test ActivationModeChanged
         let _e4 = VoiceEngineEvent::ActivationModeChanged {
@@ -2250,7 +2245,11 @@ mod tests {
             duration_ms: 5000,
         };
 
-        if let VoiceEngineEvent::WakeWordDetected { phrase, duration_ms } = event {
+        if let VoiceEngineEvent::WakeWordDetected {
+            phrase,
+            duration_ms,
+        } = event
+        {
             assert_eq!(phrase, "ok ride");
             assert_eq!(duration_ms, 5000);
         } else {
@@ -2372,8 +2371,8 @@ mod tests {
         let model_path = temp_dir.path().join("model");
         std::fs::create_dir_all(&model_path).unwrap();
 
-        let config = VoiceEngineConfig::new(&model_path)
-            .with_activation_mode(ActivationMode::PushToTalk);
+        let config =
+            VoiceEngineConfig::new(&model_path).with_activation_mode(ActivationMode::PushToTalk);
         let engine = VoiceEngine::new(config).unwrap();
 
         // Get voice activation (config-level enum)

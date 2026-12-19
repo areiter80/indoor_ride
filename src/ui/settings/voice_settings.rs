@@ -4,13 +4,10 @@
 //! Provides enable/disable toggle, activation mode selection,
 //! push-to-talk key binding, voice feedback toggle, and model download.
 
-use egui::{Align, Color32, Layout, ProgressBar, RichText, Ui, Key};
+use egui::{Color32, Key, ProgressBar, RichText, Ui};
 
 #[cfg(feature = "voice-control")]
-use crate::voice::{
-    ModelState, VoskModelManager, PushToTalkKey, VoiceActivation,
-    DEFAULT_PUSH_TO_TALK_KEY,
-};
+use crate::voice::{ModelState, VoiceActivation, DEFAULT_PUSH_TO_TALK_KEY};
 
 #[cfg(not(feature = "voice-control"))]
 use crate::storage::config::VoiceActivation;
@@ -76,9 +73,10 @@ pub struct VoiceSettingsResponse {
 }
 
 /// Status of the voice model.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub enum VoiceModelStatus {
     /// Model state is unknown.
+    #[default]
     Unknown,
     /// Model is not installed.
     NotInstalled,
@@ -100,12 +98,6 @@ pub enum VoiceModelStatus {
         /// Error message.
         message: String,
     },
-}
-
-impl Default for VoiceModelStatus {
-    fn default() -> Self {
-        Self::Unknown
-    }
 }
 
 #[cfg(feature = "voice-control")]
@@ -209,7 +201,11 @@ impl VoiceSettingsPanel {
     fn render_header(ui: &mut Ui, settings: &VoiceSettings) {
         ui.horizontal(|ui| {
             let icon = if settings.enabled { "🎤" } else { "🔇" };
-            ui.label(RichText::new(format!("{} Voice Control Settings", icon)).size(18.0).strong());
+            ui.label(
+                RichText::new(format!("{} Voice Control Settings", icon))
+                    .size(18.0)
+                    .strong(),
+            );
         });
     }
 
@@ -227,9 +223,11 @@ impl VoiceSettingsPanel {
             ui.horizontal(|ui| {
                 ui.label(RichText::new("⚠").color(Color32::YELLOW));
                 ui.label(
-                    RichText::new("Voice control feature not compiled. Rebuild with --features voice-control")
-                        .color(Color32::GRAY)
-                        .italics(),
+                    RichText::new(
+                        "Voice control feature not compiled. Rebuild with --features voice-control",
+                    )
+                    .color(Color32::GRAY)
+                    .italics(),
                 );
             });
             ui.add_space(8.0);
@@ -277,10 +275,13 @@ impl VoiceSettingsPanel {
             ui.add_enabled_ui(panel_config.feature_available, |ui| {
                 if ui
                     .checkbox(&mut settings.enabled, "Enable Voice Control")
-                    .on_hover_text("Control workouts with voice commands like 'pause', 'resume', 'skip'")
+                    .on_hover_text(
+                        "Control workouts with voice commands like 'pause', 'resume', 'skip'",
+                    )
                     .changed()
                 {
-                    response.action = Some(VoiceSettingsAction::ToggleVoiceControl(settings.enabled));
+                    response.action =
+                        Some(VoiceSettingsAction::ToggleVoiceControl(settings.enabled));
                 }
             });
 
@@ -320,7 +321,9 @@ impl VoiceSettingsPanel {
                 ui.add_space(8.0);
                 if ui
                     .button("📥 Download Model")
-                    .on_hover_text("Download the speech recognition model for offline voice control")
+                    .on_hover_text(
+                        "Download the speech recognition model for offline voice control",
+                    )
                     .clicked()
                 {
                     response.action = Some(VoiceSettingsAction::DownloadModel);
@@ -333,7 +336,9 @@ impl VoiceSettingsPanel {
             } => {
                 ui.horizontal(|ui| {
                     ui.label("Status:");
-                    ui.label(RichText::new("Downloading...").color(Color32::from_rgb(100, 200, 255)));
+                    ui.label(
+                        RichText::new("Downloading...").color(Color32::from_rgb(100, 200, 255)),
+                    );
                 });
                 ui.add_space(4.0);
 
@@ -372,7 +377,9 @@ impl VoiceSettingsPanel {
             VoiceModelStatus::Extracting => {
                 ui.horizontal(|ui| {
                     ui.label("Status:");
-                    ui.label(RichText::new("Extracting...").color(Color32::from_rgb(100, 200, 255)));
+                    ui.label(
+                        RichText::new("Extracting...").color(Color32::from_rgb(100, 200, 255)),
+                    );
                 });
                 ui.add_space(4.0);
                 ui.add(ProgressBar::new(0.95).text("Extracting model files..."));
@@ -393,7 +400,11 @@ impl VoiceSettingsPanel {
                     ui.label("Status:");
                     ui.label(RichText::new("✗ Error").color(Color32::from_rgb(255, 100, 100)));
                 });
-                ui.label(RichText::new(message).color(Color32::from_rgb(255, 150, 150)).small());
+                ui.label(
+                    RichText::new(message)
+                        .color(Color32::from_rgb(255, 150, 150))
+                        .small(),
+                );
                 ui.add_space(8.0);
                 if ui
                     .button("🔄 Retry Download")
@@ -416,9 +427,21 @@ impl VoiceSettingsPanel {
         ui.add_space(4.0);
 
         let modes = [
-            (VoiceActivation::WakeWord, "Wake Word", "Say \"Hey Rust Ride\" or \"OK Ride\" to start listening"),
-            (VoiceActivation::PushToTalk, "Push to Talk", "Hold a key to speak commands"),
-            (VoiceActivation::AlwaysOn, "Always Listening", "Continuously listen for commands (uses more CPU)"),
+            (
+                VoiceActivation::WakeWord,
+                "Wake Word",
+                "Say \"Hey Rust Ride\" or \"OK Ride\" to start listening",
+            ),
+            (
+                VoiceActivation::PushToTalk,
+                "Push to Talk",
+                "Hold a key to speak commands",
+            ),
+            (
+                VoiceActivation::AlwaysOn,
+                "Always Listening",
+                "Continuously listen for commands (uses more CPU)",
+            ),
             (VoiceActivation::Off, "Off", "Disable voice activation"),
         ];
 
@@ -495,16 +518,23 @@ impl VoiceSettingsPanel {
             .on_hover_text("Play tones when wake word detected and commands recognized")
             .changed()
         {
-            response.action = Some(VoiceSettingsAction::ToggleVoiceFeedback(settings.audio_feedback_enabled));
+            response.action = Some(VoiceSettingsAction::ToggleVoiceFeedback(
+                settings.audio_feedback_enabled,
+            ));
         }
 
         // TTS confirmation
         if ui
-            .checkbox(&mut settings.tts_confirmation_enabled, "Speak Command Confirmation")
+            .checkbox(
+                &mut settings.tts_confirmation_enabled,
+                "Speak Command Confirmation",
+            )
             .on_hover_text("Use text-to-speech to confirm recognized commands (e.g., 'Pausing')")
             .changed()
         {
-            response.action = Some(VoiceSettingsAction::ToggleTtsConfirmation(settings.tts_confirmation_enabled));
+            response.action = Some(VoiceSettingsAction::ToggleTtsConfirmation(
+                settings.tts_confirmation_enabled,
+            ));
         }
     }
 
@@ -525,12 +555,20 @@ impl VoiceSettingsPanel {
         mode: VoiceActivation,
     ) -> Option<(bool, VoiceActivation)> {
         let mut new_enabled = enabled;
-        let mut new_mode = mode;
+        let new_mode = mode;
         let mut changed = false;
 
         ui.horizontal(|ui| {
             let icon = if enabled { "🎤" } else { "🔇" };
-            if ui.button(icon).on_hover_text(if enabled { "Disable voice control" } else { "Enable voice control" }).clicked() {
+            if ui
+                .button(icon)
+                .on_hover_text(if enabled {
+                    "Disable voice control"
+                } else {
+                    "Enable voice control"
+                })
+                .clicked()
+            {
                 new_enabled = !enabled;
                 changed = true;
             }
@@ -740,7 +778,12 @@ mod tests {
             bytes_received: 1024,
             total_bytes: Some(2048),
         };
-        if let VoiceModelStatus::Downloading { progress_percent, bytes_received, total_bytes } = downloading {
+        if let VoiceModelStatus::Downloading {
+            progress_percent,
+            bytes_received,
+            total_bytes,
+        } = downloading
+        {
             assert_eq!(progress_percent, 50);
             assert_eq!(bytes_received, 1024);
             assert_eq!(total_bytes, Some(2048));

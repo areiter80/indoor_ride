@@ -85,8 +85,8 @@ impl RideSyncStatus {
         match self {
             RideSyncStatus::NotSynced => Color32::TRANSPARENT,
             RideSyncStatus::Pending { .. } => Color32::from_rgb(251, 188, 4), // Yellow/amber
-            RideSyncStatus::Synced { .. } => Color32::from_rgb(52, 168, 83), // Green
-            RideSyncStatus::Failed { .. } => Color32::from_rgb(234, 67, 53), // Red
+            RideSyncStatus::Synced { .. } => Color32::from_rgb(52, 168, 83),  // Green
+            RideSyncStatus::Failed { .. } => Color32::from_rgb(234, 67, 53),  // Red
             RideSyncStatus::Retrying { .. } => Color32::from_rgb(251, 188, 4), // Yellow/amber
         }
     }
@@ -296,10 +296,10 @@ impl RideHistoryScreen {
 
         // Sort
         match self.sort_order {
-            SortOrder::DateDesc => filtered.sort_by(|a, b| b.started_at.cmp(&a.started_at)),
-            SortOrder::DateAsc => filtered.sort_by(|a, b| a.started_at.cmp(&b.started_at)),
+            SortOrder::DateDesc => filtered.sort_by_key(|a| std::cmp::Reverse(a.started_at)),
+            SortOrder::DateAsc => filtered.sort_by_key(|a| a.started_at),
             SortOrder::DurationDesc => {
-                filtered.sort_by(|a, b| b.duration_seconds.cmp(&a.duration_seconds))
+                filtered.sort_by_key(|a| std::cmp::Reverse(a.duration_seconds))
             }
             SortOrder::TssDesc => filtered.sort_by(|a, b| {
                 b.tss
@@ -607,7 +607,7 @@ impl RideHistoryScreen {
             RideSyncStatus::NotSynced => SyncBadgeResult::None,
             RideSyncStatus::Pending { platform } => {
                 // Pending/syncing badge with spinner-like indicator
-                ui.horizontal(|ui| {
+                let badge = ui.horizontal(|ui| {
                     ui.label(RichText::new("⟳").color(status.color()).size(12.0));
                     ui.label(
                         RichText::new(status.label())
@@ -616,8 +616,8 @@ impl RideHistoryScreen {
                     );
                 });
                 // Show platform on hover
-                ui.ctx()
-                    .clone()
+                badge
+                    .response
                     .on_hover_text(format!("Uploading to {}", platform));
                 SyncBadgeResult::None
             }
@@ -648,7 +648,10 @@ impl RideHistoryScreen {
                     if response.hovered() {
                         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
                     }
-                    if response.on_hover_text(format!("Open {} activity", platform)).clicked() {
+                    if response
+                        .on_hover_text(format!("Open {} activity", platform))
+                        .clicked()
+                    {
                         if let Err(e) = open::that(&url) {
                             tracing::warn!("Failed to open Strava activity: {}", e);
                         }
@@ -704,7 +707,7 @@ impl RideHistoryScreen {
             }
             RideSyncStatus::Retrying { platform } => {
                 // Retrying badge with spinner
-                ui.horizontal(|ui| {
+                let badge = ui.horizontal(|ui| {
                     ui.spinner();
                     ui.label(
                         RichText::new(status.label())
@@ -713,8 +716,8 @@ impl RideHistoryScreen {
                     );
                 });
                 // Show platform on hover
-                ui.ctx()
-                    .clone()
+                badge
+                    .response
                     .on_hover_text(format!("Retrying upload to {}", platform));
                 SyncBadgeResult::None
             }

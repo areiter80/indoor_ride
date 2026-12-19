@@ -34,6 +34,10 @@ pub use achievement_notification::{
     AchievementBadge, AchievementNotificationConfig, AchievementNotificationWidget,
 };
 pub use chat_panel::{ChatMessage, ChatOverlay, ChatPanel, ChatPanelAction, ChatPanelConfig};
+pub use companion_status::{
+    CompanionClientCard, CompanionClientList, CompanionClientListResponse,
+    CompanionStatusIndicator, InlineCompanionStatus,
+};
 pub use connection_quality::{
     CompactConnectionQualityIndicator, ConnectionQualityIndicator,
     ConnectionQualityIndicatorConfig, ConnectionQualityIndicatorResponse, ConnectionQualityPreview,
@@ -55,10 +59,6 @@ pub use power_curve_chart::{
     PowerCurveChart, PowerCurveConfig, PowerCurveSummary, PowerImprovement,
 };
 pub use sensor_status::{SensorConnectionCard, SensorStatusIndicator, SensorStatusSummary};
-pub use companion_status::{
-    CompanionClientCard, CompanionClientList, CompanionClientListResponse,
-    CompanionStatusIndicator, InlineCompanionStatus,
-};
 pub use shortcut_overlay::ShortcutOverlay;
 pub use smo2_display::{SmO2Display, SmO2Placeholder, SmO2WidgetSize};
 pub use sync_notification::{
@@ -74,11 +74,11 @@ pub use voice_indicator::{
     VoiceIndicatorState,
 };
 
-#[cfg(feature = "voice-control")]
-pub use voice_indicator::{VoiceIndicatorBridge, VoiceIndicatorBridgeState};
-pub use weather_widget::{WeatherPlaceholder, WeatherWidget, WeatherWidgetSize};
-pub use zone_indicator::{ZoneIndicator, ZoneType};
 pub use hud::{
     HudConnectionQualityConfig, HudConnectionQualityIndicator, HudConnectionQualityResponse,
     HudConnectionState, InlineHudSensorStatus,
 };
+#[cfg(feature = "voice-control")]
+pub use voice_indicator::{VoiceIndicatorBridge, VoiceIndicatorBridgeState};
+pub use weather_widget::{WeatherPlaceholder, WeatherWidget, WeatherWidgetSize};
+pub use zone_indicator::{ZoneIndicator, ZoneType};

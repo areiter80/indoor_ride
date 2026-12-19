@@ -225,7 +225,7 @@ impl Widget for AccessibleButton<'_> {
                 ui.painter().rect_stroke(
                     rect,
                     style.rounding,
-                    egui::Stroke::new(2.0, Color32::from_rgb(66, 133, 244)),
+                    egui::Stroke::new(2.0_f32, Color32::from_rgb(66, 133, 244)),
                     StrokeKind::Middle,
                 );
             }
@@ -294,7 +294,7 @@ impl Widget for AccessibleButton<'_> {
                         ui.painter().rect_stroke(
                             rect,
                             style.rounding,
-                            egui::Stroke::new(2.0, highlight_color),
+                            egui::Stroke::new(2.0_f32, highlight_color),
                             StrokeKind::Inside,
                         );
                     }
@@ -395,7 +395,7 @@ impl Widget for AccessibleIconButton<'_> {
                 ui.painter().circle_stroke(
                     rect.center(),
                     size.x / 2.0,
-                    egui::Stroke::new(2.0, Color32::from_rgb(66, 133, 244)),
+                    egui::Stroke::new(2.0_f32, Color32::from_rgb(66, 133, 244)),
                 );
             }
 

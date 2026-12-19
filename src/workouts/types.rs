@@ -372,7 +372,7 @@ pub enum WorkoutParseError {
 
     /// Unsupported workout format
     #[error("Unsupported format: {0}")]
-UnsupportedFormat(String),
+    UnsupportedFormat(String),
 
     /// Empty workout (no segments)
     #[error("Workout has no segments")]

@@ -13,7 +13,7 @@ use tokio::sync::RwLock;
 use uuid::Uuid;
 
 /// Fan profile configuration
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FanProfile {
     /// Unique ID for this profile
     pub id: Uuid,
@@ -114,7 +114,7 @@ impl FanProfile {
             hr_thresholds_json: None,
             min_speed_pct: settings.zone_speeds.iter().copied().min().unwrap_or(0),
             max_speed_pct: settings.zone_speeds.iter().copied().max().unwrap_or(100),
-            ramp_up_seconds: 0, // Not used in current FanProfile
+            ramp_up_seconds: 0,   // Not used in current FanProfile
             ramp_down_seconds: 0, // Not used in current FanProfile
             created_at: now.clone(),
             updated_at: now,

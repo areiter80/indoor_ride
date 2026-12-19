@@ -294,11 +294,7 @@ impl WorkoutLibraryScreen {
                         if let Some(source_format) = workout.source_format {
                             let source_name = format_workout_source(source_format);
                             let source_color = source_badge_color(source_format);
-                            ui.label(
-                                RichText::new(source_name)
-                                    .small()
-                                    .color(source_color),
-                            );
+                            ui.label(RichText::new(source_name).small().color(source_color));
                         }
                     });
 
@@ -359,10 +355,7 @@ impl WorkoutLibraryScreen {
             if let Some(source_format) = workout.source_format {
                 let source_name = format_workout_source(source_format);
                 let source_color = source_badge_color(source_format);
-                ui.label(
-                    RichText::new(source_name)
-                        .color(source_color),
-                );
+                ui.label(RichText::new(source_name).color(source_color));
             }
         });
 
@@ -611,7 +604,10 @@ mod tests {
 
     #[test]
     fn test_format_workout_source() {
-        assert_eq!(format_workout_source(WorkoutFormat::TrainingPeaks), "TrainingPeaks");
+        assert_eq!(
+            format_workout_source(WorkoutFormat::TrainingPeaks),
+            "TrainingPeaks"
+        );
         assert_eq!(format_workout_source(WorkoutFormat::Zwo), "Zwift");
         assert_eq!(format_workout_source(WorkoutFormat::Mrc), "TrainerRoad");
         assert_eq!(format_workout_source(WorkoutFormat::Fit), "Garmin");

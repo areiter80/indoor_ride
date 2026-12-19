@@ -689,8 +689,14 @@ mod tests {
         assert!(!is_button_report(&[], StreamDeckModel::Original));
 
         // Pedal format
-        assert!(is_button_report(&[0x00, 0x00, 0x00], StreamDeckModel::Pedal));
-        assert!(is_button_report(&[0x01, 0x00, 0x00], StreamDeckModel::Pedal));
+        assert!(is_button_report(
+            &[0x00, 0x00, 0x00],
+            StreamDeckModel::Pedal
+        ));
+        assert!(is_button_report(
+            &[0x01, 0x00, 0x00],
+            StreamDeckModel::Pedal
+        ));
         assert!(!is_button_report(&[0x00, 0x00], StreamDeckModel::Pedal));
 
         // MK.2 format
@@ -818,14 +824,24 @@ mod tests {
             // Press
             let report_press = [0x01, 0x01, 0x00, 0x00, 0x00, 0x00];
             let events = parser.parse_report(&device_id, &report_press, timestamp);
-            assert_eq!(events.len(), 1, "Cycle {}: press should generate 1 event", cycle);
+            assert_eq!(
+                events.len(),
+                1,
+                "Cycle {}: press should generate 1 event",
+                cycle
+            );
             assert!(events[0].pressed);
             assert_eq!(events[0].button_code, 0);
 
             // Release
             let report_release = [0x01, 0x00, 0x00, 0x00, 0x00, 0x00];
             let events = parser.parse_report(&device_id, &report_release, timestamp);
-            assert_eq!(events.len(), 1, "Cycle {}: release should generate 1 event", cycle);
+            assert_eq!(
+                events.len(),
+                1,
+                "Cycle {}: release should generate 1 event",
+                cycle
+            );
             assert!(!events[0].pressed);
             assert_eq!(events[0].button_code, 0);
         }
@@ -838,7 +854,10 @@ mod tests {
         let timestamp = Instant::now();
 
         // Press odd buttons (1, 3, 5, 7, 9, 11, 13)
-        let report1 = [0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00];
+        let report1 = [
+            0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00,
+            0x01, 0x00,
+        ];
         let events = parser.parse_report(&device_id, &report1, timestamp);
         assert_eq!(events.len(), 7);
         for event in &events {
@@ -847,7 +866,10 @@ mod tests {
         }
 
         // Switch to even buttons (0, 2, 4, 6, 8, 10, 12, 14)
-        let report2 = [0x01, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x01];
+        let report2 = [
+            0x01, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x01,
+            0x00, 0x01,
+        ];
         let events = parser.parse_report(&device_id, &report2, timestamp);
         // Should have 7 releases + 8 presses = 15 events
         assert_eq!(events.len(), 15);
@@ -914,7 +936,10 @@ mod tests {
         let timestamp = Instant::now();
 
         // All buttons released (initial state)
-        let report = [0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
+        let report = [
+            0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00,
+        ];
         let events = parser.parse_report(&device_id, &report, timestamp);
 
         // No events since initial state is all released
@@ -984,7 +1009,12 @@ mod tests {
             // Test all valid buttons have valid grid coords
             for i in 0..button_count {
                 let coords = parser.button_to_grid(i);
-                assert!(coords.is_some(), "Model {:?}: button {} should have valid coords", model, i);
+                assert!(
+                    coords.is_some(),
+                    "Model {:?}: button {} should have valid coords",
+                    model,
+                    i
+                );
 
                 let (row, col) = coords.unwrap();
                 assert!(row < rows, "Model {:?}: row {} out of range", model, row);
@@ -992,7 +1022,13 @@ mod tests {
 
                 // Verify round-trip
                 let back_to_button = parser.grid_to_button(row, col);
-                assert_eq!(back_to_button, Some(i), "Model {:?}: round-trip failed for button {}", model, i);
+                assert_eq!(
+                    back_to_button,
+                    Some(i),
+                    "Model {:?}: round-trip failed for button {}",
+                    model,
+                    i
+                );
             }
 
             // Test out-of-range button
@@ -1069,14 +1105,27 @@ mod tests {
 
             for i in 0..button_count {
                 let label = parser.button_label(i);
-                assert!(!label.is_empty(), "Model {:?}: button {} has empty label", model, i);
+                assert!(
+                    !label.is_empty(),
+                    "Model {:?}: button {} has empty label",
+                    model,
+                    i
+                );
 
                 match model {
                     StreamDeckModel::Pedal => {
-                        assert!(label.contains("Pedal"), "Pedal button {} should have 'Pedal' in label", i);
+                        assert!(
+                            label.contains("Pedal"),
+                            "Pedal button {} should have 'Pedal' in label",
+                            i
+                        );
                     }
                     _ => {
-                        assert!(label.contains("Button") || label.contains("R"), "Button {} label should contain 'Button' or 'R'", i);
+                        assert!(
+                            label.contains("Button") || label.contains("R"),
+                            "Button {} label should contain 'Button' or 'R'",
+                            i
+                        );
                     }
                 }
             }

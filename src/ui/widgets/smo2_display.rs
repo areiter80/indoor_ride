@@ -313,8 +313,10 @@ impl<'a> SmO2Display<'a> {
 
             if points.len() >= 2 {
                 for window in points.windows(2) {
-                    painter
-                        .line_segment([window[0], window[1]], Stroke::new(2.0, self.smo2_color()));
+                    painter.line_segment(
+                        [window[0], window[1]],
+                        Stroke::new(2.0_f32, self.smo2_color()),
+                    );
                 }
             }
         }

@@ -3,7 +3,7 @@
 //! T009-3.3: Visual indicator showing connection quality with signal bars,
 //! color coding (green/yellow/red), and tooltip with details.
 
-use egui::{Color32, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
+use egui::{Color32, Pos2, Rect, RichText, Sense, Ui, Vec2};
 
 use crate::sensors::quality::{QualityLevel, QualityStats};
 
@@ -22,22 +22,22 @@ impl QualityColors {
     fn for_level(level: QualityLevel) -> Self {
         match level {
             QualityLevel::Excellent => Self {
-                bar: Color32::from_rgb(52, 168, 83),     // Green
+                bar: Color32::from_rgb(52, 168, 83), // Green
                 inactive: Color32::from_rgb(40, 60, 45),
                 text: Color32::from_rgb(140, 220, 160),
             },
             QualityLevel::Good => Self {
-                bar: Color32::from_rgb(102, 187, 106),   // Light green
+                bar: Color32::from_rgb(102, 187, 106), // Light green
                 inactive: Color32::from_rgb(45, 60, 48),
                 text: Color32::from_rgb(160, 220, 170),
             },
             QualityLevel::Fair => Self {
-                bar: Color32::from_rgb(251, 188, 4),     // Yellow/amber
+                bar: Color32::from_rgb(251, 188, 4), // Yellow/amber
                 inactive: Color32::from_rgb(70, 60, 35),
                 text: Color32::from_rgb(255, 210, 100),
             },
             QualityLevel::Poor => Self {
-                bar: Color32::from_rgb(234, 67, 53),     // Red
+                bar: Color32::from_rgb(234, 67, 53), // Red
                 inactive: Color32::from_rgb(70, 40, 38),
                 text: Color32::from_rgb(255, 150, 140),
             },
@@ -202,7 +202,10 @@ impl ConnectionQualityIndicator {
         if let Some(level) = self.override_level {
             return level;
         }
-        self.stats.as_ref().map(|s| s.level).unwrap_or(QualityLevel::Poor)
+        self.stats
+            .as_ref()
+            .map(|s| s.level)
+            .unwrap_or(QualityLevel::Poor)
     }
 
     /// Show the connection quality indicator.
@@ -211,7 +214,8 @@ impl ConnectionQualityIndicator {
         let quality_level = self.get_quality_level();
 
         // Calculate widget dimensions
-        let total_bar_width = (self.config.bar_width + self.config.bar_spacing) * 4.0 - self.config.bar_spacing;
+        let total_bar_width =
+            (self.config.bar_width + self.config.bar_spacing) * 4.0 - self.config.bar_spacing;
         let widget_height = self.config.max_bar_height;
 
         let widget_size = if self.label.is_some() {
@@ -280,17 +284,17 @@ impl ConnectionQualityIndicator {
         let should_pulse = self.config.animate_degraded && level == QualityLevel::Poor;
         let alpha_modifier = if should_pulse {
             let time = ui.ctx().input(|i| i.time);
-            let pulse = ((time * 2.5).sin() * 0.3 + 0.7) as f32;
-            pulse
+
+            ((time * 2.5).sin() * 0.3 + 0.7) as f32
         } else {
             1.0
         };
 
-        for i in 0..4 {
+        for (i, &bar_height_ratio) in bar_heights.iter().enumerate() {
             let bar_index = i as u8;
             let is_active = bar_index < active_bars;
 
-            let bar_height = bar_heights[i] * self.config.max_bar_height;
+            let bar_height = bar_height_ratio * self.config.max_bar_height;
 
             // Calculate bar position (left to right)
             let bar_x = rect.min.x + (self.config.bar_width + self.config.bar_spacing) * i as f32;
@@ -305,10 +309,7 @@ impl ConnectionQualityIndicator {
             let bar_color = if is_active {
                 if alpha_modifier < 1.0 {
                     // Apply pulse animation
-                    let Color32 {
-                        r, g, b, a,
-                    } = colors.bar;
-                    Color32::from_rgba_unmultiplied(r, g, b, (a as f32 * alpha_modifier) as u8)
+                    colors.bar.gamma_multiply(alpha_modifier)
                 } else {
                     colors.bar
                 }
@@ -340,7 +341,9 @@ impl ConnectionQualityIndicator {
         let colors = QualityColors::for_level(stats.level);
         ui.horizontal(|ui| {
             ui.label(format_signal_bars(stats.signal_bars));
-            ui.label(RichText::new(format!("{} ({}%)", stats.level, stats.score)).color(colors.text));
+            ui.label(
+                RichText::new(format!("{} ({}%)", stats.level, stats.score)).color(colors.text),
+            );
         });
 
         ui.add_space(4.0);
@@ -369,7 +372,10 @@ impl ConnectionQualityIndicator {
                 } else {
                     Color32::GRAY
                 };
-                ui.label(RichText::new(format!("{:.1}%", stats.metrics.packet_loss_rate)).color(loss_color));
+                ui.label(
+                    RichText::new(format!("{:.1}%", stats.metrics.packet_loss_rate))
+                        .color(loss_color),
+                );
             });
         }
 
@@ -406,9 +412,21 @@ impl ConnectionQualityIndicator {
         ui.add_space(4.0);
         let uptime_secs = stats.uptime.as_secs();
         if uptime_secs >= 60 {
-            ui.label(RichText::new(format!("Monitoring: {}m {}s", uptime_secs / 60, uptime_secs % 60)).weak().small());
+            ui.label(
+                RichText::new(format!(
+                    "Monitoring: {}m {}s",
+                    uptime_secs / 60,
+                    uptime_secs % 60
+                ))
+                .weak()
+                .small(),
+            );
         } else {
-            ui.label(RichText::new(format!("Monitoring: {}s", uptime_secs)).weak().small());
+            ui.label(
+                RichText::new(format!("Monitoring: {}s", uptime_secs))
+                    .weak()
+                    .small(),
+            );
         }
     }
 }
@@ -464,7 +482,10 @@ impl CompactConnectionQualityIndicator {
 
     /// Get the effective quality level.
     fn get_quality_level(&self) -> QualityLevel {
-        self.stats.as_ref().map(|s| s.level).unwrap_or(QualityLevel::Poor)
+        self.stats
+            .as_ref()
+            .map(|s| s.level)
+            .unwrap_or(QualityLevel::Poor)
     }
 
     /// Show the compact indicator.
@@ -483,18 +504,20 @@ impl CompactConnectionQualityIndicator {
             let bar_spacing = 1.0;
             let bar_heights = [0.3, 0.5, 0.75, 1.0];
 
-            for i in 0..4 {
+            for (i, &bar_height_ratio) in bar_heights.iter().enumerate() {
                 let is_active = (i as u8) < signal_bars;
-                let bar_height = bar_heights[i] * size.y;
+                let bar_height = bar_height_ratio * size.y;
                 let bar_x = rect.min.x + (bar_width + bar_spacing) * i as f32;
                 let bar_y = rect.max.y - bar_height;
 
-                let bar_rect = Rect::from_min_size(
-                    Pos2::new(bar_x, bar_y),
-                    Vec2::new(bar_width, bar_height),
-                );
+                let bar_rect =
+                    Rect::from_min_size(Pos2::new(bar_x, bar_y), Vec2::new(bar_width, bar_height));
 
-                let bar_color = if is_active { colors.bar } else { colors.inactive };
+                let bar_color = if is_active {
+                    colors.bar
+                } else {
+                    colors.inactive
+                };
                 painter.rect_filled(bar_rect, 0.5, bar_color);
             }
         }
@@ -556,20 +579,19 @@ fn format_signal_bars(bars: u8) -> String {
 /// Get a color based on RSSI value.
 fn rssi_to_color(rssi: i16) -> Color32 {
     if rssi >= -50 {
-        Color32::from_rgb(52, 168, 83)     // Excellent - green
+        Color32::from_rgb(52, 168, 83) // Excellent - green
     } else if rssi >= -70 {
-        Color32::from_rgb(102, 187, 106)   // Good - light green
+        Color32::from_rgb(102, 187, 106) // Good - light green
     } else if rssi >= -85 {
-        Color32::from_rgb(251, 188, 4)     // Fair - yellow
+        Color32::from_rgb(251, 188, 4) // Fair - yellow
     } else {
-        Color32::from_rgb(234, 67, 53)     // Poor - red
+        Color32::from_rgb(234, 67, 53) // Poor - red
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
 
     #[test]
     fn test_quality_colors_for_levels() {
@@ -641,8 +663,7 @@ mod tests {
 
     #[test]
     fn test_compact_indicator() {
-        let compact = CompactConnectionQualityIndicator::new()
-            .with_bars(2);
+        let compact = CompactConnectionQualityIndicator::new().with_bars(2);
 
         assert_eq!(compact.get_signal_bars(), 2);
         assert_eq!(compact.get_quality_level(), QualityLevel::Poor); // Default when no stats

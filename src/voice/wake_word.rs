@@ -44,7 +44,7 @@
 //! }
 //! ```
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 /// Default active listening duration after wake word detection (5 seconds).
 pub const DEFAULT_ACTIVE_LISTENING_DURATION_MS: u64 = 5000;
@@ -148,20 +148,15 @@ impl WakeWordConfig {
 }
 
 /// State of the wake word detector.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum WakeWordState {
     /// Waiting for wake word (not actively listening for commands).
+    #[default]
     Dormant,
     /// Wake word detected, actively listening for commands.
     Active,
     /// Wake word detection is disabled.
     Disabled,
-}
-
-impl Default for WakeWordState {
-    fn default() -> Self {
-        Self::Dormant
-    }
 }
 
 impl std::fmt::Display for WakeWordState {
@@ -281,11 +276,7 @@ impl WakeWordDetector {
 
         self.active_since.map(|since| {
             let elapsed = since.elapsed().as_millis() as u64;
-            if elapsed >= self.config.active_duration_ms {
-                0
-            } else {
-                self.config.active_duration_ms - elapsed
-            }
+            self.config.active_duration_ms.saturating_sub(elapsed)
         })
     }
 
@@ -557,9 +548,7 @@ fn levenshtein_distance(a: &str, b: &str) -> usize {
             } else {
                 1
             };
-            curr[j] = (prev[j] + 1)
-                .min(curr[j - 1] + 1)
-                .min(prev[j - 1] + cost);
+            curr[j] = (prev[j] + 1).min(curr[j - 1] + 1).min(prev[j - 1] + cost);
         }
         std::mem::swap(&mut prev, &mut curr);
     }
@@ -579,10 +568,7 @@ fn sliding_word_windows(text: &str, window_size: usize) -> Vec<String> {
         return vec![text.to_string()];
     }
 
-    words
-        .windows(window_size)
-        .map(|w| w.join(" "))
-        .collect()
+    words.windows(window_size).map(|w| w.join(" ")).collect()
 }
 
 /// Grammar entries for wake word recognition.
@@ -607,7 +593,10 @@ mod tests {
     #[test]
     fn test_config_default() {
         let config = WakeWordConfig::default();
-        assert_eq!(config.active_duration_ms, DEFAULT_ACTIVE_LISTENING_DURATION_MS);
+        assert_eq!(
+            config.active_duration_ms,
+            DEFAULT_ACTIVE_LISTENING_DURATION_MS
+        );
         assert!(config.enabled);
         assert!(config.custom_phrases.is_empty());
         assert_eq!(config.min_similarity, WAKE_WORD_MIN_SIMILARITY);
@@ -868,8 +857,8 @@ mod tests {
 
         // Close misspelling should match
         let event = detector.process_text("hey rast ride"); // 'u' -> 'a' typo
-        // This should match if similarity is above threshold
-        // The exact behavior depends on the threshold
+                                                            // This should match if similarity is above threshold
+                                                            // The exact behavior depends on the threshold
         if event.is_some() {
             assert!(detector.is_active());
         }

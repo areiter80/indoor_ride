@@ -433,8 +433,8 @@ async fn test_connection_test_unreachable_broker() {
 
     // Should fail with timeout or connection error
     assert!(!result.success);
-    // Duration should be recorded
-    assert!(result.duration_ms > 0);
+    // Should give up within the configured timeout (a refused connection can take <1ms)
+    assert!(result.duration_ms <= 1_500);
 }
 
 /// Test that test_mqtt_connection() handles invalid port gracefully.
@@ -451,7 +451,8 @@ async fn test_connection_test_invalid_port() {
     let result = test_mqtt_connection(&config).await;
 
     assert!(!result.success);
-    assert!(result.duration_ms > 0);
+    // A refused local connection can fail in under 1ms; just check the timeout held
+    assert!(result.duration_ms <= 1_500);
 }
 
 /// Test client connection state initialization.

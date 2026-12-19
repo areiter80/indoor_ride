@@ -334,7 +334,7 @@ impl DefaultAudioEngine {
     /// Get a shared reference to the TTS provider (Arc clone)
     ///
     /// Use this when you need to store or pass the TTS provider to other
-    /// components that require Arc<ThreadSafeTtsProvider>.
+    /// components that require `Arc<ThreadSafeTtsProvider>`.
     pub fn tts_provider_arc(&self) -> Arc<ThreadSafeTtsProvider> {
         Arc::clone(&self.tts_provider)
     }
@@ -347,7 +347,7 @@ impl DefaultAudioEngine {
     /// Get a shared reference to the audio backend (Arc clone)
     ///
     /// Use this when you need to store or pass the audio backend to other
-    /// components that require Arc<RodioAudioBackend>.
+    /// components that require `Arc<RodioAudioBackend>`.
     pub fn audio_backend_arc(&self) -> Arc<RodioAudioBackend> {
         Arc::clone(&self.audio_backend)
     }
@@ -425,6 +425,7 @@ impl DefaultAudioEngine {
     }
 
     /// Get the highest priority item in the queue without removing it
+    #[allow(dead_code)]
     fn peek_highest_priority(&self) -> Option<AudioPriority> {
         let queue = self.queue.lock().unwrap();
         queue.peek().map(|entry| entry.item.priority)
@@ -439,11 +440,7 @@ impl DefaultAudioEngine {
             if entry.item.is_expired() {
                 let age_ms = entry.item.age_ms();
                 let type_desc = entry.item.type_description();
-                tracing::debug!(
-                    "Audio item expired after {}ms: {}",
-                    age_ms,
-                    type_desc
-                );
+                tracing::debug!("Audio item expired after {}ms: {}", age_ms, type_desc);
                 self.expired_count.fetch_add(1, Ordering::Relaxed);
 
                 // Emit expired event
@@ -463,7 +460,7 @@ impl DefaultAudioEngine {
     /// Clean up expired items from the queue and return the count
     fn cleanup_expired_items(&self) -> usize {
         let mut queue = self.queue.lock().unwrap();
-        let original_len = queue.len();
+        let _original_len = queue.len();
 
         // Collect non-expired items
         let entries: Vec<QueueEntry> = queue.drain().collect();
@@ -473,11 +470,7 @@ impl DefaultAudioEngine {
             if entry.item.is_expired() {
                 let age_ms = entry.item.age_ms();
                 let type_desc = entry.item.type_description();
-                tracing::debug!(
-                    "Cleanup: expired item after {}ms: {}",
-                    age_ms,
-                    type_desc
-                );
+                tracing::debug!("Cleanup: expired item after {}ms: {}", age_ms, type_desc);
                 expired_count += 1;
                 self.expired_count.fetch_add(1, Ordering::Relaxed);
 
@@ -557,10 +550,7 @@ impl DefaultAudioEngine {
             // Drop low-priority items when under pressure
             if entry.item.priority == AudioPriority::Low {
                 let type_desc = entry.item.type_description();
-                tracing::debug!(
-                    "Queue pressure: dropping low-priority item: {}",
-                    type_desc
-                );
+                tracing::debug!("Queue pressure: dropping low-priority item: {}", type_desc);
                 dropped_count += 1;
                 self.dropped_count.fetch_add(1, Ordering::Relaxed);
 
@@ -649,7 +639,8 @@ impl DefaultAudioEngine {
                 let gap_duration = Duration::from_millis(timing_config.min_audio_gap_ms);
 
                 // Calculate remaining wait time
-                if let Some(last_end) = *self.last_playback_end.lock().unwrap() {
+                let last_end = *self.last_playback_end.lock().unwrap();
+                if let Some(last_end) = last_end {
                     let elapsed = last_end.elapsed();
                     if elapsed < gap_duration {
                         let remaining = gap_duration - elapsed;
@@ -975,11 +966,9 @@ impl AudioEngine for DefaultAudioEngine {
 
         // Spawn blocking task since rodio operations are blocking
         let backend = Arc::clone(&self.audio_backend);
-        let result = tokio::task::spawn_blocking(move || {
-            backend.play_tone(frequency, duration)
-        })
-        .await
-        .map_err(|e| AudioError::PlaybackFailed(format!("Task join error: {}", e)))?;
+        let result = tokio::task::spawn_blocking(move || backend.play_tone(frequency, duration))
+            .await
+            .map_err(|e| AudioError::PlaybackFailed(format!("Task join error: {}", e)))?;
 
         // Convert backend error to audio error
         if let Err(e) = result {
@@ -1243,7 +1232,11 @@ impl AudioEngine for DefaultAudioEngine {
                 }
             }
         };
-        tracing::debug!("Category {:?} mute toggled to: {}", category, new_mute_state);
+        tracing::debug!(
+            "Category {:?} mute toggled to: {}",
+            category,
+            new_mute_state
+        );
         new_mute_state
     }
 

@@ -750,7 +750,7 @@ async fn test_fallback_to_stale_cache_on_api_failure() {
 
     Mock::given(method("GET"))
         .and(path("/data/2.5/weather"))
-        .respond_with(ResponseTemplate::new(200).set_body_string(response_body))
+        .respond_with(ResponseTemplate::new(200).set_body_string(response_body.clone()))
         .up_to_n_times(1)
         .mount(&mock_server)
         .await;
@@ -1075,7 +1075,7 @@ async fn test_fallback_returns_cached_data_on_network_timeout() {
 
     Mock::given(method("GET"))
         .and(path("/data/2.5/weather"))
-        .respond_with(ResponseTemplate::new(200).set_body_string(response_body))
+        .respond_with(ResponseTemplate::new(200).set_body_string(response_body.clone()))
         .up_to_n_times(1)
         .mount(&mock_server)
         .await;
@@ -1403,6 +1403,7 @@ async fn test_override_takes_precedence_over_api_response() {
 
     // Configure with override enabled
     let config = WeatherConfig {
+        city_name: None,
         enabled: true,
         api_key_configured: true,
         latitude: 51.5074,
@@ -1457,6 +1458,7 @@ async fn test_override_takes_precedence_over_cached_data() {
 
     // First, configure without override and fetch to populate cache
     let config_no_override = WeatherConfig {
+        city_name: None,
         enabled: true,
         api_key_configured: true,
         latitude: 51.5074,
@@ -1477,6 +1479,7 @@ async fn test_override_takes_precedence_over_cached_data() {
 
     // Now enable override
     let config_with_override = WeatherConfig {
+        city_name: None,
         enabled: true,
         api_key_configured: true,
         latitude: 51.5074,
@@ -1517,6 +1520,7 @@ async fn test_override_works_when_api_unavailable() {
 
     // Configure with override enabled
     let config = WeatherConfig {
+        city_name: None,
         enabled: true,
         api_key_configured: true,
         latitude: 51.5074,
@@ -1568,6 +1572,7 @@ async fn test_disabled_override_falls_through_to_api() {
 
     // Configure with override DISABLED but values set
     let config = WeatherConfig {
+        city_name: None,
         enabled: true,
         api_key_configured: true,
         latitude: 51.5074,
@@ -1622,6 +1627,7 @@ async fn test_override_without_condition_falls_through_to_api() {
 
     // Configure with override enabled but NO condition set
     let config = WeatherConfig {
+        city_name: None,
         enabled: true,
         api_key_configured: true,
         latitude: 51.5074,
@@ -1680,6 +1686,7 @@ async fn test_override_all_weather_conditions() {
         let provider = OpenWeatherMapProvider::with_base_url(mock_server.uri());
 
         let config = WeatherConfig {
+            city_name: None,
             enabled: true,
             api_key_configured: true,
             latitude: 51.5074,
@@ -1720,6 +1727,7 @@ async fn test_override_with_imperial_units() {
     let provider = OpenWeatherMapProvider::with_base_url(mock_server.uri());
 
     let config = WeatherConfig {
+        city_name: None,
         enabled: true,
         api_key_configured: true,
         latitude: 40.7128,
@@ -1756,6 +1764,7 @@ async fn test_override_without_temperature_uses_default() {
     let provider = OpenWeatherMapProvider::with_base_url(mock_server.uri());
 
     let config = WeatherConfig {
+        city_name: None,
         enabled: true,
         api_key_configured: true,
         latitude: 51.5074,

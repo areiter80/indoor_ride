@@ -308,7 +308,7 @@ impl Default for AccessibilitySettings {
             high_contrast: false,
             screen_reader_enabled: false,
             voice_control_enabled: false,
-            voice_activation: VoiceActivation::Off,
+            voice_activation: VoiceActivation::WakeWord,
             focus_indicator: FocusIndicatorStyle::Standard,
             reduce_motion: false,
         }
@@ -664,6 +664,9 @@ pub struct AppConfig {
     /// T012: MQTT smart fan control settings
     #[serde(default)]
     pub mqtt: MqttConfig,
+    /// Extended user preferences (theme, accessibility, voice control)
+    #[serde(default)]
+    pub preferences: UserPreferences,
 }
 
 impl Default for AppConfig {
@@ -678,6 +681,7 @@ impl Default for AppConfig {
             daemon: DaemonSettings::default(),
             companion: CompanionConfig::default(),
             mqtt: MqttConfig::default(),
+            preferences: UserPreferences::default(),
         }
     }
 }
@@ -736,6 +740,10 @@ pub enum MetricType {
     HeartRate,
     /// Cadence
     Cadence,
+    /// 3-second cadence average
+    Cadence3s,
+    /// 10-second cadence average
+    Cadence10s,
     /// Speed
     Speed,
     /// Distance
@@ -765,6 +773,8 @@ impl std::fmt::Display for MetricType {
             MetricType::Power3s => write!(f, "3s Power"),
             MetricType::HeartRate => write!(f, "Heart Rate"),
             MetricType::Cadence => write!(f, "Cadence"),
+            MetricType::Cadence3s => write!(f, "3s Cadence"),
+            MetricType::Cadence10s => write!(f, "10s Cadence"),
             MetricType::Speed => write!(f, "Speed"),
             MetricType::Distance => write!(f, "Distance"),
             MetricType::Duration => write!(f, "Duration"),
@@ -1264,7 +1274,10 @@ impl Default for VoiceControlSettings {
 impl VoiceControlSettings {
     /// Create new voice control settings.
     pub fn new(enabled: bool, activation: VoiceActivation) -> Self {
-        Self { enabled, activation }
+        Self {
+            enabled,
+            activation,
+        }
     }
 
     /// Check if voice control is active (enabled and not Off).
@@ -1931,7 +1944,8 @@ mod tests {
             reduce_motion = false
         "#;
 
-        let settings: AccessibilitySettings = toml::from_str(toml_str).expect("Failed to deserialize");
+        let settings: AccessibilitySettings =
+            toml::from_str(toml_str).expect("Failed to deserialize");
         assert!(settings.voice_control_enabled);
         assert_eq!(settings.voice_activation, VoiceActivation::PushToTalk);
     }
