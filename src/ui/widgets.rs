@@ -1,7 +1,10 @@
 //! Small building blocks the screens share, so the same role looks the same everywhere.
 //! They only build what egui paints; each screen keeps its own click handling.
 
-use egui::{Button, RichText, Ui, WidgetText};
+use egui::{
+    Align, Button, Id, Response, RichText, Sense, StrokeKind, TextStyle, TextWrapMode, Ui,
+    WidgetInfo, WidgetText, WidgetType,
+};
 
 use crate::ui::theme;
 
@@ -134,6 +137,102 @@ pub fn middle_label(ui: &mut Ui, text: &str) -> egui::Response {
     } else {
         response
     }
+}
+
+/// Up and Down move from row to row while one of `rows` (ids in the order shown) has
+/// the keyboard focus, in place of egui's own arrow keys, which can jump out of the
+/// list. Returns the row moved to; the app chooses it when it gains the focus.
+pub fn arrow_keys_in_list(ui: &Ui, rows: &[Id]) -> Option<usize> {
+    let focused = ui.memory(|m| m.focused())?;
+    let at = rows.iter().position(|&id| id == focused)?;
+    let up = ui.input(|i| i.key_pressed(egui::Key::ArrowUp));
+    let down = ui.input(|i| i.key_pressed(egui::Key::ArrowDown));
+    let to = match (up, down) {
+        (true, false) => at.checked_sub(1)?,
+        (false, true) => (at + 1 < rows.len()).then_some(at + 1)?,
+        _ => return None,
+    };
+    ui.memory_mut(|m| {
+        m.move_focus(egui::FocusDirection::None);
+        m.request_focus(rows[to]);
+    });
+    Some(to)
+}
+
+/// One cell of a [`table_row`]: its text, width and where the text sits in it.
+pub struct Cell {
+    pub text: WidgetText,
+    pub width: f32,
+    pub align: Align,
+}
+
+impl Cell {
+    pub fn new(text: impl Into<WidgetText>, width: f32, align: Align) -> Self {
+        Self {
+            text: text.into(),
+            width,
+            align,
+        }
+    }
+}
+
+/// A table row that is one widget, so Tab and the arrow keys move row by row and a screen
+/// reader reads `name` for the whole row. Click, Space or Enter choose it; the response
+/// also tells a double-click. Text too long for its cell is cut short with "…".
+pub fn table_row(ui: &mut Ui, id: Id, selected: bool, cells: Vec<Cell>, name: &str) -> Response {
+    let spacing = ui.spacing().item_spacing.x;
+    let height = ui.spacing().interact_size.y;
+    let gaps = cells.len().saturating_sub(1) as f32 * spacing;
+    let width = cells.iter().map(|cell| cell.width).sum::<f32>() + gaps;
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), Sense::hover());
+    let response = ui.interact(rect, id, Sense::click());
+    if response.gained_focus() {
+        response.scroll_to_me(None);
+    }
+    if ui.is_rect_visible(rect) {
+        let visuals = ui.style().interact_selectable(&response, selected);
+        let painter = ui.painter();
+        if selected || response.hovered() || response.has_focus() {
+            painter.rect(
+                rect.expand(visuals.expansion),
+                visuals.corner_radius,
+                visuals.weak_bg_fill,
+                visuals.bg_stroke,
+                StrokeKind::Inside,
+            );
+        }
+        if response.has_focus() {
+            painter.rect_stroke(
+                rect,
+                visuals.corner_radius,
+                ui.visuals().selection.stroke,
+                StrokeKind::Inside,
+            );
+        }
+        let pad = ui.spacing().button_padding.x;
+        let mut x = rect.left();
+        for cell in cells {
+            let galley = cell.text.into_galley(
+                ui,
+                Some(TextWrapMode::Truncate),
+                (cell.width - 2.0 * pad).max(0.0),
+                TextStyle::Button,
+            );
+            let left = match cell.align {
+                Align::Min => x + pad,
+                Align::Center => x + (cell.width - galley.size().x) / 2.0,
+                Align::Max => x + cell.width - pad - galley.size().x,
+            };
+            let top = rect.center().y - galley.size().y / 2.0;
+            ui.painter()
+                .galley(egui::pos2(left, top), galley, visuals.text_color());
+            x += cell.width + spacing;
+        }
+    }
+    let enabled = ui.is_enabled();
+    response
+        .widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, enabled, selected, name));
+    response
 }
 
 #[cfg(test)]

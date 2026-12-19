@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 
-use egui::{Button, ComboBox, DragValue, RichText, ScrollArea, TextEdit, Ui};
+use egui::{Align, Button, ComboBox, DragValue, RichText, ScrollArea, TextEdit, Ui};
 
 use crate::metrics::workout_stats::{Tag, WorkoutStats, ZoneBounds, ZONE_NAMES};
 use crate::storage::data_folder::WorkoutFile;
@@ -15,7 +15,8 @@ use crate::storage::workout_files::{ImportReport, LoadedWorkout};
 use crate::sync::intervals::PlannedWorkout;
 use crate::ui::chart::workout_chart;
 use crate::ui::widgets::{
-    accessible_name, error_text, heading, heading_role, primary_button, warning_text,
+    accessible_name, arrow_keys_in_list, error_text, heading, heading_role, primary_button,
+    table_row, warning_text, Cell,
 };
 use crate::workouts::limits::HighStep;
 use crate::workouts::search::{
@@ -548,43 +549,46 @@ impl WorkoutLibraryScreen {
             }
         });
         ui.separator();
+        // Every row is drawn, so the arrow keys can move past the ones in view.
+        let marker_width = 24.0;
+        let mut action = None;
+        let row_id = |relative: &str| egui::Id::new(("workout row", relative.to_string()));
+        let ids: Vec<egui::Id> = shown
+            .iter()
+            .map(|&index| row_id(&self.workouts[index].relative))
+            .collect();
+        arrow_keys_in_list(ui, &ids);
         ScrollArea::vertical()
             .id_salt("workout list")
             .auto_shrink([false, false])
-            .show_rows(ui, height, shown.len(), |ui, range| {
-                for &index in &shown[range] {
+            .show(ui, |ui| {
+                for &index in &shown {
                     let loaded = &self.workouts[index];
                     let selected = self.selected.as_deref() == Some(loaded.relative.as_str());
-                    let mut clicked = false;
-                    ui.horizontal(|ui| {
-                        let (name, marker, hover) = name_cell(loaded, ui.visuals());
-                        let response = ui.add_sized(
-                            [name_width, height],
-                            Button::selectable(selected, name)
-                                .right_text(marker)
-                                .truncate(),
-                        );
-                        clicked |= response.clicked();
-                        response.on_hover_text(hover);
-                        let cells = number_cells(loaded.stats.as_ref());
-                        let workout = loaded
-                            .workout
-                            .as_ref()
-                            .map_or(loaded.relative.as_str(), |w| w.name.as_str());
-                        for ((_, column, width), text) in NUMBER_COLUMNS.iter().zip(cells) {
-                            // A screen reader can't see the header above the cell.
-                            let name = format!("{workout}, {column}: {text}");
-                            let cell =
-                                ui.add_sized([*width, height], Button::selectable(selected, text));
-                            clicked |= accessible_name(cell, name).clicked();
-                        }
-                    });
-                    if clicked {
+                    let (name, marker, hover) = name_cell(loaded, ui.visuals());
+                    let numbers = number_cells(loaded.stats.as_ref());
+                    let spoken = row_name(loaded, &numbers);
+                    let mut cells = vec![
+                        Cell::new(name, name_width - marker_width - spacing, Align::Min),
+                        Cell::new(marker, marker_width, Align::Max),
+                    ];
+                    for ((_, _, width), text) in NUMBER_COLUMNS.iter().zip(numbers) {
+                        cells.push(Cell::new(text, *width, Align::Center));
+                    }
+                    let id = row_id(&loaded.relative);
+                    let row = table_row(ui, id, selected, cells, &spoken).on_hover_text(hover);
+                    if row.clicked() || row.gained_focus() {
                         self.selected = Some(loaded.relative.clone());
+                    }
+                    // A double-click rides it, as "Ride in ERG" does.
+                    if row.double_clicked() && self.trainer_connected {
+                        if let Ok(workout) = &loaded.workout {
+                            action = Some(LibraryAction::Ride(workout.clone()));
+                        }
                     }
                 }
             });
-        None
+        action
     }
 
     /// The chosen workout: what it is, its steps, its flags, and Ride.
@@ -739,6 +743,22 @@ fn name_cell(loaded: &LoadedWorkout, visuals: &egui::Visuals) -> (RichText, Rich
             format!("Can't be used: {error}"),
         ),
     }
+}
+
+/// What a screen reader says for a row: the name, any flag, and each number with its
+/// column.
+fn row_name(loaded: &LoadedWorkout, numbers: &[String; 5]) -> String {
+    let mut spoken = match &loaded.workout {
+        Ok(workout) if loaded.high_steps.is_empty() => workout.name.clone(),
+        Ok(workout) => format!("{}, goes above the steady max", workout.name),
+        Err(_) => format!("{}, can't be used", loaded.relative),
+    };
+    for ((_, column, _), text) in NUMBER_COLUMNS.iter().zip(numbers) {
+        if !text.is_empty() {
+            spoken.push_str(&format!(", {column} {text}"));
+        }
+    }
+    spoken
 }
 
 /// Time, TSS, IF, NP and tag as the table shows them; blank where there's nothing.
@@ -909,6 +929,160 @@ pub(super) fn plural<'a>(n: usize, one: &'a str, many: &'a str) -> &'a str {
 
 #[cfg(test)]
 mod tests {
+    /// The screen in one egui context, a frame at a time.
+    struct Harness {
+        ctx: egui::Context,
+        frame: u32,
+    }
+
+    impl Harness {
+        fn new() -> Self {
+            let ctx = egui::Context::default();
+            crate::ui::theme::install(&ctx);
+            Self { ctx, frame: 0 }
+        }
+
+        /// One frame with these input events: the action, and the chosen workout after it.
+        fn step(
+            &mut self,
+            screen: &mut WorkoutLibraryScreen,
+            events: Vec<egui::Event>,
+        ) -> (Option<LibraryAction>, Option<String>) {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 800.0),
+                )),
+                time: Some(f64::from(self.frame) * 0.05),
+                events,
+                ..Default::default()
+            };
+            self.frame += 1;
+            let mut action = LibraryAction::None;
+            let _ = self.ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| action = screen.show(ui));
+            });
+            let action = (!matches!(action, LibraryAction::None)).then_some(action);
+            (action, screen.selected.clone())
+        }
+    }
+
+    /// Where a row's name is drawn, found in a first frame.
+    fn name_position(screen: &mut WorkoutLibraryScreen, name: &str) -> egui::Pos2 {
+        let ctx = egui::Context::default();
+        crate::ui::theme::install(&ctx);
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1280.0, 800.0),
+            )),
+            ..Default::default()
+        };
+        let output = ctx.run(input, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                screen.show(ui);
+            });
+        });
+        output
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) if text.galley.text() == name => {
+                    Some(text.visual_bounding_rect().center())
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("{name} isn't drawn"))
+    }
+
+    fn click_at(pos: egui::Pos2) -> Vec<egui::Event> {
+        let button = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        vec![egui::Event::PointerMoved(pos), button(true), button(false)]
+    }
+
+    fn key(key: egui::Key) -> Vec<egui::Event> {
+        vec![egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }]
+    }
+
+    #[test]
+    fn a_double_click_rides_the_workout_in_erg() {
+        let mut screen = screen();
+        let at = name_position(&mut screen, "Sprints");
+        let mut ui = Harness::new();
+        ui.step(&mut screen, vec![]);
+        // The first click chooses it; the second, soon after, rides it.
+        let (action, selected) = ui.step(&mut screen, click_at(at));
+        assert!(action.is_none(), "{action:?}");
+        assert_eq!(selected.as_deref(), Some("tr/Sprints.txt"));
+        ui.step(&mut screen, vec![]);
+        let (action, _) = ui.step(&mut screen, click_at(at));
+        assert!(
+            matches!(&action, Some(LibraryAction::Ride(w)) if w.name == "Sprints"),
+            "{action:?}"
+        );
+    }
+
+    fn double_click_actions(screen: &mut WorkoutLibraryScreen, name: &str) -> Vec<LibraryAction> {
+        let at = name_position(screen, name);
+        let mut ui = Harness::new();
+        [vec![], click_at(at), vec![], click_at(at), vec![]]
+            .into_iter()
+            .filter_map(|events| ui.step(screen, events).0)
+            .collect()
+    }
+
+    #[test]
+    fn a_double_click_without_a_trainer_only_chooses() {
+        let mut screen = screen();
+        screen.trainer_connected = false;
+        let actions = double_click_actions(&mut screen, "Sprints");
+        assert!(actions.is_empty(), "{actions:?}");
+        assert_eq!(screen.selected.as_deref(), Some("tr/Sprints.txt"));
+    }
+
+    #[test]
+    fn a_double_click_on_a_broken_file_does_nothing() {
+        let mut screen = screen();
+        let actions = double_click_actions(&mut screen, "broken.txt");
+        assert!(actions.is_empty(), "{actions:?}");
+    }
+
+    #[test]
+    fn tab_reaches_the_rows_and_the_arrows_move_row_by_row() {
+        let mut screen = screen();
+        let mut ui = Harness::new();
+        ui.step(&mut screen, vec![]);
+        let mut first = None;
+        for _ in 0..40 {
+            first = ui.step(&mut screen, key(egui::Key::Tab)).1;
+            if first.is_some() {
+                break;
+            }
+        }
+        let first = first.expect("Tab never reached a row");
+        // egui moves the focus at the end of the frame the key came in.
+        ui.step(&mut screen, key(egui::Key::ArrowDown));
+        let below = ui.step(&mut screen, vec![]).1.unwrap();
+        assert_ne!(first, below, "ArrowDown didn't move to the next row");
+        ui.step(&mut screen, key(egui::Key::ArrowUp));
+        let (_, back) = ui.step(&mut screen, vec![]);
+        assert_eq!(back.as_deref(), Some(first.as_str()));
+        // Tabbing onto a row and moving with the arrows never rides it.
+        let (action, _) = ui.step(&mut screen, key(egui::Key::Space));
+        assert!(action.is_none(), "{action:?}");
+    }
+
     #[test]
     fn the_list_is_half_the_screen_unless_its_table_needs_more() {
         let spacing = 8.0;
