@@ -6,6 +6,7 @@
 use egui::{RichText, Ui, Vec2};
 
 use super::Screen;
+use crate::ui::widgets::{heading_role, primary_button};
 
 /// The FTP note at the top of Home.
 #[derive(Debug, Clone, PartialEq)]
@@ -41,12 +42,9 @@ impl HomeScreen {
         ui.vertical_centered(|ui| {
             ui.add_space(40.0);
 
-            // Title
-            ui.label(RichText::new("Indoor Ride").size(48.0).strong());
-            ui.add_space(8.0);
-            ui.label(RichText::new("Indoor Cycling Training").size(18.0).weak());
+            heading_role(&ui.label(RichText::new("Indoor Ride").size(32.0).strong()));
 
-            ui.add_space(24.0);
+            ui.add_space(16.0);
             if let Some(banner) = ftp {
                 action = show_banner(ui, banner);
             }
@@ -58,7 +56,7 @@ impl HomeScreen {
             if ui
                 .add_sized(
                     button_size,
-                    egui::Button::new(RichText::new("Start a ride").size(20.0)),
+                    primary_button(ui, RichText::new("Start a ride").size(20.0)),
                 )
                 .clicked()
             {

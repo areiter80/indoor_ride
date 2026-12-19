@@ -6,9 +6,9 @@ use egui::{Button, RichText, Ui, WidgetText};
 use crate::ui::theme;
 
 /// The one main action on a screen: accent fill with white text.
-pub fn primary_button(ui: &Ui, text: impl Into<String>) -> Button<'static> {
+pub fn primary_button(ui: &Ui, text: impl Into<RichText>) -> Button<'static> {
     let visuals = ui.visuals();
-    Button::new(RichText::new(text).color(theme::ON_PRIMARY)).fill(theme::primary_fill(visuals))
+    Button::new(text.into().color(theme::ON_PRIMARY)).fill(theme::primary_fill(visuals))
 }
 
 /// Text that says something failed or can't be done.
