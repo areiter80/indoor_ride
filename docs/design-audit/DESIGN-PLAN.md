@@ -2,7 +2,15 @@
 
 **Date:** 2026-12-19
 **Based on:** `DESIGN-AUDIT.md` (finding IDs F1, F2, … refer to it) and `UI-REVIEW.md`
-**Status:** proposal; nothing here is implemented. Waiting for approval.
+**Status:** open questions answered 2026-12-19 (see "Decisions" below); nothing implemented yet.
+
+## Decisions (2026-12-19)
+
+- **Light theme:** you use it, so it gets the same testing as the dark theme.
+- **Font:** bundle **Atkinson Hyperlegible Next** for text and **Atkinson Hyperlegible Mono** for numbers. It's one family, made by the Braille Institute for legibility, with letters that are easy to tell apart (I/l/1, O/0, 5/S). Licence: SIL OFL 1.1, with no Reserved Font Name. Google Fonts ships both as variable fonts. egui draws a variable font at its default weight, and the Mono's default is 200 (thin). So I make fixed Regular (400) copies of both, plus a 600 Mono for the ride numbers, with fontTools' instancer. These go in `assets/fonts/` with `OFL.txt` and a source note. They add about 150 KB.
+- **Body size:** 15 pt. The scale becomes Small 12, Body 15, Button 15, Monospace 15, section title 18, Heading 24. The ride screen's big numbers already scale with the window.
+- **App icon:** yes (step 3.11).
+- **Screen order:** any order, so Phase 3 follows the table.
 
 ## Ground rules for every step
 
@@ -33,12 +41,12 @@
 - **Verify:** sampled pixels on Home buttons match `CARD_BG`; screenshots in both themes; the existing `text_is_readable_in_both_themes` test passes.
 
 ### 1.3 Type scale
-- **What:** set `style.text_styles`: Small 11, Body 14, Button 14, Monospace 13, Heading 22, plus two named styles for section titles (16, strong) and the Home title (32). Keep Ubuntu (egui's bundled font) for now; see open question 2 on fonts.
+- **What:** load the Atkinson Hyperlegible fonts through `FontDefinitions` (Proportional: Next; Monospace: Mono), with egui's own fonts kept as fallbacks for symbols such as ✓ and ⚠. Set `style.text_styles`: Small 12, Body 15, Button 15, Monospace 15, Heading 24, plus two named styles for section titles (18) and the Home title (32).
 - **Fixes:** F5, F9 (part).
-- **Files:** `src/ui/theme.rs` (a `style()` or `apply(ctx)` next to `visuals()`), `src/app.rs` (call it where `set_visuals` is called today: lines 186, 457, 1289).
+- **Files:** `src/ui/theme.rs` (a `style()` or `apply(ctx)` next to `visuals()`), `src/app.rs` (call it where `set_visuals` is called today: lines 186, 457, 1289), new `assets/fonts/` (TTFs, `OFL.txt`, `SOURCE.md`), README credits.
 - **Why behaviour is unchanged:** sizes only. The render tests (`ui::render_check`) check that text is painted inside 1280x800; bigger text can push text off-screen and fail a test, which is a layout regression to fix in the same step, not a reason to change the test.
-- **Risk:** medium (layout overflow at 800x600, render tests).
-- **Verify:** all screens at 1280x800 and 800x600; `cargo test`; Settings and Workouts scroll correctly.
+- **Risk:** medium. At 15 pt, layouts can overflow at 800x600 and the render tests can fail.
+- **Verify:** all screens at 1280x800 and 800x600; `cargo test`; Settings and Workouts scroll correctly; on the Mac, read each screen from the saddle.
 
 ### 1.4 Spacing and control size
 - **What:** set `style.spacing`: `interact_size.y` 26 (macOS minimum is 20, default 28), `button_padding` (10, 4), `item_spacing` (8, 6), and a 16-pt `CentralPanel` margin. Keep `add_space` values on the 4-pt scale (4, 8, 12, 16, 24, 32, 40).
@@ -107,7 +115,7 @@ Each item is its own commit and uses Phases 1-2.
 | 3.2 | Ride setup | Section titles ("Fixed power", "Gears", …) as `section_title`; "No trainer is connected…" in warning colour, not error (copy unchanged; it's asserted); mode rows aligned in a grid | F9, F4 | `ride_setup.rs` | low |
 | 3.3 | Workouts | Toolbar: "New workout" primary, the file actions grouped right; flagged and broken rows keep colour and gain a short text marker in the row ("can't be used", "above steady max"; new strings, after checking the library tests don't assert row text); detail pane zone table in the body font with a `Grid` | F1, F9, F15 | `workout_library.rs` | low |
 | 3.4 | Builder | Editor hint text dimmer so the example reads as an example; a line under the editor: "Esc, then Tab, to leave the editor"; a gutter glyph on problem and too-hard lines so they aren't colour-only | F16 | `builder.rs` | low |
-| 3.5 | Ride | Big numbers in the same family as the labels (see open question 2); colour constants from 1.5; buttons get a 2-px white outline (≥ 4.9:1 on every zone); the end-ride confirmation drawn strong or in the black message frame (3.49:1 today on zone 4); no layout change | F17 | `ride.rs` | low (ride on the KICKR to verify) |
+| 3.5 | Ride | Big numbers in Atkinson Hyperlegible Mono 600, labels in Next; colour constants from 1.5; buttons get a 2-px white outline (≥ 4.9:1 on every zone); the end-ride confirmation drawn strong or in the black message frame (3.49:1 today on zone 4); no layout change | F17 | `ride.rs` | low (ride on the KICKR to verify) |
 | 3.6 | Ride summary, History | File path in `weak`/small style with a copy-on-hover tooltip of the full path; History header alignment matches columns | F18 | `ride_summary.rs`, `ride_history.rs` | low |
 | 3.7 | Uploads | Group "Save" with the two service switches it saves (layout only); section titles | F12, F9 | `uploads.rs` | low |
 | 3.8 | Settings | Section hierarchy (page title 22, sections 16); Save/Cancel moved to a bottom bar that stays visible, with the hint "Esc: back without saving"; optional heart-rate checkbox gets a visible "Set" label (new string) | F9, F19 | `settings.rs` | medium (Settings render test checks what is visible in 800 px) |
@@ -137,8 +145,4 @@ Each item is its own commit and uses Phases 1-2.
 
 ## Open questions
 
-1. **Light theme:** do you use it? If not, Phase 1.1's light values still matter (it's selectable), but I'd test it less.
-2. **Fonts:** keep egui's bundled Ubuntu + Hack, or bundle one family (Fira Sans + Fira Mono, or IBM Plex Sans + Plex Mono, both SIL OFL) so the ride numbers match the labels? Bundling adds about 1 MB and a font licence file to the repo.
-3. **App icon:** do you want one designed (a simple mark in the accent blue), or skip it?
-4. **Body size:** 14 pt is my pick for reading from the bike; 15 if you ride further from the screen. Which?
-5. **Order:** Phase 1 and 2 first, then screens in the order you use them most, or Home and ride screen first?
+None left. A note on size: at about 5 feet from a 32-inch screen, 15-pt text is readable but small (depending on the Mac's display scaling, letters are roughly a quarter to a third the height of the ride numbers' smallest labels). Cmd + enlarges every screen if you want more from the saddle.
