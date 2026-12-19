@@ -437,11 +437,35 @@ fn set_text_styles(style: &mut Style) {
     .into();
 }
 
+/// Spacing in points, on a 4-point scale.
+pub mod spacing {
+    /// Space around each screen's content.
+    pub const SCREEN_MARGIN: i8 = 16;
+    /// Height of buttons, text fields and other controls: above macOS's 20-point
+    /// minimum, and short enough for the 800×600 window.
+    pub const CONTROL_HEIGHT: f32 = 26.0;
+    /// Space inside a button around its text.
+    pub const BUTTON_PADDING: [f32; 2] = [10.0, 4.0];
+    /// Space between neighbouring widgets.
+    pub const ITEM_SPACING: [f32; 2] = [8.0, 6.0];
+}
+
+/// Spacing and control sizes.
+fn set_spacing(style: &mut Style) {
+    let space = &mut style.spacing;
+    space.interact_size.y = spacing::CONTROL_HEIGHT;
+    space.button_padding = spacing::BUTTON_PADDING.into();
+    space.item_spacing = spacing::ITEM_SPACING.into();
+}
+
 /// Fonts, text sizes and spacing for the whole app. Call once, when the app starts;
 /// colours come separately from [`Theme::visuals`], which can change while it runs.
 pub fn install(ctx: &Context) {
     ctx.set_fonts(fonts());
-    ctx.all_styles_mut(set_text_styles);
+    ctx.all_styles_mut(|style| {
+        set_text_styles(style);
+        set_spacing(style);
+    });
 }
 
 /// Power zone colors for display.

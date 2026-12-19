@@ -89,14 +89,28 @@ pub enum ImportStatus {
 pub(super) const ERROR_RED: Color32 = Color32::from_rgb(234, 67, 53);
 pub(super) const WARNING_AMBER: Color32 = Color32::from_rgb(251, 188, 4);
 
-/// The table's columns after the name: what they sort by, their header and width.
+/// The table's columns after the name: what they sort by, their header and width. The
+/// widths fit 15-point text ("1h20m", "Sweet Spot") with the buttons' padding.
 const NUMBER_COLUMNS: [(Column, &str, f32); 5] = [
-    (Column::Duration, "Time", 72.0),
-    (Column::Tss, "TSS", 44.0),
-    (Column::IntensityFactor, "IF", 44.0),
-    (Column::NormalizedPower, "NP", 48.0),
-    (Column::Tag, "Tag", 88.0),
+    (Column::Duration, "Time", 80.0),
+    (Column::Tss, "TSS", 48.0),
+    (Column::IntensityFactor, "IF", 52.0),
+    (Column::NormalizedPower, "NP", 52.0),
+    (Column::Tag, "Tag", 112.0),
 ];
+
+/// The narrowest the name column gets; longer names are cut short with "…".
+const NAME_MIN_WIDTH: f32 = 112.0;
+/// The narrowest the preview beside the list gets.
+const PREVIEW_MIN_WIDTH: f32 = 260.0;
+
+/// How wide the list is in a screen `total` points wide: half, or as much as its table
+/// needs when half is too narrow, as long as the preview keeps its minimum.
+fn list_width(total: f32, spacing: f32) -> f32 {
+    let half = (total - spacing) / 2.0;
+    let table = NAME_MIN_WIDTH + NUMBER_COLUMNS.iter().map(|c| c.2 + spacing).sum::<f32>();
+    half.max(table.min(total - spacing - PREVIEW_MIN_WIDTH))
+}
 
 /// The range filters as typed: minimum and maximum.
 #[derive(Debug, Default)]
@@ -275,14 +289,40 @@ impl WorkoutLibraryScreen {
             return action;
         }
 
-        ui.columns(2, |columns| {
-            if let Some(next) = self.list(&mut columns[0]) {
-                action = next;
-            }
-            if let Some(next) = self.preview(&mut columns[1]) {
-                action = next;
-            }
-        });
+        // The list and the preview side by side, like `ui.columns(2)`, except that the
+        // list gets the width its table needs when half the window is too narrow.
+        let spacing = ui.spacing().item_spacing.x;
+        let total = ui.available_width();
+        let left = list_width(total, spacing);
+        let top_left = ui.cursor().min;
+        let bottom = ui.max_rect().bottom();
+        let pane = |ui: &mut Ui, x: f32, width: f32| {
+            let rect =
+                egui::Rect::from_min_max(egui::pos2(x, top_left.y), egui::pos2(x + width, bottom));
+            let mut pane = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(rect)
+                    .layout(egui::Layout::top_down_justified(egui::Align::LEFT)),
+            );
+            pane.set_width(width);
+            pane
+        };
+        let mut list_ui = pane(ui, top_left.x, left);
+        let mut preview_ui = pane(ui, top_left.x + left + spacing, total - left - spacing);
+        if let Some(next) = self.list(&mut list_ui) {
+            action = next;
+        }
+        if let Some(next) = self.preview(&mut preview_ui) {
+            action = next;
+        }
+        let height = list_ui
+            .min_rect()
+            .height()
+            .max(preview_ui.min_rect().height());
+        ui.advance_cursor_after_rect(egui::Rect::from_min_size(
+            top_left,
+            egui::vec2(total, height),
+        ));
         action
     }
 
@@ -420,6 +460,14 @@ impl WorkoutLibraryScreen {
             self.query.tss = range_boxes(ui, "TSS", &mut ranges.tss, &mut problems);
             self.query.intensity_factor =
                 range_boxes(ui, "IF", &mut ranges.intensity_factor, &mut problems);
+            // A combo box doesn't wrap by itself: start a new row when it and Clear don't
+            // fit, or they push past the list into the preview.
+            // (`available_width` here is the whole row's, so measure from the cursor.)
+            let clear_width = 64.0;
+            let left_on_row = ui.max_rect().right() - ui.cursor().min.x;
+            if left_on_row < ui.spacing().combo_width + clear_width {
+                ui.end_row();
+            }
             ComboBox::from_id_salt("tag filter")
                 .selected_text(self.query.tag.map_or("Any tag", Tag::name))
                 .show_ui(ui, |ui| {
@@ -466,7 +514,7 @@ impl WorkoutLibraryScreen {
 
         let spacing = ui.spacing().item_spacing.x;
         let fixed: f32 = NUMBER_COLUMNS.iter().map(|c| c.2 + spacing).sum();
-        let name_width = (ui.available_width() - fixed).max(120.0);
+        let name_width = (ui.available_width() - fixed).max(NAME_MIN_WIDTH);
         let height = ui.spacing().interact_size.y;
         ui.horizontal(|ui| {
             let widths = std::iter::once((Column::Name, "Name", name_width))
@@ -559,8 +607,9 @@ impl WorkoutLibraryScreen {
         workout_chart(ui, workout, self.ftp_watts, &self.zones, 110.0);
         if let Some(stats) = &loaded.stats {
             ui.label(stats_text(stats, self.ftp_watts));
+            // Lined-up columns: cut short in a narrow window rather than wrapped.
             for line in zone_lines(stats, &self.zones) {
-                ui.label(RichText::new(line).monospace());
+                ui.add(egui::Label::new(RichText::new(line).monospace()).truncate());
             }
             for note in stats_notes(stats) {
                 ui.label(RichText::new(note).weak());
@@ -622,11 +671,12 @@ impl WorkoutLibraryScreen {
                             ui.label(RichText::new(format!("      \u{201C}{cue}\u{201D}")).weak());
                         }
                         let text = format!("{number:>3}. {}", step_text(step));
-                        if loaded.high_steps.iter().any(|h| h.step == number) {
-                            ui.label(RichText::new(text).monospace().color(WARNING_AMBER));
+                        let text = if loaded.high_steps.iter().any(|h| h.step == number) {
+                            RichText::new(text).monospace().color(WARNING_AMBER)
                         } else {
-                            ui.label(RichText::new(text).monospace());
-                        }
+                            RichText::new(text).monospace()
+                        };
+                        ui.add(egui::Label::new(text).truncate());
                     }
                 }
             });
@@ -816,6 +866,23 @@ pub(super) fn plural<'a>(n: usize, one: &'a str, many: &'a str) -> &'a str {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_list_is_half_the_screen_unless_its_table_needs_more() {
+        let spacing = 8.0;
+        let table = NAME_MIN_WIDTH + NUMBER_COLUMNS.iter().map(|c| c.2 + spacing).sum::<f32>();
+        // The default 1280-point window: half each.
+        assert_eq!(list_width(1248.0, spacing), (1248.0 - spacing) / 2.0);
+        // The 800-point minimum: the whole table, and the preview keeps its minimum.
+        let narrow = list_width(768.0, spacing);
+        assert_eq!(narrow, table);
+        assert!(768.0 - spacing - narrow >= PREVIEW_MIN_WIDTH);
+        // Narrower still (zoomed in): the preview's minimum wins.
+        assert_eq!(
+            list_width(600.0, spacing),
+            600.0 - spacing - PREVIEW_MIN_WIDTH
+        );
+    }
+
     use super::*;
     use crate::metrics::workout_stats::workout_stats;
     use crate::storage::workout_files::{ImportFailure, ImportFile, ImportedFile};

@@ -1700,118 +1700,131 @@ impl eframe::App for RustRideApp {
             });
         });
 
-        egui::CentralPanel::default().show(ctx, |ui| match self.current_screen {
-            Screen::DataFolder => {
-                if let DataFolderAction::Use(root) = self.data_folder_screen.show(ui) {
-                    self.choose_data_folder(root, ctx);
-                }
-            }
-            Screen::Home => {
-                let action = HomeScreen::show(ui, self.ftp_banner.as_ref());
-                self.handle_home_action(action, ctx);
-            }
-            Screen::Planner => {
-                let action = match &mut self.planner_screen {
-                    Some(screen) => screen.show(ui),
-                    None => PlannerAction::Back,
-                };
-                self.handle_planner_action(action);
-            }
-            Screen::SensorSetup => {
-                let action = self.sensor_setup_screen.show(ui);
-                self.handle_sensor_setup_action(action);
-            }
-            Screen::RideSetup => {
-                self.ride_setup_screen.trainer_connected = self.trainer_device.is_some();
-                let action = self.ride_setup_screen.show(ui);
-                self.handle_ride_setup_action(action);
-            }
-            Screen::Ride => self.show_ride(ui),
-            Screen::Settings => match self.settings_screen.show(ui) {
-                SettingsAction::None => {}
-                SettingsAction::Save => {
-                    let ai_was_on = self.ai.is_some();
-                    if self.save_settings(ctx) {
-                        if self.ai.is_some() && !ai_was_on {
-                            // Stay, for the API key.
-                            self.open_key_panel();
-                        } else {
-                            self.navigate(Screen::Home);
-                        }
+        // The ride screen fills the window with its zone colour, so it keeps a thin edge.
+        let margin = if self.current_screen == Screen::Ride {
+            8
+        } else {
+            rustride::ui::theme::spacing::SCREEN_MARGIN
+        };
+        let frame = egui::Frame::central_panel(&ctx.style()).inner_margin(margin);
+        egui::CentralPanel::default()
+            .frame(frame)
+            .show(ctx, |ui| match self.current_screen {
+                Screen::DataFolder => {
+                    if let DataFolderAction::Use(root) = self.data_folder_screen.show(ui) {
+                        self.choose_data_folder(root, ctx);
                     }
                 }
-                SettingsAction::Cancel => self.navigate(Screen::Home),
-                SettingsAction::PrintKeyMap => self.print_key_map(),
-                SettingsAction::SaveKey(key) => {
-                    if let (Some(ai), Some(panel)) = (&self.ai, &mut self.settings_screen.ai_key) {
-                        panel.start(KeyJob::Save(ai.save_key(key)));
-                    }
+                Screen::Home => {
+                    let action = HomeScreen::show(ui, self.ftp_banner.as_ref());
+                    self.handle_home_action(action, ctx);
                 }
-                SettingsAction::RemoveKey => {
-                    if let (Some(ai), Some(panel)) = (&self.ai, &mut self.settings_screen.ai_key) {
-                        panel.start(KeyJob::Remove(ai.remove_key()));
-                    }
+                Screen::Planner => {
+                    let action = match &mut self.planner_screen {
+                        Some(screen) => screen.show(ui),
+                        None => PlannerAction::Back,
+                    };
+                    self.handle_planner_action(action);
                 }
-            },
-            Screen::WorkoutLibrary => {
-                self.workout_library_screen.trainer_connected = self.trainer_device.is_some();
-                let action = self.workout_library_screen.show(ui);
-                self.handle_library_action(action);
-            }
-            Screen::RideHistory => {
-                let statuses = match &self.sync {
-                    Ok(sync) => sync.statuses(),
-                    Err(_) => HashMap::new(),
-                };
-                self.ride_history_screen.uploads = self
-                    .ride_history_screen
-                    .rides
-                    .iter()
-                    .map(|ride| short(statuses.get(&ride.path)))
-                    .collect();
-                if let Some(action) = self.ride_history_screen.show(ui) {
-                    self.handle_ride_history_action(action);
+                Screen::SensorSetup => {
+                    let action = self.sensor_setup_screen.show(ui);
+                    self.handle_sensor_setup_action(action);
                 }
-            }
-            Screen::Uploads => {
-                let action = self.uploads_screen.show(ui);
-                self.handle_uploads_action(action);
-            }
-            Screen::Builder => {
-                let ai_on = self.ai.is_some();
-                let action = self.builder_screen.as_mut().and_then(|builder| {
-                    builder.ai_on = ai_on;
-                    builder.show(ui)
-                });
-                if self.builder_screen.is_none() {
-                    self.navigate(Screen::WorkoutLibrary);
+                Screen::RideSetup => {
+                    self.ride_setup_screen.trainer_connected = self.trainer_device.is_some();
+                    let action = self.ride_setup_screen.show(ui);
+                    self.handle_ride_setup_action(action);
                 }
-                if let Some(action) = action {
-                    self.handle_builder_action(action, ctx);
-                }
-            }
-            Screen::RideSummary => {
-                self.refresh_summary_uploads();
-                match self.ride_summary_screen.show(ui) {
-                    Some(RideSummaryAction::Back) => self.navigate(Screen::RideHistory),
-                    Some(RideSummaryAction::OpenFolder) => self.open_rides_folder(),
-                    Some(RideSummaryAction::Upload) => {
-                        if let Some(ride) = self.ride_summary_screen.ride.clone() {
-                            let started = ride
-                                .summary
-                                .as_ref()
-                                .ok()
-                                .and_then(|s| s.started_at)
-                                .map(|at| at.with_timezone(&Utc));
-                            if let Some(started) = started {
-                                self.upload_ride(&ride.path, &ride.title, started, None);
+                Screen::Ride => self.show_ride(ui),
+                Screen::Settings => match self.settings_screen.show(ui) {
+                    SettingsAction::None => {}
+                    SettingsAction::Save => {
+                        let ai_was_on = self.ai.is_some();
+                        if self.save_settings(ctx) {
+                            if self.ai.is_some() && !ai_was_on {
+                                // Stay, for the API key.
+                                self.open_key_panel();
+                            } else {
+                                self.navigate(Screen::Home);
                             }
                         }
                     }
-                    None => {}
+                    SettingsAction::Cancel => self.navigate(Screen::Home),
+                    SettingsAction::PrintKeyMap => self.print_key_map(),
+                    SettingsAction::SaveKey(key) => {
+                        if let (Some(ai), Some(panel)) =
+                            (&self.ai, &mut self.settings_screen.ai_key)
+                        {
+                            panel.start(KeyJob::Save(ai.save_key(key)));
+                        }
+                    }
+                    SettingsAction::RemoveKey => {
+                        if let (Some(ai), Some(panel)) =
+                            (&self.ai, &mut self.settings_screen.ai_key)
+                        {
+                            panel.start(KeyJob::Remove(ai.remove_key()));
+                        }
+                    }
+                },
+                Screen::WorkoutLibrary => {
+                    self.workout_library_screen.trainer_connected = self.trainer_device.is_some();
+                    let action = self.workout_library_screen.show(ui);
+                    self.handle_library_action(action);
                 }
-            }
-        });
+                Screen::RideHistory => {
+                    let statuses = match &self.sync {
+                        Ok(sync) => sync.statuses(),
+                        Err(_) => HashMap::new(),
+                    };
+                    self.ride_history_screen.uploads = self
+                        .ride_history_screen
+                        .rides
+                        .iter()
+                        .map(|ride| short(statuses.get(&ride.path)))
+                        .collect();
+                    if let Some(action) = self.ride_history_screen.show(ui) {
+                        self.handle_ride_history_action(action);
+                    }
+                }
+                Screen::Uploads => {
+                    let action = self.uploads_screen.show(ui);
+                    self.handle_uploads_action(action);
+                }
+                Screen::Builder => {
+                    let ai_on = self.ai.is_some();
+                    let action = self.builder_screen.as_mut().and_then(|builder| {
+                        builder.ai_on = ai_on;
+                        builder.show(ui)
+                    });
+                    if self.builder_screen.is_none() {
+                        self.navigate(Screen::WorkoutLibrary);
+                    }
+                    if let Some(action) = action {
+                        self.handle_builder_action(action, ctx);
+                    }
+                }
+                Screen::RideSummary => {
+                    self.refresh_summary_uploads();
+                    match self.ride_summary_screen.show(ui) {
+                        Some(RideSummaryAction::Back) => self.navigate(Screen::RideHistory),
+                        Some(RideSummaryAction::OpenFolder) => self.open_rides_folder(),
+                        Some(RideSummaryAction::Upload) => {
+                            if let Some(ride) = self.ride_summary_screen.ride.clone() {
+                                let started = ride
+                                    .summary
+                                    .as_ref()
+                                    .ok()
+                                    .and_then(|s| s.started_at)
+                                    .map(|at| at.with_timezone(&Utc));
+                                if let Some(started) = started {
+                                    self.upload_ride(&ride.path, &ride.title, started, None);
+                                }
+                            }
+                        }
+                        None => {}
+                    }
+                }
+            });
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {

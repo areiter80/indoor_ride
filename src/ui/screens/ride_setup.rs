@@ -60,6 +60,15 @@ impl RideSetupScreen {
             }
             ui.heading("Start a ride");
         });
+        // Scrolls, so the last choices stay reachable in a short window.
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| self.choices(ui, &mut action));
+        action
+    }
+
+    /// Everything under the title: the warnings and the kinds of ride.
+    fn choices(&mut self, ui: &mut Ui, action: &mut RideSetupAction) {
         ui.add_space(8.0);
         ui.label(
             "Only one app can control the KICKR: close the Wahoo app and Zwift, and turn off \
@@ -73,7 +82,7 @@ impl RideSetupScreen {
                         .color(ERROR_RED),
                 );
                 if ui.button("Sensors").clicked() {
-                    action = RideSetupAction::Navigate(Screen::SensorSetup);
+                    *action = RideSetupAction::Navigate(Screen::SensorSetup);
                 }
             });
         }
@@ -92,7 +101,7 @@ impl RideSetupScreen {
             );
             let ride = ui.add_enabled(self.trainer_connected, egui::Button::new("Ride in ERG"));
             if ride.clicked() {
-                action = RideSetupAction::Start(RideChoice::FixedPower(self.fixed_watts));
+                *action = RideSetupAction::Start(RideChoice::FixedPower(self.fixed_watts));
             }
         });
 
@@ -101,7 +110,7 @@ impl RideSetupScreen {
         ui.label("Shift and set the grade from the keyboard; your cadence and gear set the power.");
         let gears = ui.add_enabled(self.trainer_connected, egui::Button::new("Ride in gears"));
         if gears.clicked() {
-            action = RideSetupAction::Start(RideChoice::Gears);
+            *action = RideSetupAction::Start(RideChoice::Gears);
         }
 
         ui.add_space(16.0);
@@ -118,22 +127,20 @@ impl RideSetupScreen {
                 egui::Button::new("Ride to heart rate"),
             );
             if ride.clicked() {
-                action = RideSetupAction::Start(RideChoice::HeartRate(self.heart_rate_bpm));
+                *action = RideSetupAction::Start(RideChoice::HeartRate(self.heart_rate_bpm));
             }
         });
 
         ui.add_space(16.0);
         ui.label(RichText::new("Workout").strong());
         if ui.button("Choose a workout…").clicked() {
-            action = RideSetupAction::Navigate(Screen::WorkoutLibrary);
+            *action = RideSetupAction::Navigate(Screen::WorkoutLibrary);
         }
 
         ui.add_space(16.0);
         if ui.button("Free ride (no ERG)").clicked() {
-            action = RideSetupAction::Start(RideChoice::Free);
+            *action = RideSetupAction::Start(RideChoice::Free);
         }
-
-        action
     }
 }
 

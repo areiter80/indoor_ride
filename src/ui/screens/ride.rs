@@ -277,6 +277,9 @@ impl RideScreen {
                 ui.set_min_size(ui.available_size());
                 ui.style_mut().visuals = egui::Visuals::dark();
                 ui.visuals_mut().override_text_color = Some(TEXT);
+                // This screen sizes its text and buttons from the window, so it keeps
+                // tight gaps between rows rather than the app's wider ones.
+                ui.spacing_mut().item_spacing.y = 3.0;
                 self.draw(ui, title, view, zone, save, &mut actions);
             });
         actions
