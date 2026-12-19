@@ -587,3 +587,78 @@ fn a_waiting_ride_asks_the_rider_to_pedal_and_offers_start_now() {
     let texts = painted(&mut screen(), &paused, &SaveStatus::NotYet);
     assert_shows(&texts, "PAUSED: pedal at 70 rpm to carry on");
 }
+
+/// What one frame of the screen returns for `events`, after `before` frames that each
+/// carry a single event (to move keyboard focus first).
+fn actions_after(
+    before: &[egui::Event],
+    events: Vec<egui::Event>,
+    view: &RideView,
+) -> Vec<RideAction> {
+    let ctx = egui::Context::default();
+    crate::ui::theme::install(&ctx);
+    let mut screen = screen();
+    let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0));
+    let mut run = |events: Vec<egui::Event>| {
+        let mut actions = Vec::new();
+        let _ = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(rect),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    actions = screen.show(ui, "Sweet spot", view, &SaveStatus::NotYet);
+                });
+            },
+        );
+        actions
+    };
+    run(Vec::new());
+    for event in before {
+        run(vec![event.clone()]);
+    }
+    run(events)
+}
+
+fn press(key: egui::Key) -> egui::Event {
+    egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }
+}
+
+/// Space pauses; it mustn't also press whichever ride button has keyboard focus, such
+/// as Skip step after Tab or an arrow key moved focus there.
+#[test]
+fn during_a_ride_only_the_key_map_acts_on_keys() {
+    for (phase, expected) in [
+        (RidePhase::Riding, Some(RideAction::Pause)),
+        (RidePhase::Paused, Some(RideAction::Resume)),
+        (RidePhase::Waiting, Some(RideAction::Resume)),
+        (RidePhase::LinkLost, None),
+    ] {
+        let view = view(phase);
+        for focus_key in [egui::Key::Tab, egui::Key::ArrowDown, egui::Key::ArrowRight] {
+            for presses in 0..8 {
+                let before = vec![press(focus_key); presses];
+                for key in [egui::Key::Space, egui::Key::Enter] {
+                    let actions = actions_after(&before, vec![press(key)], &view);
+                    let wanted: Vec<RideAction> = if key == egui::Key::Space {
+                        expected.into_iter().collect()
+                    } else {
+                        Vec::new()
+                    };
+                    assert_eq!(
+                        actions, wanted,
+                        "{phase:?}, {presses} x {focus_key:?}, then {key:?}"
+                    );
+                }
+            }
+        }
+    }
+}

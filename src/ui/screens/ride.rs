@@ -256,6 +256,9 @@ impl RideScreen {
             .into_iter()
             .filter_map(|key| self.on_key(key, view))
             .collect();
+        if is_live(view.phase) {
+            keys_only(ui);
+        }
 
         let zone = target_zone(view, self.ftp_watts, &self.zones);
         Frame::new()
@@ -573,11 +576,7 @@ impl RideScreen {
         if key == RideKey::DismissMessages {
             return Some(RideAction::DismissMessages);
         }
-        let live = matches!(
-            view.phase,
-            RidePhase::Waiting | RidePhase::Riding | RidePhase::Paused | RidePhase::LinkLost
-        );
-        if !live {
+        if !is_live(view.phase) {
             return None;
         }
         // Waiting to start: only start by hand and end.
@@ -733,6 +732,33 @@ fn watts(value: Option<f64>) -> String {
 
 fn rounded(value: Option<f64>) -> String {
     value.map_or_else(|| "--".to_string(), |v| format!("{v:.0}"))
+}
+
+/// Whether the ride is under way, so its keys act on the trainer.
+fn is_live(phase: RidePhase) -> bool {
+    matches!(
+        phase,
+        RidePhase::Waiting | RidePhase::Riding | RidePhase::Paused | RidePhase::LinkLost
+    )
+}
+
+/// During a ride only the key map acts on keys. egui lets Tab and the arrows move
+/// keyboard focus to a button and Space or Enter press it, so one press of Space (pause)
+/// could also press Skip step. No button keeps focus, and Space and Enter don't reach
+/// the buttons; the mouse and VoiceOver still press them.
+fn keys_only(ui: &Ui) {
+    ui.memory_mut(egui::Memory::stop_text_input);
+    ui.ctx().input_mut(|input| {
+        input.events.retain(|event| {
+            !matches!(
+                event,
+                egui::Event::Key {
+                    key: egui::Key::Space | egui::Key::Enter,
+                    ..
+                }
+            )
+        });
+    });
 }
 
 /// A button big enough to hit from the bike, with a white edge that stands out on every
