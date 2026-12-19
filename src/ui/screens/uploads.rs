@@ -10,7 +10,7 @@ use crate::sync::intervals::check_api_key;
 use crate::sync::service::{KeyCheck, Saved};
 use crate::sync::strava::{check_client_id, check_client_secret};
 use crate::sync::{Job, SyncError};
-use crate::ui::widgets::{accessible_name, error_text, heading};
+use crate::ui::widgets::{accessible_name, error_text, heading, section};
 
 /// Why a button is greyed out while a key check or save is running.
 const WAIT: &str = "Wait until the current check finishes.";
@@ -313,62 +313,66 @@ impl UploadsScreen {
         }
         ui.add_space(12.0);
 
-        egui::Grid::new("uploads_switches")
-            .num_columns(2)
-            .spacing([24.0, 10.0])
-            .show(ui, |ui| {
-                ui.label("intervals.icu");
-                ui.checkbox(
-                    &mut self.intervals_on,
-                    "On: upload rides, and show today's planned workout under Workouts",
-                );
-                ui.end_row();
-                ui.label("Strava");
-                ui.checkbox(&mut self.strava_on, "On: upload rides");
-                ui.end_row();
-                let label = ui.label("Strava Client ID");
-                ui.add(
-                    TextEdit::singleline(&mut self.client_id)
-                        .hint_text("e.g. 12345")
-                        .desired_width(120.0),
-                )
-                .labelled_by(label.id);
-                ui.end_row();
-            });
-        let edited = self.edited();
-        let changed = match &edited {
-            Ok((intervals, strava, client_id)) => {
-                Switches {
-                    intervals: *intervals,
-                    strava: *strava,
-                    client_id: *client_id,
-                } != self.saved_switches
-            }
-            Err(_) => true,
-        };
-        ui.horizontal(|ui| {
-            if ui
-                .add_enabled(changed, Button::new("Save"))
-                .on_disabled_hover_text("Nothing has changed since the last save.")
-                .clicked()
-            {
-                match &edited {
-                    Ok(_) => action = UploadsAction::Save,
-                    Err(why) => self.form_error = Some(why.clone()),
+        section(ui, "Services");
+        // The switches and the Save that applies them, boxed together.
+        egui::Frame::group(ui.style()).show(ui, |ui| {
+            egui::Grid::new("uploads_switches")
+                .num_columns(2)
+                .spacing([24.0, 10.0])
+                .show(ui, |ui| {
+                    ui.label("intervals.icu");
+                    ui.checkbox(
+                        &mut self.intervals_on,
+                        "On: upload rides, and show today's planned workout under Workouts",
+                    );
+                    ui.end_row();
+                    ui.label("Strava");
+                    ui.checkbox(&mut self.strava_on, "On: upload rides");
+                    ui.end_row();
+                    let label = ui.label("Strava Client ID");
+                    ui.add(
+                        TextEdit::singleline(&mut self.client_id)
+                            .hint_text("e.g. 12345")
+                            .desired_width(120.0),
+                    )
+                    .labelled_by(label.id);
+                    ui.end_row();
+                });
+            let edited = self.edited();
+            let changed = match &edited {
+                Ok((intervals, strava, client_id)) => {
+                    Switches {
+                        intervals: *intervals,
+                        strava: *strava,
+                        client_id: *client_id,
+                    } != self.saved_switches
                 }
-            }
-            if changed {
-                ui.label(RichText::new("Save to use these.").weak());
+                Err(_) => true,
+            };
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(changed, Button::new("Save"))
+                    .on_disabled_hover_text("Nothing has changed since the last save.")
+                    .clicked()
+                {
+                    match &edited {
+                        Ok(_) => action = UploadsAction::Save,
+                        Err(why) => self.form_error = Some(why.clone()),
+                    }
+                }
+                if changed {
+                    ui.label(RichText::new("Save to use these.").weak());
+                }
+            });
+            if let Some(error) = &self.form_error {
+                ui.label(error_text(ui, error));
             }
         });
-        if let Some(error) = &self.form_error {
-            ui.label(error_text(ui, error));
-        }
 
         let busy = self.job.is_some();
         let saved = self.saved;
         ui.add_space(20.0);
-        heading(ui, "intervals.icu API key");
+        section(ui, "intervals.icu API key");
         ui.label(INTERVALS_HELP);
         let unknown = if self.keychain_failed {
             "What the keychain holds couldn't be read."
@@ -412,7 +416,7 @@ impl UploadsScreen {
         }
 
         ui.add_space(20.0);
-        heading(ui, "Strava");
+        section(ui, "Strava");
         for step in STRAVA_HELP {
             ui.label(step);
         }
