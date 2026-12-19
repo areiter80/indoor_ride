@@ -472,14 +472,15 @@ pub fn install(ctx: &Context) {
 pub mod zone_colors {
     use egui::Color32;
 
-    /// Default zone colors (normal color vision).
-    pub const Z1_RECOVERY: Color32 = Color32::from_rgb(128, 128, 128);
-    pub const Z2_ENDURANCE: Color32 = Color32::from_rgb(0, 128, 255);
-    pub const Z3_TEMPO: Color32 = Color32::from_rgb(0, 200, 100);
-    pub const Z4_THRESHOLD: Color32 = Color32::from_rgb(255, 200, 0);
-    pub const Z5_VO2MAX: Color32 = Color32::from_rgb(255, 128, 0);
-    pub const Z6_ANAEROBIC: Color32 = Color32::from_rgb(255, 50, 50);
-    pub const Z7_NEUROMUSCULAR: Color32 = Color32::from_rgb(180, 0, 180);
+    /// Default zone colors. Each zone keeps its usual hue, and neighbouring zones also
+    /// differ in lightness (1.5:1 or more), so they stay apart for colour-blind eyes.
+    pub const Z1_RECOVERY: Color32 = Color32::from_rgb(0x8e, 0x8e, 0x98);
+    pub const Z2_ENDURANCE: Color32 = Color32::from_rgb(0x2d, 0x6b, 0xd6);
+    pub const Z3_TEMPO: Color32 = Color32::from_rgb(0x27, 0xa3, 0x5e);
+    pub const Z4_THRESHOLD: Color32 = Color32::from_rgb(0xf2, 0xc2, 0x00);
+    pub const Z5_VO2MAX: Color32 = Color32::from_rgb(0xe5, 0x7e, 0x10);
+    pub const Z6_ANAEROBIC: Color32 = Color32::from_rgb(0xb3, 0x26, 0x1e);
+    pub const Z7_NEUROMUSCULAR: Color32 = Color32::from_rgb(0xc7, 0x7d, 0xe8);
 
     /// Get the color for a power zone (1-7) using the default palette.
     pub fn power_zone_color(zone: u8) -> Color32 {
@@ -534,6 +535,15 @@ pub mod ride {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn neighbouring_chart_zones_differ_in_lightness() {
+        let zones: Vec<Color32> = (1..=7).map(zone_colors::power_zone_color).collect();
+        for (i, pair) in zones.windows(2).enumerate() {
+            let ratio = contrast(pair[0], pair[1]);
+            assert!(ratio >= 1.5, "zones {} and {}: {ratio:.2}", i + 1, i + 2);
+        }
+    }
 
     /// WCAG contrast ratio between two colours (1 = none, 21 = black on white).
     fn contrast(a: Color32, b: Color32) -> f32 {
