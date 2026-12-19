@@ -1785,7 +1785,7 @@ mod tests {
 
     #[test]
     fn test_parse_import_full_data() {
-        let json = r#"{
+        let json = r##"{
             "export_version": "1.0",
             "exported_at": "2024-06-15T10:30:00Z",
             "rider_id": "550e8400-e29b-41d4-a716-446655440000",
@@ -1826,7 +1826,7 @@ mod tests {
                 "jersey_secondary": "#FFCC00",
                 "helmet_color": "#FFFFFF"
             }
-        }"#;
+        }"##;
 
         let parsed: ProfileExport = serde_json::from_str(json).unwrap();
 

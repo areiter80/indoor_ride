@@ -497,7 +497,7 @@ fn test_parse_valid_export_minimal() {
 /// Test parsing a valid export with all optional fields present.
 #[test]
 fn test_parse_valid_export_complete() {
-    let json = r#"{
+    let json = r##"{
         "export_version": "1.0",
         "exported_at": "2024-06-15T10:30:00Z",
         "rider_id": "550e8400-e29b-41d4-a716-446655440000",
@@ -538,7 +538,7 @@ fn test_parse_valid_export_complete() {
             "jersey_secondary": "#FFFFFF",
             "helmet_color": "#000000"
         }
-    }"#;
+    }"##;
 
     let parsed: ProfileExport = serde_json::from_str(json).expect("Should parse valid complete export");
 
@@ -573,7 +573,7 @@ fn test_parse_valid_export_complete() {
 /// Test parsing valid export with avatar having minimal required fields.
 #[test]
 fn test_parse_valid_export_avatar_minimal() {
-    let json = r#"{
+    let json = r##"{
         "export_version": "1.0",
         "exported_at": "2024-01-01T00:00:00Z",
         "rider_id": "550e8400-e29b-41d4-a716-446655440000",
@@ -592,7 +592,7 @@ fn test_parse_valid_export_avatar_minimal() {
             "jersey_secondary": null,
             "helmet_color": null
         }
-    }"#;
+    }"##;
 
     let parsed: ProfileExport = serde_json::from_str(json).expect("Should parse export with minimal avatar");
 
