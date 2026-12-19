@@ -638,7 +638,8 @@ on Windows, macOS and Linux.
   `Vault` the AI and uploads share; saves write the item before changing the copy, and
   the old one-item-per-secret entries move into it on first read. `tools/run-mac.sh`
   signs each build with a self-signed `Indoor Ride Developer` code-signing certificate so
-  macOS's "Always Allow" survives rebuilds. To be checked on the Mac.
+  macOS's "Always Allow" survives rebuilds. Checked on the Mac (2026-12-19): no prompts
+  after the first run, across screens, restarts and a rebuild.
 
 ### Phase 10 — Optional extras
 - **OpenBikeControl** over Bluetooth instead of BikeControl's keyboard mode.
