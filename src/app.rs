@@ -53,6 +53,7 @@ use rustride::ui::screens::{
 use rustride::ui::screens::{
     ImportStatus, LibraryAction, UploadsAction, UploadsJob, UploadsScreen,
 };
+use rustride::ui::shortcuts::{self, Shortcut};
 use rustride::ui::upload_status::{short, upload_button, upload_lines};
 use rustride::ui::widgets::middle_label;
 use rustride::workouts::course::write_mrc;
@@ -1644,6 +1645,33 @@ impl eframe::App for RustRideApp {
             )
         {
             ctx.request_repaint_after(Duration::from_secs(1));
+        }
+
+        // Cmd+, opens Settings and Cmd+[ goes back, except during a ride. Leaving the
+        // builder or a changed Settings asks first, as Back and Esc do there.
+        match shortcuts::take(ctx) {
+            Some(Shortcut::Settings)
+                if !matches!(
+                    self.current_screen,
+                    Screen::Ride | Screen::Builder | Screen::DataFolder | Screen::Settings
+                ) =>
+            {
+                self.navigate(Screen::Settings);
+            }
+            Some(Shortcut::Back) => match self.current_screen {
+                Screen::Ride | Screen::Home | Screen::DataFolder => {}
+                Screen::Builder => {
+                    if let Some(action) = self
+                        .builder_screen
+                        .as_mut()
+                        .and_then(|builder| builder.request_close())
+                    {
+                        self.handle_builder_action(action, ctx);
+                    }
+                }
+                _ => shortcuts::press_escape(ctx),
+            },
+            _ => {}
         }
 
         // The builder and Settings handle Esc themselves: they ask before dropping

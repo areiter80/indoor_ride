@@ -4,6 +4,7 @@ pub mod chart;
 pub mod format;
 pub mod keys;
 pub mod screens;
+pub mod shortcuts;
 pub mod theme;
 pub mod upload_status;
 pub mod widgets;
