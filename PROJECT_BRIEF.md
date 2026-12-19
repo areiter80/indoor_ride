@@ -632,6 +632,13 @@ on Windows, macOS and Linux.
   the whole workout under the big numbers, with a marker and 5-second power behind it.
 - **Status (2026-12-19):** done. Every step of `docs/pedal-start-and-chart.md` passed on the
   Mac.
+- **Keychain prompts (2026-12-19):** macOS asked for the keychain on launch and on
+  several screens, again after every rebuild. All secrets now share one keychain item
+  (`Indoor Ride` / `secrets`, a JSON object by account name), read once per launch by one
+  `Vault` the AI and uploads share; saves write the item before changing the copy, and
+  the old one-item-per-secret entries move into it on first read. `tools/run-mac.sh`
+  signs each build with a self-signed `Indoor Ride Developer` code-signing certificate so
+  macOS's "Always Allow" survives rebuilds. To be checked on the Mac.
 
 ### Phase 10 — Optional extras
 - **OpenBikeControl** over Bluetooth instead of BikeControl's keyboard mode.

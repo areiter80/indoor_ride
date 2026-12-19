@@ -103,8 +103,8 @@ impl SyncService {
     /// Start the service with the real keychain and HTTPS, keeping the queue in
     /// `app_data`.
     pub fn start(app_data: &Path, settings: &Settings, runtime: Handle) -> Result<Self, String> {
-        let secrets: Arc<dyn SecretStore> = match Keychain::open() {
-            Ok(keychain) => Arc::new(keychain),
+        let secrets: Arc<dyn SecretStore> = match Keychain::shared() {
+            Ok(keychain) => keychain,
             Err(e) => {
                 tracing::warn!("No keychain for upload keys: {e}");
                 Arc::new(NoKeychain(e))

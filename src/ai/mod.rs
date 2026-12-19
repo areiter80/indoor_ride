@@ -32,8 +32,8 @@ impl Ai {
     /// Start the AI features: the OS keychain for the key, and HTTPS to Claude. Requests
     /// run on `runtime`.
     pub fn start(settings: &AiSettings, runtime: Handle) -> Result<Self, String> {
-        let secrets: Arc<dyn SecretStore> = match Keychain::open() {
-            Ok(keychain) => Arc::new(keychain),
+        let secrets: Arc<dyn SecretStore> = match Keychain::shared() {
+            Ok(keychain) => keychain,
             Err(e) => {
                 tracing::warn!("No keychain for the Claude API key: {e}");
                 Arc::new(NoKeychain(e))

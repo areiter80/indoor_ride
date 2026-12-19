@@ -49,6 +49,29 @@ connecting from this app.
    cargo run --release
    ```
 
+### On the Mac: run it signed, so the keychain stops asking
+
+The app keeps its keys in one keychain item, read once per launch. macOS asks you to
+allow that read again whenever the app changes, and a plain `cargo run` build changes
+after every `git pull`. Signing each build with your own certificate makes "Always
+Allow" stick. Do this once:
+
+1. Open **Keychain Access**, then **Keychain Access → Certificate Assistant → Create a
+   Certificate…**
+2. Name it `Indoor Ride Developer`, Identity Type **Self-Signed Root**, Certificate Type
+   **Code Signing**, and click **Create**.
+
+Then start the app with this instead of `cargo run --release`:
+
+```bash
+tools/run-mac.sh
+```
+
+The first time, macOS may ask to use the certificate (**Always Allow**) and once more
+for the keychain (**Always Allow**, with your login password). After that it shouldn't
+ask again, even after a pull. Without the certificate the script runs the app unsigned
+and says so.
+
 On macOS, the first scan asks for Bluetooth permission for the app you launched it from
 (Terminal, iTerm or your editor). If you said no, turn it on in System Settings → Privacy
 & Security → Bluetooth.
@@ -207,7 +230,8 @@ their range, free rides hatched grey, and open-ended steps with a dashed edge.
 Off by default. While they're off, no AI control shows and the app makes no request to
 Anthropic. Turn them on in **Settings → AI features**, then paste your own Claude API key
 (from console.anthropic.com, under API keys) and **Save key**. The key is kept in the
-macOS Keychain (the Windows Credential Manager on Windows), never in the data folder,
+macOS Keychain (the Windows Credential Manager on Windows), in one item, "Indoor Ride"
+/ `secrets`, with the intervals.icu and Strava keys; never in the data folder,
 `settings.toml` or the log; **Remove key** deletes it. Requests are billed to your Claude
 Console account.
 

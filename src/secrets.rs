@@ -5,8 +5,9 @@
 //!
 //! A [`Secret`] never prints its value: its `Debug` is redacted and it has no `Display`.
 
+use std::collections::HashMap;
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use keyring_core::api::CredentialStore;
 use keyring_core::{Entry, Error as KeyringError};
@@ -29,7 +30,15 @@ pub enum SecretName {
 }
 
 impl SecretName {
-    /// The keychain account the secret is saved under.
+    pub const ALL: [SecretName; 4] = [
+        SecretName::ClaudeApiKey,
+        SecretName::IntervalsApiKey,
+        SecretName::StravaClientSecret,
+        SecretName::StravaConnection,
+    ];
+
+    /// The secret's name in the saved secrets, and the keychain account earlier versions
+    /// saved it under on its own.
     pub fn account(self) -> &'static str {
         match self {
             SecretName::ClaudeApiKey => "claude-api-key",
@@ -80,14 +89,28 @@ pub trait SecretStore: Send + Sync {
     fn remove(&self, name: SecretName) -> Result<(), SecretError>;
 }
 
-/// The OS keychain.
+/// The OS keychain, as plain text items under [`SERVICE`].
 pub struct Keychain {
     store: Arc<CredentialStore>,
 }
 
 impl Keychain {
+    /// The keychain the whole app shares: every secret in one item, read once per launch.
+    ///
+    /// macOS asks the rider before an app reads a keychain item it hasn't been allowed,
+    /// item by item, and a rebuilt app counts as a new one. One item read once keeps that
+    /// to at most one question per launch, and the AI and uploads share it so they don't
+    /// ask twice.
+    pub fn shared() -> Result<Arc<dyn SecretStore>, SecretError> {
+        static SHARED: OnceLock<Result<Arc<Vault<Keychain>>, SecretError>> = OnceLock::new();
+        SHARED
+            .get_or_init(|| Keychain::open().map(|keychain| Arc::new(Vault::new(keychain))))
+            .clone()
+            .map(|vault| vault as Arc<dyn SecretStore>)
+    }
+
     /// The macOS Keychain or the Windows Credential Manager. Unavailable elsewhere.
-    pub fn open() -> Result<Self, SecretError> {
+    fn open() -> Result<Self, SecretError> {
         #[cfg(target_os = "macos")]
         {
             let store = apple_native_keyring_store::keychain::Store::new().map_err(refused)?;
@@ -104,31 +127,143 @@ impl Keychain {
         }
     }
 
-    fn entry(&self, name: SecretName) -> Result<Entry, SecretError> {
-        Entry::new_in_store(&self.store, SERVICE, name.account()).map_err(refused)
+    fn entry(&self, account: &str) -> Result<Entry, SecretError> {
+        Entry::new_in_store(&self.store, SERVICE, account).map_err(refused)
     }
 }
 
-impl SecretStore for Keychain {
-    fn get(&self, name: SecretName) -> Result<Option<Secret>, SecretError> {
-        match self.entry(name)?.get_password() {
-            Ok(value) => Ok(Some(Secret(value))),
+/// Text items by account name: the keychain, or a fake in tests.
+pub trait Items: Send + Sync {
+    fn read(&self, account: &str) -> Result<Option<String>, SecretError>;
+    fn write(&self, account: &str, value: &str) -> Result<(), SecretError>;
+    /// Removing an item that isn't there is not an error.
+    fn delete(&self, account: &str) -> Result<(), SecretError>;
+}
+
+impl Items for Keychain {
+    fn read(&self, account: &str) -> Result<Option<String>, SecretError> {
+        match self.entry(account)?.get_password() {
+            Ok(value) => Ok(Some(value)),
             Err(KeyringError::NoEntry) => Ok(None),
             Err(e) => Err(refused(e)),
         }
     }
 
-    fn set(&self, name: SecretName, secret: &Secret) -> Result<(), SecretError> {
-        self.entry(name)?
-            .set_password(secret.expose())
-            .map_err(refused)
+    fn write(&self, account: &str, value: &str) -> Result<(), SecretError> {
+        self.entry(account)?.set_password(value).map_err(refused)
     }
 
-    fn remove(&self, name: SecretName) -> Result<(), SecretError> {
-        match self.entry(name)?.delete_credential() {
+    fn delete(&self, account: &str) -> Result<(), SecretError> {
+        match self.entry(account)?.delete_credential() {
             Ok(()) | Err(KeyringError::NoEntry) => Ok(()),
             Err(e) => Err(refused(e)),
         }
+    }
+}
+
+/// The keychain account that holds every secret, as a JSON object from each secret's
+/// [`SecretName::account`] to its value.
+const VAULT_ACCOUNT: &str = "secrets";
+
+/// Every secret in one keychain item, read on first use and kept for the rest of the
+/// launch. Saving and removing write the item first and change the copy only once the
+/// keychain took it, so nothing is kept that the keychain doesn't have. Secrets saved one
+/// item each, as earlier versions did, move into it the first time it's read.
+pub struct Vault<I: Items> {
+    items: I,
+    /// None until read. A failed read isn't kept: the next use asks the keychain again.
+    loaded: Mutex<Option<HashMap<String, String>>>,
+}
+
+impl<I: Items> Vault<I> {
+    pub fn new(items: I) -> Self {
+        Self {
+            items,
+            loaded: Mutex::new(None),
+        }
+    }
+
+    /// The secrets, read from the keychain the first time. The lock is held while
+    /// reading, so two callers at once wait for one read instead of asking twice.
+    fn with_loaded<T>(
+        &self,
+        f: impl FnOnce(&mut HashMap<String, String>) -> Result<T, SecretError>,
+    ) -> Result<T, SecretError> {
+        let mut loaded = self.loaded.lock().unwrap_or_else(|e| e.into_inner());
+        if loaded.is_none() {
+            *loaded = Some(self.read_all()?);
+        }
+        f(loaded.as_mut().expect("just loaded"))
+    }
+
+    fn read_all(&self) -> Result<HashMap<String, String>, SecretError> {
+        if let Some(text) = self.items.read(VAULT_ACCOUNT)? {
+            // serde_json's errors can quote the text, so its own message isn't used.
+            return serde_json::from_str(&text).map_err(|_| {
+                SecretError::Keychain(
+                    "the saved secrets are malformed; remove the \"Indoor Ride\" item \"secrets\" \
+                     in Keychain Access and save the keys again"
+                        .into(),
+                )
+            });
+        }
+        let mut found = HashMap::new();
+        for name in SecretName::ALL {
+            if let Some(value) = self.items.read(name.account())? {
+                found.insert(name.account().to_string(), value);
+            }
+        }
+        if !found.is_empty() {
+            self.save_all(&found)?;
+            for name in SecretName::ALL {
+                if let Err(e) = self.items.delete(name.account()) {
+                    tracing::warn!(
+                        "Couldn't remove the old keychain item {}: {e}",
+                        name.account()
+                    );
+                }
+            }
+            tracing::info!("Moved {} secrets into one keychain item", found.len());
+        }
+        Ok(found)
+    }
+
+    fn save_all(&self, all: &HashMap<String, String>) -> Result<(), SecretError> {
+        if all.is_empty() {
+            return self.items.delete(VAULT_ACCOUNT);
+        }
+        let text = serde_json::to_string(all)
+            .map_err(|_| SecretError::Keychain("the secrets couldn't be written out".into()))?;
+        self.items.write(VAULT_ACCOUNT, &text)
+    }
+}
+
+impl<I: Items> SecretStore for Vault<I> {
+    fn get(&self, name: SecretName) -> Result<Option<Secret>, SecretError> {
+        self.with_loaded(|all| Ok(all.get(name.account()).cloned().map(Secret)))
+    }
+
+    fn set(&self, name: SecretName, secret: &Secret) -> Result<(), SecretError> {
+        self.with_loaded(|all| {
+            let mut changed = all.clone();
+            changed.insert(name.account().to_string(), secret.expose().to_string());
+            self.save_all(&changed)?;
+            *all = changed;
+            Ok(())
+        })
+    }
+
+    fn remove(&self, name: SecretName) -> Result<(), SecretError> {
+        self.with_loaded(|all| {
+            if !all.contains_key(name.account()) {
+                return Ok(());
+            }
+            let mut changed = all.clone();
+            changed.remove(name.account());
+            self.save_all(&changed)?;
+            *all = changed;
+            Ok(())
+        })
     }
 }
 
@@ -248,12 +383,7 @@ mod tests {
 
     #[test]
     fn each_secret_has_its_own_keychain_account() {
-        let names = [
-            SecretName::ClaudeApiKey,
-            SecretName::IntervalsApiKey,
-            SecretName::StravaClientSecret,
-            SecretName::StravaConnection,
-        ];
+        let names = SecretName::ALL;
         let mut accounts: Vec<_> = names.iter().map(|n| n.account()).collect();
         accounts.sort_unstable();
         accounts.dedup();
@@ -262,9 +392,157 @@ mod tests {
         assert_eq!(SecretName::ClaudeApiKey.account(), "claude-api-key");
     }
 
+    /// Keychain items in memory, counting reads and able to refuse writes.
+    #[derive(Default)]
+    struct FakeItems {
+        items: Mutex<HashMap<String, String>>,
+        reads: Mutex<Vec<String>>,
+        refuse_writes: Mutex<bool>,
+    }
+
+    impl FakeItems {
+        fn with(items: &[(&str, &str)]) -> Self {
+            let fake = Self::default();
+            for (account, value) in items {
+                fake.items
+                    .lock()
+                    .unwrap()
+                    .insert(account.to_string(), value.to_string());
+            }
+            fake
+        }
+
+        fn item(&self, account: &str) -> Option<String> {
+            self.items.lock().unwrap().get(account).cloned()
+        }
+
+        fn reads(&self) -> usize {
+            self.reads.lock().unwrap().len()
+        }
+    }
+
+    impl Items for FakeItems {
+        fn read(&self, account: &str) -> Result<Option<String>, SecretError> {
+            self.reads.lock().unwrap().push(account.to_string());
+            Ok(self.item(account))
+        }
+
+        fn write(&self, account: &str, value: &str) -> Result<(), SecretError> {
+            if *self.refuse_writes.lock().unwrap() {
+                return Err(SecretError::Keychain("denied".into()));
+            }
+            self.items
+                .lock()
+                .unwrap()
+                .insert(account.to_string(), value.to_string());
+            Ok(())
+        }
+
+        fn delete(&self, account: &str) -> Result<(), SecretError> {
+            self.items.lock().unwrap().remove(account);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn the_vault_reads_the_keychain_once_per_launch() {
+        let vault = Vault::new(FakeItems::with(&[(
+            VAULT_ACCOUNT,
+            r#"{"intervals-api-key":"abc"}"#,
+        )]));
+        for _ in 0..5 {
+            assert_eq!(
+                vault.get(SecretName::IntervalsApiKey).unwrap(),
+                Some(Secret::new("abc"))
+            );
+            assert_eq!(vault.get(SecretName::ClaudeApiKey).unwrap(), None);
+        }
+        assert_eq!(vault.items.reads(), 1);
+    }
+
+    #[test]
+    fn the_vault_saves_and_removes_in_one_item() {
+        let vault = Vault::new(FakeItems::default());
+        assert_eq!(vault.get(SecretName::ClaudeApiKey).unwrap(), None);
+        // Nothing saved yet: the vault and the four old items were looked for.
+        assert_eq!(vault.items.reads(), 5);
+        vault
+            .set(SecretName::ClaudeApiKey, &Secret::new("sk"))
+            .unwrap();
+        vault
+            .set(SecretName::StravaConnection, &Secret::new("{}"))
+            .unwrap();
+        let saved: HashMap<String, String> =
+            serde_json::from_str(&vault.items.item(VAULT_ACCOUNT).unwrap()).unwrap();
+        assert_eq!(saved.len(), 2);
+        assert_eq!(saved["claude-api-key"], "sk");
+
+        // A new launch reads what was saved.
+        let next = Vault::new(FakeItems::with(&[(
+            VAULT_ACCOUNT,
+            &vault.items.item(VAULT_ACCOUNT).unwrap(),
+        )]));
+        assert_eq!(
+            next.get(SecretName::ClaudeApiKey).unwrap(),
+            Some(Secret::new("sk"))
+        );
+
+        vault.remove(SecretName::ClaudeApiKey).unwrap();
+        vault.remove(SecretName::ClaudeApiKey).unwrap();
+        vault.remove(SecretName::StravaConnection).unwrap();
+        assert_eq!(
+            vault.items.item(VAULT_ACCOUNT),
+            None,
+            "no empty item is left"
+        );
+        assert_eq!(vault.items.reads(), 5, "nothing is read again");
+    }
+
+    #[test]
+    fn a_save_the_keychain_refuses_is_not_kept() {
+        let vault = Vault::new(FakeItems::default());
+        *vault.items.refuse_writes.lock().unwrap() = true;
+        assert!(vault
+            .set(SecretName::ClaudeApiKey, &Secret::new("sk"))
+            .is_err());
+        assert_eq!(vault.get(SecretName::ClaudeApiKey).unwrap(), None);
+    }
+
+    #[test]
+    fn secrets_saved_one_item_each_move_into_the_vault() {
+        let vault = Vault::new(FakeItems::with(&[
+            ("intervals-api-key", "abc"),
+            ("strava-connection", "{\"a\":1}"),
+        ]));
+        assert_eq!(
+            vault.get(SecretName::IntervalsApiKey).unwrap(),
+            Some(Secret::new("abc"))
+        );
+        assert_eq!(
+            vault.get(SecretName::StravaConnection).unwrap(),
+            Some(Secret::new("{\"a\":1}"))
+        );
+        assert_eq!(vault.items.item("intervals-api-key"), None);
+        assert_eq!(vault.items.item("strava-connection"), None);
+        let saved: HashMap<String, String> =
+            serde_json::from_str(&vault.items.item(VAULT_ACCOUNT).unwrap()).unwrap();
+        assert_eq!(saved["intervals-api-key"], "abc");
+    }
+
+    #[test]
+    fn a_malformed_vault_says_so_without_its_text() {
+        let vault = Vault::new(FakeItems::with(&[(VAULT_ACCOUNT, "\"sk-ant-secret\"")]));
+        let error = vault.get(SecretName::ClaudeApiKey).unwrap_err();
+        assert!(!format!("{error:?} {error}").contains("sk-ant"), "{error}");
+        // A failed read isn't kept: the next use asks again.
+        let _ = vault.get(SecretName::ClaudeApiKey);
+        assert_eq!(vault.items.reads(), 2);
+    }
+
     #[cfg(not(any(target_os = "macos", windows)))]
     #[test]
     fn linux_has_no_keychain_and_no_fallback() {
         assert_eq!(Keychain::open().err(), Some(SecretError::Unavailable));
+        assert_eq!(Keychain::shared().err(), Some(SecretError::Unavailable));
     }
 }
