@@ -508,6 +508,29 @@ pub mod zone_colors {
     }
 }
 
+/// The ride screen's colours. It fills the window with the current zone's colour and
+/// draws white text on it, in either theme.
+pub mod ride {
+    use egui::Color32;
+
+    /// Zones 1 to 7: grey, blue, green, yellow, orange, red, purple, as in
+    /// [`super::zone_colors`] but dark enough for white numbers (4.5:1 or more).
+    pub const ZONE_BACKGROUNDS: [Color32; 7] = [
+        Color32::from_rgb(0x4a, 0x4f, 0x57),
+        Color32::from_rgb(0x1f, 0x4e, 0x8c),
+        Color32::from_rgb(0x1e, 0x6b, 0x3a),
+        Color32::from_rgb(0x8a, 0x6d, 0x00),
+        Color32::from_rgb(0xa0, 0x46, 0x1a),
+        Color32::from_rgb(0x9b, 0x1c, 0x1c),
+        Color32::from_rgb(0x5b, 0x2a, 0x86),
+    ];
+    /// The background when paused, not in ERG, or without a target.
+    pub const NEUTRAL: Color32 = Color32::from_rgb(0x2b, 0x2f, 0x36);
+    pub const TEXT: Color32 = Color32::WHITE;
+    pub const ERROR_TEXT: Color32 = Color32::from_rgb(0xff, 0x8a, 0x80);
+    pub const WARNING_TEXT: Color32 = Color32::from_rgb(0xff, 0xd5, 0x4f);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -642,6 +665,19 @@ mod tests {
                 ratio >= 3.0,
                 "{name} theme: disabled text {ratio:.2}, below 3"
             );
+        }
+    }
+
+    /// The ride screen's white numbers can be read on every zone's colour.
+    #[test]
+    fn ride_numbers_are_readable_on_every_zone() {
+        for (zone, background) in ride::ZONE_BACKGROUNDS
+            .iter()
+            .chain([&ride::NEUTRAL])
+            .enumerate()
+        {
+            let ratio = contrast(ride::TEXT, *background);
+            assert!(ratio >= 4.5, "zone {}: {ratio:.2}, below 4.5", zone + 1);
         }
     }
 }

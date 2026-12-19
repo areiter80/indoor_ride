@@ -19,6 +19,9 @@ use crate::ui::chart::{live_chart, ridden_segments, ride_chart, segments, Segmen
 use crate::ui::format::clock;
 use crate::ui::keys;
 use crate::ui::screens::ride_summary::summary_grid;
+use crate::ui::theme::ride::{
+    ERROR_TEXT, NEUTRAL, TEXT, WARNING_TEXT, ZONE_BACKGROUNDS as ZONE_COLOURS,
+};
 use crate::ui::upload_status::{show_lines, UploadLine};
 use crate::workouts::types::Workout;
 
@@ -67,23 +70,6 @@ pub enum SaveStatus {
     NothingRecorded,
     Failed(String),
 }
-
-/// Zones 1 to 7: grey, blue, green, yellow, orange, red, purple, each dark enough for
-/// white numbers.
-const ZONE_COLOURS: [Color32; 7] = [
-    Color32::from_rgb(0x4a, 0x4f, 0x57),
-    Color32::from_rgb(0x1f, 0x4e, 0x8c),
-    Color32::from_rgb(0x1e, 0x6b, 0x3a),
-    Color32::from_rgb(0x8a, 0x6d, 0x00),
-    Color32::from_rgb(0xa0, 0x46, 0x1a),
-    Color32::from_rgb(0x9b, 0x1c, 0x1c),
-    Color32::from_rgb(0x5b, 0x2a, 0x86),
-];
-/// Paused, not in ERG, or no target.
-const NEUTRAL: Color32 = Color32::from_rgb(0x2b, 0x2f, 0x36);
-const TEXT: Color32 = Color32::WHITE;
-const ERROR_TEXT: Color32 = Color32::from_rgb(0xff, 0x8a, 0x80);
-const WARNING_TEXT: Color32 = Color32::from_rgb(0xff, 0xd5, 0x4f);
 
 /// Ride screen state.
 #[derive(Debug)]
