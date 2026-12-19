@@ -194,10 +194,11 @@ impl PlannerScreen {
         ui.horizontal(|ui| {
             ui.label("Week of");
             for monday in [this_monday, next_monday] {
-                let label = format!("{}", monday.format("%a %-d %b"));
-                if ui.selectable_label(self.monday == monday, label).clicked()
-                    && self.monday != monday
-                {
+                let chosen = self.monday == monday;
+                // A mark, not only the fill, shows the chosen week.
+                let mark = if chosen { "✔ " } else { "" };
+                let label = format!("{mark}{}", monday.format("%a %-d %b"));
+                if ui.selectable_label(chosen, label).clicked() && self.monday != monday {
                     self.monday = monday;
                     action = PlannerAction::WeekChanged;
                 }
