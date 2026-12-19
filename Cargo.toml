@@ -61,7 +61,6 @@ crossbeam = "0.8"
 open = "5.0"
 
 # System Theme Detection
-dark-light = "1.1"
 
 # File picker for importing workouts (native on macOS and Windows; Linux is CI only)
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
