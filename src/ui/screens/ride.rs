@@ -474,10 +474,14 @@ impl RideScreen {
         actions: &mut Vec<RideAction>,
     ) {
         if view.phase == RidePhase::Ended {
-            ui.label(RichText::new(save_line(save)).size(small));
-            if ui.add(button("Back to Home", small)).clicked() {
-                actions.push(RideAction::Done);
-            }
+            // One row, so the plan-and-ridden table below starts on screen.
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(save_line(save)).size(small));
+                ui.add_space(12.0);
+                if ui.add(button("Back to Home", small)).clicked() {
+                    actions.push(RideAction::Done);
+                }
+            });
             return;
         }
         if self.confirm_end {
@@ -625,8 +629,11 @@ fn show_plan_review(ui: &mut Ui, review: &PlanReview, zones: &ZoneBounds, small:
     let debrief = &review.debrief;
     let (done, steps) = debrief.done();
     ui.add_space(8.0);
-    ui.label(RichText::new("Planned and ridden").size(small).strong());
-    ui.label(RichText::new(format!("{done} of {steps} steps done.")).size(small * 0.8));
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new("Planned and ridden").size(small).strong());
+        ui.add_space(12.0);
+        ui.label(RichText::new(format!("{done} of {steps} steps done.")).size(small * 0.8));
+    });
     ride_chart(
         ui,
         &review.segments,

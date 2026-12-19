@@ -6,7 +6,9 @@
 //! T063: Add system theme polling
 //! T064: Implement smooth theme transition
 
-use egui::{Color32, Visuals};
+use egui::{
+    Color32, Context, FontData, FontDefinitions, FontFamily, FontId, Style, TextStyle, Visuals,
+};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -379,6 +381,67 @@ fn light_visuals() -> Visuals {
         },
     );
     visuals
+}
+
+/// Text sizes in points. Body text is 15 so it can be read from the bike.
+pub mod type_scale {
+    pub const SMALL: f32 = 12.0;
+    pub const BODY: f32 = 15.0;
+    pub const BUTTON: f32 = 15.0;
+    pub const MONOSPACE: f32 = 15.0;
+    pub const HEADING: f32 = 24.0;
+}
+
+const TEXT_FONT: &str = "Atkinson Hyperlegible Next";
+const NUMBER_FONT: &str = "Atkinson Hyperlegible Mono";
+
+/// The app's fonts (see `assets/fonts/SOURCE.md`), in front of egui's own, which stay as
+/// fallbacks for symbols such as arrows and check marks that these fonts don't have.
+fn fonts() -> FontDefinitions {
+    let mut fonts = FontDefinitions::default();
+    fonts.font_data.insert(
+        TEXT_FONT.to_owned(),
+        std::sync::Arc::new(FontData::from_static(include_bytes!(
+            "../../assets/fonts/AtkinsonHyperlegibleNext-Regular.ttf"
+        ))),
+    );
+    fonts.font_data.insert(
+        NUMBER_FONT.to_owned(),
+        std::sync::Arc::new(FontData::from_static(include_bytes!(
+            "../../assets/fonts/AtkinsonHyperlegibleMono-Regular.ttf"
+        ))),
+    );
+    for (family, font) in [
+        (FontFamily::Proportional, TEXT_FONT),
+        (FontFamily::Monospace, NUMBER_FONT),
+    ] {
+        fonts
+            .families
+            .entry(family)
+            .or_default()
+            .insert(0, font.to_owned());
+    }
+    fonts
+}
+
+/// Text sizes for every text style.
+fn set_text_styles(style: &mut Style) {
+    use type_scale::*;
+    style.text_styles = [
+        (TextStyle::Small, FontId::proportional(SMALL)),
+        (TextStyle::Body, FontId::proportional(BODY)),
+        (TextStyle::Button, FontId::proportional(BUTTON)),
+        (TextStyle::Monospace, FontId::monospace(MONOSPACE)),
+        (TextStyle::Heading, FontId::proportional(HEADING)),
+    ]
+    .into();
+}
+
+/// Fonts, text sizes and spacing for the whole app. Call once, when the app starts;
+/// colours come separately from [`Theme::visuals`], which can change while it runs.
+pub fn install(ctx: &Context) {
+    ctx.set_fonts(fonts());
+    ctx.all_styles_mut(set_text_styles);
 }
 
 /// Power zone colors for display.

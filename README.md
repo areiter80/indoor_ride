@@ -295,3 +295,7 @@ cargo machete
 
 Based on [RustRide](https://github.com/ProvidenceIT/rust-ride) by Providence IT, released
 under the MIT license. This fork keeps the MIT license.
+
+The app's text is set in Atkinson Hyperlegible Next and Atkinson Hyperlegible Mono, by the
+Braille Institute and others, under the SIL Open Font License 1.1: see
+`assets/fonts/SOURCE.md` and `assets/fonts/OFL.txt`.

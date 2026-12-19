@@ -183,6 +183,7 @@ impl RustRideApp {
         }
 
         let theme = Theme::from(settings.display.theme);
+        rustride::ui::theme::install(&cc.egui_ctx);
         cc.egui_ctx.set_visuals(theme.visuals());
 
         let tokio_runtime =

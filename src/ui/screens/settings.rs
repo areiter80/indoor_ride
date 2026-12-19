@@ -360,17 +360,7 @@ impl SettingsScreen {
             "Set BikeControl's buttons to send these keys; the Indoor Ride window must be in \
              front. To change them, edit [keys] in settings.toml, then restart the app.",
         );
-        ui.add_space(8.0);
-        egui::Grid::new("settings_keys")
-            .num_columns(2)
-            .spacing([24.0, 6.0])
-            .show(ui, |ui| {
-                for ride_key in RideKey::ALL {
-                    ui.label(ride_key.label());
-                    ui.label(RichText::new(key_label(self.keys.key(ride_key))).strong());
-                    ui.end_row();
-                }
-            });
+        // Above the list, so it's on screen without scrolling.
         ui.add_space(8.0);
         if ui.button("Print key map").clicked() {
             action = SettingsAction::PrintKeyMap;
@@ -378,6 +368,21 @@ impl SettingsScreen {
         if let Some(status) = &self.key_map_status {
             ui.label(status);
         }
+        ui.add_space(8.0);
+        // Two keys a row: the list comes in pairs (pause and skip, up and down), and in
+        // one column it ran off the bottom of the window.
+        egui::Grid::new("settings_keys")
+            .num_columns(4)
+            .spacing([24.0, 6.0])
+            .show(ui, |ui| {
+                for pair in RideKey::ALL.chunks(2) {
+                    for &ride_key in pair {
+                        ui.label(ride_key.label());
+                        ui.label(RichText::new(key_label(self.keys.key(ride_key))).strong());
+                    }
+                    ui.end_row();
+                }
+            });
 
         ui.add_space(24.0);
         self.show_ftp_history(ui);
