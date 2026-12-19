@@ -375,7 +375,7 @@ impl UploadsScreen {
         section(ui, "intervals.icu API key");
         ui.label(INTERVALS_HELP);
         let unknown = if self.keychain_failed {
-            "What the keychain holds couldn't be read."
+            "Not known: the keychain couldn't be read (see above)."
         } else {
             "Checking the keychain…"
         };
@@ -688,7 +688,10 @@ mod tests {
             &shown,
             "Couldn't use the keychain: this computer has no keychain the app can use.",
         );
-        assert_shows(&shown, "What the keychain holds couldn't be read.");
+        assert_shows(
+            &shown,
+            "Not known: the keychain couldn't be read (see above).",
+        );
         assert!(!shown.iter().any(|t| t.contains("Checking")), "{shown:?}");
     }
 

@@ -81,7 +81,8 @@ impl RideSetupScreen {
             ui.horizontal(|ui| {
                 ui.label(warning_text(
                     ui,
-                    "No trainer is connected, so only a free ride is possible.",
+                    "No trainer connected, so only a free ride is possible. To ride a workout, \
+                     connect the trainer in",
                 ));
                 if ui.button("Sensors").clicked() {
                     *action = RideSetupAction::Navigate(Screen::SensorSetup);
@@ -190,6 +191,6 @@ mod tests {
         let texts = painted_text(|ui| {
             screen.show(ui);
         });
-        assert_shows(&texts, "No trainer is connected");
+        assert_shows(&texts, "No trainer connected");
     }
 }

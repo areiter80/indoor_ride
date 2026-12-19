@@ -105,7 +105,7 @@ cargo run --release
 13. **On Strava:** one new activity named **Phase 7 check**, marked as indoor (trainer).
 14. **History:** Home → **History**: the ride's row has "intervals.icu ok, Strava ok" in
     the new **Uploads** column. Open it: the summary lists both as uploaded and has no
-    **Upload** button.
+    **Upload now** button.
 
 ## Ride 2: offline, then quit and restart
 
@@ -130,7 +130,7 @@ cargo run --release
     ```
 
     and start the app again. History: ride 1's Uploads cell is now empty. Open it: the
-    summary has an **Upload** button. Press it: within a minute it says
+    summary has an **Upload now** button. Press it: within a minute it says
     "intervals.icu: already there" and "Strava: already there". intervals.icu and Strava
     still have one copy each.
 

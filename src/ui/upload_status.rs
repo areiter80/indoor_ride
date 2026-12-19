@@ -103,7 +103,7 @@ pub fn short(status: Option<&RideStatus>) -> String {
     .join(", ")
 }
 
-/// The summary's upload button: "Upload" where a service that's on never had the ride,
+/// The summary's upload button: "Upload now" where a service that's on never had the ride,
 /// "Try again" where an upload stopped; none while everything's done or under way.
 pub fn upload_button(status: Option<&RideStatus>, enabled: Enabled) -> Option<&'static str> {
     let mut label = None;
@@ -116,7 +116,7 @@ pub fn upload_button(status: Option<&RideStatus>, enabled: Enabled) -> Option<&'
             Service::Strava => s.strava.as_ref(),
         });
         match shown {
-            None => return Some("Upload"),
+            None => return Some("Upload now"),
             Some(Shown::Done { .. } | Shown::Uploading | Shown::Processing) => {}
             Some(_) => label = Some("Try again"),
         }
@@ -194,13 +194,16 @@ mod tests {
         let done = Some(Shown::Done {
             already_there: false,
         });
-        assert_eq!(upload_button(None, both), Some("Upload"));
+        assert_eq!(upload_button(None, both), Some("Upload now"));
         assert_eq!(upload_button(None, Enabled::default()), None);
         let intervals_done = RideStatus {
             intervals: done.clone(),
             strava: None,
         };
-        assert_eq!(upload_button(Some(&intervals_done), both), Some("Upload"));
+        assert_eq!(
+            upload_button(Some(&intervals_done), both),
+            Some("Upload now")
+        );
         let strava_off = Enabled {
             intervals: true,
             strava: false,
