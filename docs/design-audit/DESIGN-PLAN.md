@@ -70,6 +70,18 @@
 - **Files:** `src/ui/theme.rs`.
 - **Risk:** low. **Verify:** chart screenshots, plus a greyscale screenshot to check zones stay distinguishable.
 
+### Phase 1 result (2026-12-19)
+Steps 1.1-1.6 are done, one commit each. All checks pass, and both themes were checked at 1280x800 and 800x600. The larger font made some layouts taller or wider, which these steps fixed:
+- the ended-ride screen and Settings' key list now use two items per row;
+- the Workouts list and preview have minimum widths, and the tag menu wraps to its own row;
+- Ride setup scrolls.
+
+Still open, all present before Phase 1:
+- At 800 wide, History's table needs about 866 pt and runs past the window (step 3.6).
+- Home's small buttons only just fit at 800x600 (step 3.1 makes the title smaller).
+- The chart's "50%" label can be hidden under tall bars.
+- In Workouts, the name cells sit a few points off the number cells.
+
 ---
 
 ## Phase 2: Shared components (`src/ui/`, new crate-private helpers)
