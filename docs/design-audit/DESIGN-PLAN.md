@@ -144,6 +144,18 @@ Each item is its own commit and uses Phases 1-2.
 
 **Verify each:** before/after screenshots of that screen in both themes and at 800x600; `cargo test`; for 3.5, one short ride.
 
+### Phase 3 result (2026-12-19)
+Steps 3.1-3.11 are done, one commit each. All checks pass, including Windows clippy, `cargo deny` and `cargo machete`. No test assertion changed. Where the result differs from the table:
+- **3.1:** the tagline is removed rather than replaced.
+- **3.2:** the mode rows aren't aligned in a grid; the section titles and the warning colour are done.
+- **3.3:** flagged rows carry a glyph at the right of the name cell (amber "⚠" for steps above the steady max, red "✖" for a file that can't be used), with the reason on hover, rather than a text marker. The detail pane's zone table isn't a `Grid`: a library test asserts its lines as they are, so it moves to Needs approval (item 13).
+- **3.4:** the gutter uses "!" for the problem line and "^" for steps above the steady max.
+- **3.6:** the summary shows the file name, small and weak, with the full path on hover; there is no copy action.
+- **3.8:** the page title and sections use the existing scale (24 and 18 pt), not 22 and 16. The Esc hint reads "Esc: back to Home without saving". The draft is kept in memory, so it shows again if Settings is reopened before a restart (see item 10).
+- **3.9:** the mark is "✔ ": the bundled fonts can't draw "✓".
+- **3.11:** the icon is a workout profile in the zone colours on a dark tile, drawn by `tools/make_icon.py` (`assets/icon.png`, 512 px).
+- Still to check on the Mac: the ride screen on one short ride (3.5), the Dock icon, and VoiceOver.
+
 ---
 
 ## Needs approval (touches logic, interfaces, routing or test assertions)
@@ -161,6 +173,7 @@ Each item is its own commit and uses Phases 1-2.
 10. **Escape on Settings** silently drops an unsaved draft (`app.rs:1653-1658`); asking first, or saving, is a behaviour change.
 11. **One focusable row per workout** in Library and History instead of per-cell buttons inside `show_rows`, so Tab and VoiceOver move by workout.
 12. **Keyboard-reachable chart detail** (step selection), since the hover tooltip is mouse-only.
+13. **The detail pane's zone table as a `Grid`** (3.3): a library test asserts the zone lines as padded text ("Z1 Active Recovery    0-55%      28m"), so laying them out in columns changes what it checks.
 
 ## Open questions
 
