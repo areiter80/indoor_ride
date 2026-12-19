@@ -664,6 +664,9 @@ pub struct AppConfig {
     /// T012: MQTT smart fan control settings
     #[serde(default)]
     pub mqtt: MqttConfig,
+    /// Extended user preferences (theme, accessibility, voice control)
+    #[serde(default)]
+    pub preferences: UserPreferences,
 }
 
 impl Default for AppConfig {
@@ -678,6 +681,7 @@ impl Default for AppConfig {
             daemon: DaemonSettings::default(),
             companion: CompanionConfig::default(),
             mqtt: MqttConfig::default(),
+            preferences: UserPreferences::default(),
         }
     }
 }
