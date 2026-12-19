@@ -385,6 +385,11 @@ impl FitWriter {
         let data_size_bytes = data_size.to_le_bytes();
         data[4..8].copy_from_slice(&data_size_bytes);
 
+        // The header CRC covers the data size, so recompute it now that the
+        // real size is in place (bytes 12-13).
+        let header_crc = calculate_crc(&data[0..12]);
+        data[12..14].copy_from_slice(&header_crc.to_le_bytes());
+
         // Calculate CRC for the entire file (excluding the final CRC itself)
         let file_crc = calculate_crc(&data[..]);
         data.extend_from_slice(&file_crc.to_le_bytes());
