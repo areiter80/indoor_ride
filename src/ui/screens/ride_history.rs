@@ -1,11 +1,11 @@
 //! The ride history: every ride in the data folder's `rides/`, newest first, with its
 //! totals. Choosing one opens its summary.
 
-use egui::{Button, RichText, ScrollArea, Ui};
+use egui::{Align, RichText, ScrollArea, Ui};
 
 use crate::storage::ride_history::RideEntry;
 use crate::ui::format::clock;
-use crate::ui::widgets::{error_text, heading};
+use crate::ui::widgets::{arrow_keys_in_list, error_text, heading, table_row, Cell};
 
 /// What the rider asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,12 +90,13 @@ impl RideHistoryScreen {
             .chain(NUMBER_COLUMNS.iter().map(|(_, width)| (*width, false)))
             .chain(std::iter::once((uploads_width, true)))
             .collect();
-        let headers = std::iter::once("Date")
+        let headers: Vec<&str> = std::iter::once("Date")
             .chain(std::iter::once("Ride"))
             .chain(NUMBER_COLUMNS.iter().map(|(title, _)| *title))
-            .chain(std::iter::once("Uploads"));
+            .chain(std::iter::once("Uploads"))
+            .collect();
         ui.horizontal(|ui| {
-            for (title, &(width, left)) in headers.zip(&widths) {
+            for (title, &(width, left)) in headers.iter().zip(&widths) {
                 let layout = if left {
                     egui::Layout::left_to_right(egui::Align::Center)
                 } else {
@@ -103,35 +104,54 @@ impl RideHistoryScreen {
                 };
                 ui.allocate_ui_with_layout(egui::vec2(width, height), layout, |ui| {
                     ui.set_min_size(egui::vec2(width, height));
-                    ui.label(RichText::new(title).strong());
+                    ui.label(RichText::new(*title).strong());
                 });
             }
         });
         ui.separator();
+        // Every row is drawn, so the arrow keys can move past the ones in view. A row
+        // opens on a click, Space or Enter; the arrows only move the focus.
+        let ids: Vec<egui::Id> = self
+            .rides
+            .iter()
+            .map(|ride| egui::Id::new(("ride row", &ride.path)))
+            .collect();
+        arrow_keys_in_list(ui, &ids);
         ScrollArea::vertical()
             .id_salt("ride history")
             .auto_shrink([false, false])
-            .show_rows(ui, height, self.rides.len(), |ui, range| {
-                for index in range {
+            .show(ui, |ui| {
+                for (index, ride) in self.rides.iter().enumerate() {
                     let uploads = self.uploads.get(index).map_or("", String::as_str);
-                    let cells = row_cells(&self.rides[index], uploads);
-                    let mut clicked = false;
-                    ui.horizontal(|ui| {
-                        for (text, &(width, left)) in cells.into_iter().zip(&widths) {
-                            let mut cell = Button::new(text).frame(false).truncate();
-                            if left {
-                                cell = cell.right_text("");
-                            }
-                            clicked |= ui.add_sized([width, height], cell).clicked();
-                        }
-                    });
-                    if clicked {
+                    let texts = row_cells(ride, uploads);
+                    let spoken = row_name(&texts, &headers);
+                    let cells = texts
+                        .into_iter()
+                        .zip(&widths)
+                        .map(|(text, &(width, left))| {
+                            Cell::new(text, width, if left { Align::Min } else { Align::Center })
+                        })
+                        .collect();
+                    if table_row(ui, ids[index], false, cells, &spoken).clicked() {
                         action = Some(RideHistoryAction::Open(index));
                     }
                 }
             });
         action
     }
+}
+
+/// What a screen reader says for a row: each cell after its column's header, the title
+/// first.
+fn row_name(cells: &[RichText], headers: &[&str]) -> String {
+    let text: Vec<&str> = cells.iter().map(RichText::text).collect();
+    let mut spoken = text.get(1).copied().unwrap_or_default().to_string();
+    for (header, cell) in headers.iter().zip(&text) {
+        if *header != "Ride" && !cell.is_empty() {
+            spoken.push_str(&format!(", {header} {cell}"));
+        }
+    }
+    spoken
 }
 
 /// A row's text: date, title, time, average power, NP, IF, TSS and `uploads`. A ride
@@ -223,6 +243,17 @@ mod tests {
                 laps: 1,
             }),
         }
+    }
+
+    #[test]
+    fn a_screen_reader_hears_the_title_then_each_column() {
+        let ride = entry("Sweet spot", 14, 225);
+        let cells = row_cells(&ride, "intervals.icu ok");
+        let headers = ["Date", "Ride", "Time", "Avg", "NP", "IF", "TSS", "Uploads"];
+        let spoken = row_name(&cells, &headers);
+        assert!(spoken.starts_with("Sweet spot, Date Mon 14 Dec 2026"), "{spoken}");
+        assert!(spoken.ends_with(", Uploads intervals.icu ok"), "{spoken}");
+        assert!(!spoken.contains("Ride Sweet spot"), "{spoken}");
     }
 
     #[test]
