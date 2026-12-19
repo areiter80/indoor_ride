@@ -76,9 +76,7 @@ pub async fn handle_request(request: IpcRequest, state: Arc<RwLock<DaemonState>>
         "sensor.quality" | "SensorQuality" => {
             handle_sensor_quality(request.id, request.params, state).await
         }
-        "sensors.quality" | "SensorsQuality" => {
-            handle_sensors_quality(request.id, state).await
-        }
+        "sensors.quality" | "SensorsQuality" => handle_sensors_quality(request.id, state).await,
         "sensor.reconnect" | "SensorReconnect" => {
             handle_sensor_reconnect(request.id, request.params, state).await
         }
@@ -1100,7 +1098,8 @@ async fn handle_sensor_diagnostics(
     let sensor = sensor_info.unwrap();
     info!("Sensor diagnostics requested for: {}", sensor_id);
 
-    let diagnostics = build_sensor_diagnostics(sensor, include_health, include_state, include_backoff);
+    let diagnostics =
+        build_sensor_diagnostics(sensor, include_health, include_state, include_backoff);
 
     IpcResponse::success(
         id,

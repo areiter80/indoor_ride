@@ -22,6 +22,7 @@ mod streaming_test;
 mod sync_integration_test;
 mod trainingpeaks_sync_test;
 mod tts_test;
+#[cfg(feature = "voice-control")]
 mod voice_integration_test;
 mod weather_api_test;
 mod weather_test;

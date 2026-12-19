@@ -238,6 +238,7 @@ struct LatencySample {
 
 /// Data packet record for rate and loss calculation.
 #[derive(Debug, Clone, Copy)]
+#[allow(dead_code)]
 struct PacketRecord {
     /// Expected sequence number.
     expected_seq: Option<u32>,
@@ -402,7 +403,12 @@ impl ConnectionQuality {
     }
 
     /// Record a data packet with all metrics at once.
-    pub fn record_data(&mut self, rssi: Option<i16>, latency_ms: Option<u64>, sequence: Option<u32>) {
+    pub fn record_data(
+        &mut self,
+        rssi: Option<i16>,
+        latency_ms: Option<u64>,
+        sequence: Option<u32>,
+    ) {
         if !self.config.enabled {
             return;
         }
@@ -578,16 +584,27 @@ impl ConnectionQuality {
         let packet_loss_score = self.calculate_packet_loss_score(packet_loss_rate);
 
         // Calculate latency metrics
-        let (latency_avg, latency_min, latency_max, latency_score) = if !self.latency_samples.is_empty() {
-            let sum: u64 = self.latency_samples.iter().map(|s| s.value_ms).sum();
-            let avg = sum / self.latency_samples.len() as u64;
-            let min = self.latency_samples.iter().map(|s| s.value_ms).min().unwrap();
-            let max = self.latency_samples.iter().map(|s| s.value_ms).max().unwrap();
-            let score = self.calculate_latency_score(avg);
-            (Some(avg), Some(min), Some(max), score)
-        } else {
-            (None, None, None, 50) // Default to mid score if no latency data
-        };
+        let (latency_avg, latency_min, latency_max, latency_score) =
+            if !self.latency_samples.is_empty() {
+                let sum: u64 = self.latency_samples.iter().map(|s| s.value_ms).sum();
+                let avg = sum / self.latency_samples.len() as u64;
+                let min = self
+                    .latency_samples
+                    .iter()
+                    .map(|s| s.value_ms)
+                    .min()
+                    .unwrap();
+                let max = self
+                    .latency_samples
+                    .iter()
+                    .map(|s| s.value_ms)
+                    .max()
+                    .unwrap();
+                let score = self.calculate_latency_score(avg);
+                (Some(avg), Some(min), Some(max), score)
+            } else {
+                (None, None, None, 50) // Default to mid score if no latency data
+            };
 
         // Store metrics
         self.last_metrics = QualityMetrics {
@@ -606,11 +623,10 @@ impl ConnectionQuality {
         };
 
         // Calculate weighted overall score
-        let weighted_score =
-            (rssi_score as f32 * self.config.rssi_weight) +
-            (data_rate_score as f32 * self.config.data_rate_weight) +
-            (packet_loss_score as f32 * self.config.packet_loss_weight) +
-            (latency_score as f32 * self.config.latency_weight);
+        let weighted_score = (rssi_score as f32 * self.config.rssi_weight)
+            + (data_rate_score as f32 * self.config.data_rate_weight)
+            + (packet_loss_score as f32 * self.config.packet_loss_weight)
+            + (latency_score as f32 * self.config.latency_weight);
 
         self.quality_score = weighted_score.round() as u8;
         self.quality_level = QualityLevel::from_score(self.quality_score);
@@ -708,11 +724,7 @@ pub struct QualityStats {
 impl QualityStats {
     /// Get a human-readable quality summary.
     pub fn summary(&self) -> String {
-        format!(
-            "{} ({}%)",
-            self.level,
-            self.score
-        )
+        format!("{} ({}%)", self.level, self.score)
     }
 
     /// Get a detailed quality text.
@@ -779,7 +791,11 @@ impl ConnectionQualityMonitor {
     }
 
     /// Start monitoring with a custom configuration.
-    pub fn start_monitoring_with_config(&mut self, device_id: &str, config: ConnectionQualityConfig) {
+    pub fn start_monitoring_with_config(
+        &mut self,
+        device_id: &str,
+        config: ConnectionQualityConfig,
+    ) {
         let quality = ConnectionQuality::with_config(device_id.to_string(), config);
         self.quality_trackers.insert(device_id.to_string(), quality);
         tracing::debug!("Started quality monitoring for {}", device_id);
@@ -814,7 +830,13 @@ impl ConnectionQualityMonitor {
     }
 
     /// Record data with all metrics at once.
-    pub fn record_data(&mut self, device_id: &str, rssi: Option<i16>, latency_ms: Option<u64>, sequence: Option<u32>) {
+    pub fn record_data(
+        &mut self,
+        device_id: &str,
+        rssi: Option<i16>,
+        latency_ms: Option<u64>,
+        sequence: Option<u32>,
+    ) {
         if let Some(quality) = self.quality_trackers.get_mut(device_id) {
             quality.record_data(rssi, latency_ms, sequence);
         }

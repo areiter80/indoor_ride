@@ -531,7 +531,7 @@ async fn test_sync_config_default() {
     assert!(config.platforms.contains_key(&SyncPlatform::IntervalsIcu));
 
     // All platforms should be disabled by default
-    for (_, platform_config) in &config.platforms {
+    for platform_config in config.platforms.values() {
         assert!(
             !platform_config.enabled,
             "Platforms should be disabled by default"

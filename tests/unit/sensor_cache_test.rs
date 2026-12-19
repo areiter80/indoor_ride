@@ -8,7 +8,6 @@
 
 use rustride::sensors::cache::{CachedSensor, SensorCache};
 use rustride::sensors::types::{Protocol, SensorType};
-use std::path::PathBuf;
 use tempfile::TempDir;
 
 /// Helper to create a test cache with a temporary directory.

@@ -4,11 +4,10 @@
 //! for dual-protocol sensors, including persistence and integration with
 //! the DualProtocolDetector.
 
-use rust_ride::sensors::types::{DiscoveredSensor, Protocol, SensorProtocol, SensorType};
-use rust_ride::sensors::dual_protocol::{
-    DualProtocolBinding, DualProtocolDetector, ProtocolPreference,
-    ProtocolPreferenceManager,
+use rustride::sensors::dual_protocol::{
+    DualProtocolBinding, DualProtocolDetector, ProtocolPreference, ProtocolPreferenceManager,
 };
+use rustride::sensors::types::{DiscoveredSensor, Protocol, SensorProtocol, SensorType};
 use std::path::PathBuf;
 use std::time::Instant;
 use tempfile::TempDir;
@@ -144,7 +143,10 @@ fn test_binding_preferred_protocol_default() {
     let binding = DualProtocolBinding::new(&sensor);
 
     assert!(binding.preferred_protocol.is_none());
-    assert_eq!(binding.get_effective_preferred_protocol(), SensorProtocol::Ble);
+    assert_eq!(
+        binding.get_effective_preferred_protocol(),
+        SensorProtocol::Ble
+    );
 }
 
 #[test]
@@ -465,8 +467,20 @@ fn test_preference_manager_remove() {
 fn test_preference_manager_clear() {
     let (mut manager, _temp) = make_temp_manager();
 
-    manager.set_preference("binding:1", "Sensor 1", SensorType::Trainer, SensorProtocol::Ble, true);
-    manager.set_preference("binding:2", "Sensor 2", SensorType::HeartRate, SensorProtocol::AntPlus, true);
+    manager.set_preference(
+        "binding:1",
+        "Sensor 1",
+        SensorType::Trainer,
+        SensorProtocol::Ble,
+        true,
+    );
+    manager.set_preference(
+        "binding:2",
+        "Sensor 2",
+        SensorType::HeartRate,
+        SensorProtocol::AntPlus,
+        true,
+    );
 
     assert_eq!(manager.len(), 2);
 
@@ -478,9 +492,27 @@ fn test_preference_manager_clear() {
 fn test_preference_manager_preferences_for_type() {
     let (mut manager, _temp) = make_temp_manager();
 
-    manager.set_preference("binding:1", "Trainer", SensorType::Trainer, SensorProtocol::Ble, true);
-    manager.set_preference("binding:2", "HR", SensorType::HeartRate, SensorProtocol::AntPlus, true);
-    manager.set_preference("binding:3", "Power", SensorType::PowerMeter, SensorProtocol::Ble, true);
+    manager.set_preference(
+        "binding:1",
+        "Trainer",
+        SensorType::Trainer,
+        SensorProtocol::Ble,
+        true,
+    );
+    manager.set_preference(
+        "binding:2",
+        "HR",
+        SensorType::HeartRate,
+        SensorProtocol::AntPlus,
+        true,
+    );
+    manager.set_preference(
+        "binding:3",
+        "Power",
+        SensorType::PowerMeter,
+        SensorProtocol::Ble,
+        true,
+    );
 
     let trainers = manager.preferences_for_type(SensorType::Trainer);
     assert_eq!(trainers.len(), 1);
@@ -495,8 +527,20 @@ fn test_preference_manager_preferences_for_type() {
 fn test_preference_manager_user_set_preferences() {
     let (mut manager, _temp) = make_temp_manager();
 
-    manager.set_preference("binding:1", "User Set", SensorType::Trainer, SensorProtocol::Ble, true);
-    manager.set_preference("binding:2", "Auto", SensorType::HeartRate, SensorProtocol::AntPlus, false);
+    manager.set_preference(
+        "binding:1",
+        "User Set",
+        SensorType::Trainer,
+        SensorProtocol::Ble,
+        true,
+    );
+    manager.set_preference(
+        "binding:2",
+        "Auto",
+        SensorType::HeartRate,
+        SensorProtocol::AntPlus,
+        false,
+    );
 
     let user_set = manager.user_set_preferences();
     assert_eq!(user_set.len(), 1);
@@ -610,7 +654,9 @@ fn test_apply_preferences_to_detector() {
     detector.process_sensor(&ant_sensor);
 
     // Initially no preference on binding
-    assert!(detector.get_preferred_protocol(&ble_sensor.device_id).is_none());
+    assert!(detector
+        .get_preferred_protocol(&ble_sensor.device_id)
+        .is_none());
 
     // Apply saved preferences
     manager.apply_to_detector(&mut detector);

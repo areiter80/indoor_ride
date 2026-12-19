@@ -8,7 +8,7 @@
 //!
 //! - **Achievement unlocks**: Plays tier-appropriate chime (Bronze → simple, Platinum → epic)
 //! - **Level-ups**: Plays distinct level-up fanfare
-//! - **Voice announcements**: Optional TTS for "Achievement unlocked: [name]"
+//! - **Voice announcements**: Optional TTS for "Achievement unlocked: \[name\]"
 //!
 //! # Concurrent Achievements
 //!
@@ -29,11 +29,11 @@ use std::sync::Arc;
 pub struct AchievementAudioBridgeConfig {
     /// Enable achievement chime sounds
     pub chimes_enabled: bool,
-    /// Enable voice announcements for achievements ("Achievement unlocked: [name]")
+    /// Enable voice announcements for achievements ("Achievement unlocked: \[name\]")
     pub voice_enabled: bool,
     /// Enable level-up celebration sounds
     pub level_up_sounds_enabled: bool,
-    /// Enable voice announcements for level-ups ("Level up! You are now level [n]")
+    /// Enable voice announcements for level-ups ("Level up! You are now level \[n\]")
     pub level_up_voice_enabled: bool,
     /// Maximum number of queued achievement sounds before dropping low-priority ones
     #[serde(default = "default_max_queued_sounds")]
@@ -154,15 +154,11 @@ impl<A: AlertManager, E: AudioEngine> AchievementAudioBridge<A, E> {
         );
 
         // Check if we're at the queue limit for lower-priority achievements
-        let current_queued = self
-            .queued_count
-            .load(std::sync::atomic::Ordering::Relaxed);
+        let current_queued = self.queued_count.load(std::sync::atomic::Ordering::Relaxed);
         let priority = self.tier_to_priority(notification.tier);
 
         // Allow high-priority achievements through even at limit
-        if current_queued >= self.config.max_queued_sounds
-            && priority < AudioPriority::High
-        {
+        if current_queued >= self.config.max_queued_sounds && priority < AudioPriority::High {
             tracing::debug!(
                 "Achievement audio queue full ({}/{}), skipping lower-priority chime for: {}",
                 current_queued,
@@ -185,7 +181,7 @@ impl<A: AlertManager, E: AudioEngine> AchievementAudioBridge<A, E> {
     /// # Audio Triggered
     ///
     /// 1. **Celebration**: Level-up fanfare sound (if enabled)
-    /// 2. **Voice**: "Level up! You are now level [n]" (if enabled)
+    /// 2. **Voice**: "Level up! You are now level \[n\]" (if enabled)
     pub async fn handle_level_up(&self, notification: &LevelUpNotification) {
         tracing::debug!(
             "Handling level-up notification: {} -> {}",
@@ -229,7 +225,7 @@ impl<A: AlertManager, E: AudioEngine> AchievementAudioBridge<A, E> {
 
         // Sort by tier (highest first) to prioritize impressive sounds
         let mut sorted: Vec<_> = notifications.iter().collect();
-        sorted.sort_by(|a, b| b.tier.cmp(&a.tier));
+        sorted.sort_by_key(|a| std::cmp::Reverse(a.tier));
 
         for (index, notification) in sorted.iter().enumerate() {
             // Add spacing between achievements (except the first)
@@ -284,8 +280,9 @@ impl<A: AlertManager, E: AudioEngine> AchievementAudioBridge<A, E> {
                     tokio::time::sleep(std::time::Duration::from_millis(tone.duration_ms)).await;
                 } else {
                     // Queue the tone with appropriate priority
-                    let audio_item = AudioItem::tone(tone.frequency_hz as u32, tone.duration_ms as u32)
-                        .with_priority(priority);
+                    let audio_item =
+                        AudioItem::tone(tone.frequency_hz as u32, tone.duration_ms as u32)
+                            .with_priority(priority);
                     self.audio_engine.queue(audio_item);
 
                     // Also play directly for immediate feedback
@@ -308,7 +305,7 @@ impl<A: AlertManager, E: AudioEngine> AchievementAudioBridge<A, E> {
             };
 
             let tones = fallback_pattern.tones();
-            let priority = self.tier_to_priority(tier);
+            let _priority = self.tier_to_priority(tier);
 
             tracing::debug!(
                 "Playing fallback achievement chime for tier {:?} ({} tones)",
@@ -374,7 +371,10 @@ impl<A: AlertManager, E: AudioEngine> AchievementAudioBridge<A, E> {
         tracing::debug!("Announcing level-up: {}", message);
         // Use a generic alert type with custom message
         self.alert_manager
-            .trigger(AlertType::AchievementUnlocked, AlertContext::custom(message))
+            .trigger(
+                AlertType::AchievementUnlocked,
+                AlertContext::custom(message),
+            )
             .await;
     }
 }
@@ -383,7 +383,7 @@ impl<A: AlertManager, E: AudioEngine> AchievementAudioBridge<A, E> {
 mod tests {
     use super::*;
     use crate::achievements::AchievementCategory;
-    use crate::audio::alerts::{AlertConfig, AlertData};
+    use crate::audio::alerts::AlertConfig;
     use crate::audio::{AudioError, AudioEvent};
     use std::sync::Mutex;
     use tokio::sync::broadcast;
@@ -468,12 +468,112 @@ mod tests {
             self.played_tones.lock().unwrap().clone()
         }
 
+        #[allow(dead_code)]
         fn get_queued_items(&self) -> Vec<AudioItem> {
             self.queued_items.lock().unwrap().clone()
         }
     }
 
     impl AudioEngine for MockAudioEngine {
+        async fn play_sound_with_category(
+            &self,
+            name: &str,
+            _category: crate::audio::AudioCategory,
+        ) -> Result<(), AudioError> {
+            self.play_sound(name).await
+        }
+
+        async fn play_tone_with_category(
+            &self,
+            frequency_hz: u32,
+            duration_ms: u32,
+            _category: crate::audio::AudioCategory,
+        ) -> Result<(), AudioError> {
+            self.play_tone(frequency_hz, duration_ms).await
+        }
+
+        fn set_category_volume(&self, _category: crate::audio::AudioCategory, _volume: u8) {}
+
+        fn get_category_volume(&self, _category: crate::audio::AudioCategory) -> u8 {
+            self.get_volume()
+        }
+
+        fn mute(&self) {}
+
+        fn unmute(&self) {}
+
+        fn toggle_mute(&self) -> bool {
+            false
+        }
+
+        fn is_muted(&self) -> bool {
+            false
+        }
+
+        fn mute_category(&self, _category: crate::audio::AudioCategory) {}
+
+        fn unmute_category(&self, _category: crate::audio::AudioCategory) {}
+
+        fn toggle_category_mute(&self, _category: crate::audio::AudioCategory) -> bool {
+            false
+        }
+
+        fn is_category_muted(&self, _category: crate::audio::AudioCategory) -> bool {
+            false
+        }
+
+        fn get_mute_state(&self) -> crate::audio::MuteState {
+            crate::audio::MuteState::default()
+        }
+
+        fn get_device_status(&self) -> crate::audio::AudioDeviceStatus {
+            crate::audio::AudioDeviceStatus::default()
+        }
+
+        fn get_platform(&self) -> crate::audio::Platform {
+            crate::audio::Platform::detect()
+        }
+
+        fn is_device_available(&self) -> bool {
+            true
+        }
+
+        fn try_device_recovery(&self) -> bool {
+            true
+        }
+
+        fn reset_device_recovery(&self) {}
+
+        fn get_hot_plug_config(&self) -> crate::audio::HotPlugConfig {
+            crate::audio::HotPlugConfig::default()
+        }
+
+        fn set_hot_plug_config(&self, _config: crate::audio::HotPlugConfig) {}
+
+        fn get_troubleshooting_hints(&self) -> Vec<&'static str> {
+            Vec::new()
+        }
+
+        fn get_timing_config(&self) -> crate::audio::AudioTimingConfig {
+            crate::audio::AudioTimingConfig::default()
+        }
+
+        fn set_timing_config(&self, _config: crate::audio::AudioTimingConfig) {}
+
+        fn get_queue_stats(&self) -> crate::audio::QueueStats {
+            crate::audio::QueueStats::default()
+        }
+
+        fn reset_queue_stats(&self) {}
+
+        fn cleanup_expired(&self) -> usize {
+            0
+        }
+
+        fn queue_size(&self) -> usize {
+            0
+        }
+
         fn initialize(&self) -> Result<(), AudioError> {
             Ok(())
         }
@@ -610,7 +710,10 @@ mod tests {
 
         // Should have played tones for the chime
         let tones = audio_engine.get_played_tones();
-        assert!(!tones.is_empty(), "Should have played achievement chime tones");
+        assert!(
+            !tones.is_empty(),
+            "Should have played achievement chime tones"
+        );
     }
 
     #[tokio::test]
@@ -624,7 +727,10 @@ mod tests {
 
         // Gold has 3 tones (C5 -> E5 -> G5)
         let tones = audio_engine.get_played_tones();
-        assert!(tones.len() >= 3, "Gold achievement should have at least 3 tones");
+        assert!(
+            tones.len() >= 3,
+            "Gold achievement should have at least 3 tones"
+        );
     }
 
     #[tokio::test]
@@ -671,7 +777,11 @@ mod tests {
             voice_enabled: true,
             ..Default::default()
         };
-        let bridge = AchievementAudioBridge::with_config(alert_manager.clone(), audio_engine.clone(), config);
+        let bridge = AchievementAudioBridge::with_config(
+            alert_manager.clone(),
+            audio_engine.clone(),
+            config,
+        );
 
         let notification = create_test_notification(AchievementTier::Gold, "Test");
         bridge.handle_achievement_notification(&notification).await;
@@ -694,7 +804,11 @@ mod tests {
             voice_enabled: false,
             ..Default::default()
         };
-        let bridge = AchievementAudioBridge::with_config(alert_manager.clone(), audio_engine.clone(), config);
+        let bridge = AchievementAudioBridge::with_config(
+            alert_manager.clone(),
+            audio_engine.clone(),
+            config,
+        );
 
         let notification = create_test_notification(AchievementTier::Bronze, "Test");
         bridge.handle_achievement_notification(&notification).await;
@@ -719,7 +833,11 @@ mod tests {
             level_up_voice_enabled: false,
             ..Default::default()
         };
-        let bridge = AchievementAudioBridge::with_config(alert_manager.clone(), audio_engine.clone(), config);
+        let bridge = AchievementAudioBridge::with_config(
+            alert_manager.clone(),
+            audio_engine.clone(),
+            config,
+        );
 
         let notification = create_test_notification(AchievementTier::Legendary, "Epic Test");
         bridge.handle_achievement_notification(&notification).await;
@@ -743,7 +861,11 @@ mod tests {
             audio_spacing_ms: 0, // No delay for faster testing
             ..Default::default()
         };
-        let bridge = AchievementAudioBridge::with_config(alert_manager.clone(), audio_engine.clone(), config);
+        let bridge = AchievementAudioBridge::with_config(
+            alert_manager.clone(),
+            audio_engine.clone(),
+            config,
+        );
 
         let notifications = vec![
             create_test_notification(AchievementTier::Bronze, "First"),
@@ -770,7 +892,11 @@ mod tests {
             audio_spacing_ms: 0,
             ..Default::default()
         };
-        let bridge = AchievementAudioBridge::with_config(alert_manager.clone(), audio_engine.clone(), config);
+        let bridge = AchievementAudioBridge::with_config(
+            alert_manager.clone(),
+            audio_engine.clone(),
+            config,
+        );
 
         // Add in random order
         let notifications = vec![
@@ -812,7 +938,11 @@ mod tests {
             level_up_voice_enabled: true,
             ..Default::default()
         };
-        let bridge = AchievementAudioBridge::with_config(alert_manager.clone(), audio_engine.clone(), config);
+        let bridge = AchievementAudioBridge::with_config(
+            alert_manager.clone(),
+            audio_engine.clone(),
+            config,
+        );
 
         let notification = LevelUpNotification::new(10, 11, 10000);
         bridge.handle_level_up(&notification).await;
@@ -853,7 +983,10 @@ mod tests {
 
         // Should have played tones (fallback to Platinum pattern - which has many tones)
         let tones = audio_engine.get_played_tones();
-        assert!(!tones.is_empty(), "Legendary should use Platinum fallback pattern");
+        assert!(
+            !tones.is_empty(),
+            "Legendary should use Platinum fallback pattern"
+        );
     }
 
     #[test]

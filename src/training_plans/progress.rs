@@ -117,7 +117,7 @@ impl ProgressTracker {
     fn calculate_streak(&self, workouts: &[ScheduledWorkout]) -> u32 {
         // Sort by date descending
         let mut sorted: Vec<_> = workouts.iter().filter(|w| !w.is_pending()).collect();
-        sorted.sort_by(|a, b| b.scheduled_date.cmp(&a.scheduled_date));
+        sorted.sort_by_key(|a| std::cmp::Reverse(a.scheduled_date));
 
         let mut streak = 0u32;
         for workout in sorted {

@@ -120,7 +120,7 @@ impl TiltIndicator {
         let radius = size / 2.0 - 4.0;
 
         // Draw outer ring
-        painter.circle_stroke(center, radius, Stroke::new(2.0, self.config.ring_color));
+        painter.circle_stroke(center, radius, Stroke::new(2.0_f32, self.config.ring_color));
 
         // Draw grid if enabled
         if self.config.show_grid {
@@ -143,7 +143,7 @@ impl TiltIndicator {
 
     /// Draw grid lines.
     fn draw_grid(&self, painter: &Painter, center: Pos2, radius: f32) {
-        let grid_stroke = Stroke::new(1.0, self.config.grid_color);
+        let grid_stroke = Stroke::new(1.0_f32, self.config.grid_color);
 
         // Draw concentric circles at 5 degree intervals
         for deg in [5.0, 10.0] {
@@ -194,7 +194,7 @@ impl TiltIndicator {
         // Draw line from center to dot
         painter.line_segment(
             [center, dot_pos],
-            Stroke::new(2.0, self.config.indicator_color),
+            Stroke::new(2.0_f32, self.config.indicator_color),
         );
     }
 
@@ -202,7 +202,7 @@ impl TiltIndicator {
     fn draw_disconnected(&self, painter: &Painter, center: Pos2, _radius: f32) {
         // Draw X in center
         let size = 10.0;
-        let stroke = Stroke::new(2.0, Color32::from_rgb(100, 100, 100));
+        let stroke = Stroke::new(2.0_f32, Color32::from_rgb(100, 100, 100));
         painter.line_segment(
             [
                 Pos2::new(center.x - size, center.y - size),
@@ -248,7 +248,7 @@ impl TiltIndicator {
         let radius = size / 2.0 - 2.0;
 
         // Draw outer ring
-        painter.circle_stroke(center, radius, Stroke::new(1.0, self.config.ring_color));
+        painter.circle_stroke(center, radius, Stroke::new(1.0_f32, self.config.ring_color));
 
         // Draw indicator if active
         if self.is_active() {

@@ -481,8 +481,9 @@ impl WorkoutEngine {
         state.total_elapsed_seconds = elapsed_at_segment_start;
 
         // Store current power for smooth transition
-        if let Some(progress) = &state.segment_progress {
-            self.previous_power = Some(progress.target_power);
+        let previous_power = state.segment_progress.as_ref().map(|p| p.target_power);
+        if previous_power.is_some() {
+            self.previous_power = previous_power;
         }
 
         // Reset extension and ramp
@@ -494,15 +495,13 @@ impl WorkoutEngine {
         self.update_segment_progress();
 
         // Emit interval restart event
-        if let Some(segment) = state.workout.segments.get(current_idx) {
+        let state = self.state.as_ref().ok_or(WorkoutError::NoWorkoutLoaded)?;
+        let restart_event = state.workout.segments.get(current_idx).map(|segment| {
             let interval_name = segment
                 .text_event
                 .clone()
                 .unwrap_or_else(|| segment.segment_type.to_string());
-            let target_power = state
-                .segment_progress
-                .as_ref()
-                .map(|p| p.target_power);
+            let target_power = state.segment_progress.as_ref().map(|p| p.target_power);
             let is_recovery = segment.segment_type == SegmentType::Cooldown
                 || (segment
                     .text_event
@@ -510,12 +509,15 @@ impl WorkoutEngine {
                     .map(|t| t.to_lowercase().contains("recovery"))
                     .unwrap_or(false));
 
-            self.emit_event(WorkoutEvent::IntervalRestarted {
+            WorkoutEvent::IntervalRestarted {
                 interval_name,
                 target_power,
                 duration_secs: segment.duration_seconds,
                 is_recovery,
-            });
+            }
+        });
+        if let Some(event) = restart_event {
+            self.emit_event(event);
         }
 
         tracing::info!("Restarted segment {}", current_idx);
@@ -911,7 +913,9 @@ mod tests {
         // Check that IntervalRestarted event was emitted
         let events = engine.take_events();
         assert!(
-            events.iter().any(|e| matches!(e, WorkoutEvent::IntervalRestarted { .. })),
+            events
+                .iter()
+                .any(|e| matches!(e, WorkoutEvent::IntervalRestarted { .. })),
             "Expected IntervalRestarted event"
         );
     }

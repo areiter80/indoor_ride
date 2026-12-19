@@ -54,7 +54,7 @@ impl ActivityFeed {
         }
 
         // Sort by recorded_at descending
-        items.sort_by(|a, b| b.activity.recorded_at.cmp(&a.activity.recorded_at));
+        items.sort_by_key(|a| std::cmp::Reverse(a.activity.recorded_at));
 
         // Limit
         items.truncate(limit);
@@ -143,7 +143,7 @@ impl ActivityFeed {
         // Keep only recent 50 peer activities
         if self.peer_activities.len() > 50 {
             self.peer_activities
-                .sort_by(|a, b| b.recorded_at.cmp(&a.recorded_at));
+                .sort_by_key(|a| std::cmp::Reverse(a.recorded_at));
             self.peer_activities.truncate(50);
         }
     }

@@ -29,9 +29,7 @@
 //! ```
 
 #[cfg(feature = "voice-control")]
-use crate::accessibility::voice_control::{
-    CommandAudioCue, VoiceCommand, VoiceControlState, VoskVoiceControl,
-};
+use crate::accessibility::voice_control::{CommandAudioCue, VoiceControlState, VoskVoiceControl};
 
 #[cfg(feature = "voice-control")]
 use crate::voice::engine::{VoiceEngineEvent, VoiceEngineState};
@@ -309,14 +307,14 @@ impl VoiceIndicator {
                         Pos2::new(center.x - offset, center.y - offset),
                         Pos2::new(center.x + offset, center.y + offset),
                     ],
-                    Stroke::new(2.0, Color32::from_rgb(200, 50, 50)),
+                    Stroke::new(2.0_f32, Color32::from_rgb(200, 50, 50)),
                 );
                 painter.line_segment(
                     [
                         Pos2::new(center.x + offset, center.y - offset),
                         Pos2::new(center.x - offset, center.y + offset),
                     ],
-                    Stroke::new(2.0, Color32::from_rgb(200, 50, 50)),
+                    Stroke::new(2.0_f32, Color32::from_rgb(200, 50, 50)),
                 );
             }
             VoiceIndicatorState::Listening => {
@@ -335,12 +333,15 @@ impl VoiceIndicator {
                     painter.circle_stroke(
                         center,
                         radius + 3.0 + fast_pulse * 4.0,
-                        Stroke::new(2.0, active_color),
+                        Stroke::new(2.0_f32, active_color),
                     );
                     painter.circle_stroke(
                         center,
                         radius + 6.0 + fast_pulse * 3.0,
-                        Stroke::new(1.0, Color32::from_rgba_unmultiplied(50, 200, 50, (fast_pulse * 80.0) as u8)),
+                        Stroke::new(
+                            1.0_f32,
+                            Color32::from_rgba_unmultiplied(50, 200, 50, (fast_pulse * 80.0) as u8),
+                        ),
                     );
                 } else {
                     // Normal pulse when waiting for wake word
@@ -349,7 +350,7 @@ impl VoiceIndicator {
                     painter.circle_stroke(
                         center,
                         radius + 3.0 + pulse * 3.0,
-                        Stroke::new(1.5, pulse_color),
+                        Stroke::new(1.5_f32, pulse_color),
                     );
                 }
                 ui.ctx().request_repaint(); // Continue animation
@@ -366,7 +367,7 @@ impl VoiceIndicator {
                     center.x + (radius + 3.0) * (angle + 1.0).cos(),
                     center.y + (radius + 3.0) * (angle + 1.0).sin(),
                 );
-                painter.line_segment([arc_start, arc_end], Stroke::new(2.0, Color32::YELLOW));
+                painter.line_segment([arc_start, arc_end], Stroke::new(2.0_f32, Color32::YELLOW));
                 ui.ctx().request_repaint();
             }
             _ => {}
@@ -400,7 +401,7 @@ impl VoiceIndicator {
                 Pos2::new(center.x, stand_top),
                 Pos2::new(center.x, stand_bottom),
             ],
-            Stroke::new(1.5, color),
+            Stroke::new(1.5_f32, color),
         );
 
         // Base
@@ -409,7 +410,7 @@ impl VoiceIndicator {
                 Pos2::new(center.x - size * 0.3, stand_bottom),
                 Pos2::new(center.x + size * 0.3, stand_bottom),
             ],
-            Stroke::new(1.5, color),
+            Stroke::new(1.5_f32, color),
         );
     }
 
@@ -501,7 +502,7 @@ impl VoiceIndicator {
         painter.rect_stroke(
             popup_rect,
             4.0,
-            Stroke::new(1.0, Color32::from_gray(100)),
+            Stroke::new(1.0_f32, Color32::from_gray(100)),
             StrokeKind::Middle,
         );
 
@@ -545,7 +546,7 @@ impl VoiceIndicator {
         painter.rect_stroke(
             popup_rect,
             4.0,
-            Stroke::new(1.0, Color32::from_rgb(80, 120, 80)),
+            Stroke::new(1.0_f32, Color32::from_rgb(80, 120, 80)),
             StrokeKind::Middle,
         );
 
@@ -595,7 +596,7 @@ impl VoiceIndicator {
         painter.rect_stroke(
             popup_rect,
             4.0,
-            Stroke::new(1.5, Color32::from_rgb(100, 180, 100)),
+            Stroke::new(1.5_f32, Color32::from_rgb(100, 180, 100)),
             StrokeKind::Middle,
         );
 
@@ -662,7 +663,7 @@ impl CompactVoiceIndicator {
                 painter.circle_stroke(
                     center,
                     radius + 2.0 + pulse * 2.0,
-                    Stroke::new(1.0, pulse_color),
+                    Stroke::new(1.0_f32, pulse_color),
                 );
                 ui.ctx().request_repaint();
             }
@@ -913,7 +914,10 @@ impl VoiceIndicatorBridge {
     pub fn poll_events(&mut self) -> usize {
         let mut count = 0;
 
-        if let Some(ref mut rx) = self.event_rx {
+        // Take the receiver so `self` can be borrowed while handling events;
+        // it is put back unless the channel closed.
+        if let Some(mut rx) = self.event_rx.take() {
+            let mut closed = false;
             loop {
                 match rx.try_recv() {
                     Ok(event) => {
@@ -925,10 +929,13 @@ impl VoiceIndicatorBridge {
                         tracing::warn!("VoiceIndicatorBridge lagged {} events", n);
                     }
                     Err(broadcast::error::TryRecvError::Closed) => {
-                        self.event_rx = None;
+                        closed = true;
                         break;
                     }
                 }
+            }
+            if !closed {
+                self.event_rx = Some(rx);
             }
         }
 
@@ -1076,22 +1083,19 @@ mod tests {
 
     #[test]
     fn test_voice_indicator_with_partial_text() {
-        let indicator = VoiceIndicator::new()
-            .with_partial_text("hello");
+        let indicator = VoiceIndicator::new().with_partial_text("hello");
         assert_eq!(indicator.partial_text(), Some("hello"));
     }
 
     #[test]
     fn test_voice_indicator_with_recognized_text() {
-        let indicator = VoiceIndicator::new()
-            .with_recognized_text("pause");
+        let indicator = VoiceIndicator::new().with_recognized_text("pause");
         assert_eq!(indicator.recognized_text(), Some("pause"));
     }
 
     #[test]
     fn test_voice_indicator_with_wake_word_active() {
-        let indicator = VoiceIndicator::new()
-            .with_wake_word_active(true);
+        let indicator = VoiceIndicator::new().with_wake_word_active(true);
         assert!(indicator.is_wake_word_active());
     }
 

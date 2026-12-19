@@ -8,7 +8,7 @@
 //! protocol (BLE vs ANT+) for each dual-protocol sensor, with persistence
 //! for automatic use on reconnection.
 
-use crate::sensors::types::{DiscoveredSensor, Protocol, SensorProtocol, SensorType};
+use crate::sensors::types::{DiscoveredSensor, SensorProtocol, SensorType};
 use crate::storage::config::get_data_dir;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -53,14 +53,17 @@ impl SensorIdentifier {
     /// 3. Normalized name match (fallback)
     pub fn matches(&self, other: &SensorIdentifier) -> bool {
         // Serial number match is most reliable
-        if let (Some(ref self_serial), Some(ref other_serial)) = (&self.serial_number, &other.serial_number) {
+        if let (Some(ref self_serial), Some(ref other_serial)) =
+            (&self.serial_number, &other.serial_number)
+        {
             if self_serial == other_serial {
                 return true;
             }
         }
 
         // Manufacturer + normalized name match
-        if let (Some(ref self_mfr), Some(ref other_mfr)) = (&self.manufacturer, &other.manufacturer) {
+        if let (Some(ref self_mfr), Some(ref other_mfr)) = (&self.manufacturer, &other.manufacturer)
+        {
             if self_mfr == other_mfr && self.normalized_name == other.normalized_name {
                 return true;
             }
@@ -341,7 +344,8 @@ impl DualProtocolBinding {
 
     /// Get a summary string for this binding.
     pub fn summary(&self) -> String {
-        let protocols: Vec<&str> = self.available_protocols()
+        let protocols: Vec<&str> = self
+            .available_protocols()
             .iter()
             .map(|p| match p {
                 SensorProtocol::Ble => "BLE",
@@ -464,7 +468,8 @@ impl DualProtocolDetector {
             // Add to existing binding
             if let Some(binding) = self.bindings.get_mut(&binding_id) {
                 if binding.add_protocol_instance(sensor) {
-                    self.device_to_binding.insert(sensor.device_id.clone(), binding_id.clone());
+                    self.device_to_binding
+                        .insert(sensor.device_id.clone(), binding_id.clone());
                     tracing::info!(
                         "Added {} instance to dual-protocol binding: {} ({})",
                         sensor.protocol.sensor_protocol(),
@@ -476,12 +481,24 @@ impl DualProtocolDetector {
             Some(binding_id)
         } else {
             // Create new binding
-            let binding = DualProtocolBinding::new(sensor);
+            let mut binding = DualProtocolBinding::new(sensor);
+
+            // A sensor of a different type can share the same serial or name
+            // (e.g. a trainer and a heart-rate strap). Keep both bindings by
+            // giving the newcomer a type-qualified ID instead of overwriting.
+            if self.bindings.contains_key(&binding.binding_id) {
+                binding.binding_id = format!(
+                    "{}:{}",
+                    binding.binding_id,
+                    format!("{:?}", sensor.sensor_type).to_lowercase()
+                );
+            }
 
             // Check if it meets minimum confidence
             if binding.confidence >= self.min_confidence {
                 let binding_id = binding.binding_id.clone();
-                self.device_to_binding.insert(sensor.device_id.clone(), binding_id.clone());
+                self.device_to_binding
+                    .insert(sensor.device_id.clone(), binding_id.clone());
                 self.bindings.insert(binding_id.clone(), binding);
                 tracing::debug!(
                     "Created new dual-protocol binding for {}: {}",
@@ -500,7 +517,11 @@ impl DualProtocolDetector {
     }
 
     /// Find a matching binding for the given identifier.
-    fn find_matching_binding(&self, identifier: &SensorIdentifier, sensor_type: SensorType) -> Option<String> {
+    fn find_matching_binding(
+        &self,
+        identifier: &SensorIdentifier,
+        sensor_type: SensorType,
+    ) -> Option<String> {
         for (binding_id, binding) in &self.bindings {
             // Must be same sensor type
             if binding.sensor_type != sensor_type {
@@ -566,7 +587,7 @@ impl DualProtocolDetector {
         self.device_to_binding
             .get(device_id)
             .and_then(|binding_id| self.bindings.get(binding_id))
-            .map_or(false, |b| b.is_complete())
+            .is_some_and(|b| b.is_complete())
     }
 
     /// Get the other protocol's device ID for a given device.
@@ -660,7 +681,11 @@ impl DualProtocolDetector {
     }
 
     /// Set the preferred protocol for a binding by ID.
-    pub fn set_binding_preferred_protocol(&mut self, binding_id: &str, protocol: SensorProtocol) -> bool {
+    pub fn set_binding_preferred_protocol(
+        &mut self,
+        binding_id: &str,
+        protocol: SensorProtocol,
+    ) -> bool {
         if let Some(binding) = self.bindings.get_mut(binding_id) {
             binding.set_preferred_protocol(protocol);
             tracing::info!(
@@ -696,7 +721,9 @@ impl DualProtocolDetector {
     /// Returns the device ID for the preferred protocol if set and available,
     /// otherwise returns the first available device ID.
     pub fn get_preferred_device_id(&self, binding_id: &str) -> Option<&str> {
-        self.bindings.get(binding_id).and_then(|b| b.get_preferred_device_id())
+        self.bindings
+            .get(binding_id)
+            .and_then(|b| b.get_preferred_device_id())
     }
 
     /// Get the preferred device ID for a device (via its binding).
@@ -829,7 +856,11 @@ fn generate_binding_id(identifier: &SensorIdentifier) -> String {
     if let Some(ref serial) = identifier.serial_number {
         format!("binding:{}", serial)
     } else if let Some(ref mfr) = identifier.manufacturer {
-        format!("binding:{}:{}", mfr, identifier.normalized_name.replace(' ', "_"))
+        format!(
+            "binding:{}:{}",
+            mfr,
+            identifier.normalized_name.replace(' ', "_")
+        )
     } else {
         format!("binding:{}", identifier.normalized_name.replace(' ', "_"))
     }
@@ -1003,8 +1034,7 @@ impl ProtocolPreferenceManager {
 
         // Ensure parent directory exists
         if let Some(parent) = self.file_path.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| PreferenceError::IoError(e.to_string()))?;
+            std::fs::create_dir_all(parent).map_err(|e| PreferenceError::IoError(e.to_string()))?;
         }
 
         self.data.last_saved_at = Some(Utc::now());
@@ -1088,7 +1118,10 @@ impl ProtocolPreferenceManager {
 
     /// Get the preferred protocol only (without full preference data).
     pub fn get_preferred_protocol(&self, binding_id: &str) -> Option<SensorProtocol> {
-        self.data.preferences.get(binding_id).map(|p| p.preferred_protocol)
+        self.data
+            .preferences
+            .get(binding_id)
+            .map(|p| p.preferred_protocol)
     }
 
     /// Record that a preference was used for reconnection.
@@ -1232,6 +1265,7 @@ pub enum PreferenceError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sensors::Protocol;
 
     fn make_ble_sensor(name: &str, sensor_type: SensorType) -> DiscoveredSensor {
         DiscoveredSensor {
@@ -1244,7 +1278,11 @@ mod tests {
         }
     }
 
-    fn make_ant_sensor(name: &str, device_number: u16, sensor_type: SensorType) -> DiscoveredSensor {
+    fn make_ant_sensor(
+        name: &str,
+        device_number: u16,
+        sensor_type: SensorType,
+    ) -> DiscoveredSensor {
         let protocol = match sensor_type {
             SensorType::HeartRate => Protocol::AntHeartRate,
             SensorType::PowerMeter => Protocol::AntPower,
@@ -1294,19 +1332,31 @@ mod tests {
             extract_serial_number("HR Monitor", "ant+:120:54321"),
             Some("54321".to_string())
         );
-        assert_eq!(
-            extract_serial_number("Unknown", "ble:xxx"),
-            None
-        );
+        assert_eq!(extract_serial_number("Unknown", "ble:xxx"), None);
     }
 
     #[test]
     fn test_detect_manufacturer() {
-        assert_eq!(detect_manufacturer("KICKR CORE 1234"), Some(SensorManufacturer::Wahoo));
-        assert_eq!(detect_manufacturer("TICKR X"), Some(SensorManufacturer::Wahoo));
-        assert_eq!(detect_manufacturer("Garmin HRM-Dual"), Some(SensorManufacturer::Garmin));
-        assert_eq!(detect_manufacturer("Tacx NEO 2T"), Some(SensorManufacturer::Tacx));
-        assert_eq!(detect_manufacturer("Polar H10"), Some(SensorManufacturer::Polar));
+        assert_eq!(
+            detect_manufacturer("KICKR CORE 1234"),
+            Some(SensorManufacturer::Wahoo)
+        );
+        assert_eq!(
+            detect_manufacturer("TICKR X"),
+            Some(SensorManufacturer::Wahoo)
+        );
+        assert_eq!(
+            detect_manufacturer("Garmin HRM-Dual"),
+            Some(SensorManufacturer::Garmin)
+        );
+        assert_eq!(
+            detect_manufacturer("Tacx NEO 2T"),
+            Some(SensorManufacturer::Tacx)
+        );
+        assert_eq!(
+            detect_manufacturer("Polar H10"),
+            Some(SensorManufacturer::Polar)
+        );
         assert_eq!(detect_manufacturer("Unknown Sensor"), None);
     }
 
@@ -1420,7 +1470,7 @@ mod tests {
         let result = detector.process_sensors(&sensors);
 
         assert_eq!(result.complete_bindings.len(), 2); // KICKR + TICKR
-        assert!(result.partial_bindings.len() >= 1); // Unknown PM
+        assert!(!result.partial_bindings.is_empty()); // Unknown PM
     }
 
     #[test]
@@ -1517,6 +1567,11 @@ mod tests {
         // (Generic sensor with no manufacturer pattern = Low confidence)
         // Note: This depends on the name not matching any manufacturer patterns
         // If "Generic Sensor" matches no patterns, it should be None
-        assert!(binding_id.is_none() || detector.get_binding(&binding_id.unwrap()).map_or(false, |b| b.confidence >= MatchConfidence::Medium));
+        assert!(
+            binding_id.is_none()
+                || detector
+                    .get_binding(&binding_id.unwrap())
+                    .is_some_and(|b| b.confidence >= MatchConfidence::Medium)
+        );
     }
 }

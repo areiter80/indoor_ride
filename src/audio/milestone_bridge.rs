@@ -459,7 +459,7 @@ impl<A: AlertManager, E: AudioEngine> MilestoneAudioBridge<A, E> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::audio::alerts::{AlertConfig, AlertData};
+    use crate::audio::alerts::AlertConfig;
     use crate::audio::{AudioError, AudioEvent, AudioItem};
     use std::sync::Mutex;
     use tokio::sync::broadcast;
@@ -543,6 +543,105 @@ mod tests {
     }
 
     impl AudioEngine for MockAudioEngine {
+        async fn play_sound_with_category(
+            &self,
+            name: &str,
+            _category: crate::audio::AudioCategory,
+        ) -> Result<(), AudioError> {
+            self.play_sound(name).await
+        }
+
+        async fn play_tone_with_category(
+            &self,
+            frequency_hz: u32,
+            duration_ms: u32,
+            _category: crate::audio::AudioCategory,
+        ) -> Result<(), AudioError> {
+            self.play_tone(frequency_hz, duration_ms).await
+        }
+
+        fn set_category_volume(&self, _category: crate::audio::AudioCategory, _volume: u8) {}
+
+        fn get_category_volume(&self, _category: crate::audio::AudioCategory) -> u8 {
+            self.get_volume()
+        }
+
+        fn mute(&self) {}
+
+        fn unmute(&self) {}
+
+        fn toggle_mute(&self) -> bool {
+            false
+        }
+
+        fn is_muted(&self) -> bool {
+            false
+        }
+
+        fn mute_category(&self, _category: crate::audio::AudioCategory) {}
+
+        fn unmute_category(&self, _category: crate::audio::AudioCategory) {}
+
+        fn toggle_category_mute(&self, _category: crate::audio::AudioCategory) -> bool {
+            false
+        }
+
+        fn is_category_muted(&self, _category: crate::audio::AudioCategory) -> bool {
+            false
+        }
+
+        fn get_mute_state(&self) -> crate::audio::MuteState {
+            crate::audio::MuteState::default()
+        }
+
+        fn get_device_status(&self) -> crate::audio::AudioDeviceStatus {
+            crate::audio::AudioDeviceStatus::default()
+        }
+
+        fn get_platform(&self) -> crate::audio::Platform {
+            crate::audio::Platform::detect()
+        }
+
+        fn is_device_available(&self) -> bool {
+            true
+        }
+
+        fn try_device_recovery(&self) -> bool {
+            true
+        }
+
+        fn reset_device_recovery(&self) {}
+
+        fn get_hot_plug_config(&self) -> crate::audio::HotPlugConfig {
+            crate::audio::HotPlugConfig::default()
+        }
+
+        fn set_hot_plug_config(&self, _config: crate::audio::HotPlugConfig) {}
+
+        fn get_troubleshooting_hints(&self) -> Vec<&'static str> {
+            Vec::new()
+        }
+
+        fn get_timing_config(&self) -> crate::audio::AudioTimingConfig {
+            crate::audio::AudioTimingConfig::default()
+        }
+
+        fn set_timing_config(&self, _config: crate::audio::AudioTimingConfig) {}
+
+        fn get_queue_stats(&self) -> crate::audio::QueueStats {
+            crate::audio::QueueStats::default()
+        }
+
+        fn reset_queue_stats(&self) {}
+
+        fn cleanup_expired(&self) -> usize {
+            0
+        }
+
+        fn queue_size(&self) -> usize {
+            0
+        }
+
         fn initialize(&self) -> Result<(), AudioError> {
             Ok(())
         }

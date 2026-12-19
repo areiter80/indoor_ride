@@ -472,7 +472,7 @@ fn test_fit_ride_timestamp_in_valid_range() {
     let ride = create_test_ride();
     let samples = create_test_samples(10);
 
-    let data = export_fit(&ride, &samples).unwrap();
+    let _data = export_fit(&ride, &samples).unwrap();
 
     // The ride started at 2025-01-15, which should produce a reasonable FIT timestamp
     let expected_fit_timestamp = (ride.started_at.timestamp() - FIT_EPOCH_OFFSET) as u32;
@@ -600,9 +600,9 @@ fn test_lap_data_calculates_averages() {
     // Create samples with known values for easy average calculation
     for i in 0..10 {
         samples.push(RideSample {
-            elapsed_seconds: i as u32,
-            power_watts: Some(200), // All same power
-            cadence_rpm: Some(90),  // All same cadence
+            elapsed_seconds: i,
+            power_watts: Some(200),    // All same power
+            cadence_rpm: Some(90),     // All same cadence
             heart_rate_bpm: Some(150), // All same HR
             speed_kmh: Some(30.0),
             distance_meters: (i as f64) * 8.33,
@@ -639,7 +639,7 @@ fn test_lap_data_calculates_max_values() {
     // Create samples with varying values
     for i in 0..10 {
         samples.push(RideSample {
-            elapsed_seconds: i as u32,
+            elapsed_seconds: i,
             power_watts: Some(100 + (i * 20) as u16), // 100, 120, 140, ... 280
             cadence_rpm: Some(90),
             heart_rate_bpm: Some(140 + (i * 3) as u8), // 140, 143, 146, ... 167
@@ -896,7 +896,10 @@ fn test_fit_handles_missing_optional_fields() {
     });
 
     let result = export_fit(&ride, &samples);
-    assert!(result.is_ok(), "Export should handle missing optional fields");
+    assert!(
+        result.is_ok(),
+        "Export should handle missing optional fields"
+    );
 }
 
 #[test]
@@ -967,10 +970,7 @@ fn test_fit_export_deterministic() {
     let data1 = export_fit(&ride, &samples).unwrap();
     let data2 = export_fit(&ride, &samples).unwrap();
 
-    assert_eq!(
-        data1, data2,
-        "Same input should produce identical output"
-    );
+    assert_eq!(data1, data2, "Same input should produce identical output");
 }
 
 #[test]
@@ -1106,8 +1106,7 @@ fn test_roundtrip_contains_record_messages() {
         .count();
 
     assert_eq!(
-        record_count,
-        50,
+        record_count, 50,
         "Exported FIT should contain one Record message per sample"
     );
 }
@@ -2171,7 +2170,7 @@ fn create_multi_interval_workout(interval_count: usize, interval_duration: u32) 
         segments.push(WorkoutSegment {
             segment_type: SegmentType::Intervals,
             duration_seconds: interval_duration,
-            power_target: PowerTarget::percent_ftp(100 + (i * 5) as u16),
+            power_target: PowerTarget::percent_ftp((100 + i * 5) as u8),
             cadence_target: None,
             text_event: Some(format!("Interval {}", i + 1)),
         });
@@ -2348,14 +2347,11 @@ fn test_roundtrip_workout_session_num_laps_field() {
     let num_laps_field = session.fields().iter().find(|f| f.name() == "num_laps");
 
     if let Some(field) = num_laps_field {
-        match field.value() {
-            fitparser::Value::UInt16(v) => {
-                assert_eq!(
-                    *v as usize, actual_lap_count,
-                    "Session num_laps should match actual lap count"
-                );
-            }
-            _ => {}
+        if let fitparser::Value::UInt16(v) = field.value() {
+            assert_eq!(
+                *v as usize, actual_lap_count,
+                "Session num_laps should match actual lap count"
+            );
         }
     }
 }
@@ -2525,7 +2521,10 @@ fn test_roundtrip_short_intervals_lap_boundaries() {
         .count();
 
     // Should have 5 laps for 5 segments
-    assert_eq!(lap_count, 5, "Short interval workout should have exactly 5 laps");
+    assert_eq!(
+        lap_count, 5,
+        "Short interval workout should have exactly 5 laps"
+    );
 }
 
 #[test]
@@ -2567,7 +2566,10 @@ fn test_roundtrip_long_intervals_lap_boundaries() {
         .count();
 
     // Should have 3 laps for 3 segments
-    assert_eq!(lap_count, 3, "Long interval workout should have exactly 3 laps");
+    assert_eq!(
+        lap_count, 3,
+        "Long interval workout should have exactly 3 laps"
+    );
 }
 
 #[test]
@@ -2593,7 +2595,10 @@ fn test_roundtrip_single_long_interval() {
         .count();
 
     // Should have 1 lap for 1 segment
-    assert_eq!(lap_count, 1, "Single interval workout should have exactly 1 lap");
+    assert_eq!(
+        lap_count, 1,
+        "Single interval workout should have exactly 1 lap"
+    );
 }
 
 #[test]
@@ -2707,9 +2712,8 @@ fn test_roundtrip_explicit_laps_preserve_boundaries() {
     let mut avg_powers: Vec<u16> = Vec::new();
     for lap in &lap_messages {
         if let Some(field) = lap.fields().iter().find(|f| f.name() == "avg_power") {
-            match field.value() {
-                fitparser::Value::UInt16(v) => avg_powers.push(*v),
-                _ => {}
+            if let fitparser::Value::UInt16(v) = field.value() {
+                avg_powers.push(*v)
             }
         }
     }
@@ -2748,7 +2752,10 @@ fn test_roundtrip_many_intervals_stress_test() {
         .count();
 
     // Should have 20 laps for 20 segments
-    assert_eq!(lap_count, 20, "Should have 20 laps for 20 interval segments");
+    assert_eq!(
+        lap_count, 20,
+        "Should have 20 laps for 20 interval segments"
+    );
 }
 
 #[test]
@@ -2825,8 +2832,5 @@ fn test_segment_durations_boundary_alignment() {
         .iter()
         .map(|l| l.end_sample_index - l.start_sample_index)
         .sum();
-    assert!(
-        total_samples <= 100,
-        "Laps should not exceed sample count"
-    );
+    assert!(total_samples <= 100, "Laps should not exceed sample count");
 }

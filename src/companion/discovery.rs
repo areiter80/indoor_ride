@@ -82,8 +82,8 @@ impl CompanionMdnsAdvertiser {
         }
 
         // Create mDNS daemon
-        let daemon = ServiceDaemon::new()
-            .map_err(|e| MdnsError::DaemonCreationFailed(e.to_string()))?;
+        let daemon =
+            ServiceDaemon::new().map_err(|e| MdnsError::DaemonCreationFailed(e.to_string()))?;
 
         // Generate service name
         let service_name = instance_name
@@ -99,7 +99,10 @@ impl CompanionMdnsAdvertiser {
         // Build TXT record properties
         let mut properties = HashMap::new();
         properties.insert("port".to_string(), port.to_string());
-        properties.insert("version".to_string(), COMPANION_PROTOCOL_VERSION.to_string());
+        properties.insert(
+            "version".to_string(),
+            COMPANION_PROTOCOL_VERSION.to_string(),
+        );
         properties.insert("protocol".to_string(), "websocket".to_string());
 
         // Create service info

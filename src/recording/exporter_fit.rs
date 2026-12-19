@@ -114,23 +114,11 @@ impl LapData {
             }
         }
 
-        let avg_hr = if hr_count > 0 {
-            Some((hr_sum / hr_count) as u8)
-        } else {
-            None
-        };
+        let avg_hr = hr_sum.checked_div(hr_count).map(|avg| avg as u8);
 
-        let avg_cadence = if cadence_count > 0 {
-            Some((cadence_sum / cadence_count) as u8)
-        } else {
-            None
-        };
+        let avg_cadence = cadence_sum.checked_div(cadence_count).map(|avg| avg as u8);
 
-        let avg_power = if power_count > 0 {
-            Some((power_sum / power_count) as u16)
-        } else {
-            None
-        };
+        let avg_power = power_sum.checked_div(power_count).map(|avg| avg as u16);
 
         Some(LapData {
             start_time,
@@ -176,12 +164,9 @@ impl LapData {
 
             // Only create a lap if we have samples in this range
             if current_index < end_index {
-                if let Some(lap) = LapData::from_samples(
-                    samples,
-                    current_index,
-                    end_index,
-                    ride_start_time,
-                ) {
+                if let Some(lap) =
+                    LapData::from_samples(samples, current_index, end_index, ride_start_time)
+                {
                     laps.push(lap);
                 }
             }
@@ -240,10 +225,10 @@ mod field_type {
     pub const DISTANCE: u8 = 5;
     pub const SPEED: u8 = 6;
     pub const LEFT_RIGHT_BALANCE: u8 = 30;
-    pub const LEFT_TORQUE_EFFECTIVENESS: u8 = 57;
-    pub const RIGHT_TORQUE_EFFECTIVENESS: u8 = 58;
-    pub const LEFT_PEDAL_SMOOTHNESS: u8 = 59;
-    pub const RIGHT_PEDAL_SMOOTHNESS: u8 = 60;
+    pub const LEFT_TORQUE_EFFECTIVENESS: u8 = 43;
+    pub const RIGHT_TORQUE_EFFECTIVENESS: u8 = 44;
+    pub const LEFT_PEDAL_SMOOTHNESS: u8 = 45;
+    pub const RIGHT_PEDAL_SMOOTHNESS: u8 = 46;
     pub const _CALORIES: u8 = 33; // Reserved for future use
                                   // T130: Power phase fields for extended pedal metrics
     pub const LEFT_POWER_PHASE: u8 = 69; // Start/end as 2x u16 (degrees * 256 / 360)
@@ -399,6 +384,11 @@ impl FitWriter {
         // Update data size in header (bytes 4-7)
         let data_size_bytes = data_size.to_le_bytes();
         data[4..8].copy_from_slice(&data_size_bytes);
+
+        // The header CRC covers the data size, so recompute it now that the
+        // real size is in place (bytes 12-13).
+        let header_crc = calculate_crc(&data[0..12]);
+        data[12..14].copy_from_slice(&header_crc.to_le_bytes());
 
         // Calculate CRC for the entire file (excluding the final CRC itself)
         let file_crc = calculate_crc(&data[..]);

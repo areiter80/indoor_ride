@@ -278,18 +278,21 @@ impl CuePattern {
 
             // Countdown-specific patterns with escalating urgency
             // Each pattern has a distinct frequency and duration for clear differentiation
-            CuePattern::CountdownTick10 => vec![
-                Tone::new(frequencies::COUNTDOWN_10, durations::COUNTDOWN_TICK_10),
-            ],
+            CuePattern::CountdownTick10 => vec![Tone::new(
+                frequencies::COUNTDOWN_10,
+                durations::COUNTDOWN_TICK_10,
+            )],
 
-            CuePattern::CountdownTick5 => vec![
-                Tone::new(frequencies::COUNTDOWN_5, durations::COUNTDOWN_TICK_5),
-            ],
+            CuePattern::CountdownTick5 => vec![Tone::new(
+                frequencies::COUNTDOWN_5,
+                durations::COUNTDOWN_TICK_5,
+            )],
 
             // Final countdown patterns have double-tone patterns for increased urgency
-            CuePattern::CountdownFinal3 => vec![
-                Tone::new(frequencies::COUNTDOWN_3, durations::COUNTDOWN_FINAL_3),
-            ],
+            CuePattern::CountdownFinal3 => vec![Tone::new(
+                frequencies::COUNTDOWN_3,
+                durations::COUNTDOWN_FINAL_3,
+            )],
 
             CuePattern::CountdownFinal2 => vec![
                 Tone::new(frequencies::COUNTDOWN_2, durations::COUNTDOWN_FINAL_2 / 2),
@@ -307,9 +310,10 @@ impl CuePattern {
 
             // Achievement patterns by tier - progressively more impressive sounds
             // Bronze: Simple, modest single-tone chime - satisfying but understated
-            CuePattern::AchievementBronze => vec![
-                Tone::new(frequencies::ACHIEVEMENT_BRONZE, durations::ACHIEVEMENT_BRONZE),
-            ],
+            CuePattern::AchievementBronze => vec![Tone::new(
+                frequencies::ACHIEVEMENT_BRONZE,
+                durations::ACHIEVEMENT_BRONZE,
+            )],
 
             // Silver: Two-tone ascending harmony - brighter and more rewarding
             CuePattern::AchievementSilver => vec![
@@ -380,7 +384,10 @@ impl CuePattern {
             // Distance milestone: Gentle two-note ascending chime (A4 → C#5)
             // Sounds like a soft "ding-ding" to mark distance without breaking focus
             CuePattern::MilestoneDistance => vec![
-                Tone::new(frequencies::MILESTONE_DISTANCE, durations::MILESTONE_DISTANCE_NOTE),
+                Tone::new(
+                    frequencies::MILESTONE_DISTANCE,
+                    durations::MILESTONE_DISTANCE_NOTE,
+                ),
                 Tone::pause(durations::MILESTONE_PAUSE),
                 Tone::new(
                     frequencies::MILESTONE_DISTANCE_ACCENT,
@@ -402,7 +409,10 @@ impl CuePattern {
             // Calorie milestone: Energetic two-note (E5 → G5)
             // Slightly more upbeat to celebrate burning calories
             CuePattern::MilestoneCalories => vec![
-                Tone::new(frequencies::MILESTONE_CALORIES, durations::MILESTONE_CALORIE_NOTE),
+                Tone::new(
+                    frequencies::MILESTONE_CALORIES,
+                    durations::MILESTONE_CALORIE_NOTE,
+                ),
                 Tone::pause(durations::MILESTONE_PAUSE),
                 Tone::new(
                     frequencies::MILESTONE_CALORIES_ACCENT,
@@ -413,11 +423,20 @@ impl CuePattern {
             // Personal record: Triumphant ascending fanfare (F#5 → A5 → C#6)
             // More elaborate since PRs are special achievements
             CuePattern::PersonalRecord => vec![
-                Tone::new(frequencies::PERSONAL_RECORD_BASE, durations::PERSONAL_RECORD_NOTE),
+                Tone::new(
+                    frequencies::PERSONAL_RECORD_BASE,
+                    durations::PERSONAL_RECORD_NOTE,
+                ),
                 Tone::pause(durations::MILESTONE_PAUSE),
-                Tone::new(frequencies::PERSONAL_RECORD_MID, durations::PERSONAL_RECORD_NOTE),
+                Tone::new(
+                    frequencies::PERSONAL_RECORD_MID,
+                    durations::PERSONAL_RECORD_NOTE,
+                ),
                 Tone::pause(durations::MILESTONE_PAUSE),
-                Tone::new(frequencies::PERSONAL_RECORD_PEAK, durations::PERSONAL_RECORD_FINALE),
+                Tone::new(
+                    frequencies::PERSONAL_RECORD_PEAK,
+                    durations::PERSONAL_RECORD_FINALE,
+                ),
             ],
         }
     }
@@ -1225,9 +1244,18 @@ mod tests {
 
     #[test]
     fn test_achievement_tier_level() {
-        assert_eq!(CuePattern::AchievementBronze.achievement_tier_level(), Some(1));
-        assert_eq!(CuePattern::AchievementSilver.achievement_tier_level(), Some(2));
-        assert_eq!(CuePattern::AchievementGold.achievement_tier_level(), Some(3));
+        assert_eq!(
+            CuePattern::AchievementBronze.achievement_tier_level(),
+            Some(1)
+        );
+        assert_eq!(
+            CuePattern::AchievementSilver.achievement_tier_level(),
+            Some(2)
+        );
+        assert_eq!(
+            CuePattern::AchievementGold.achievement_tier_level(),
+            Some(3)
+        );
         assert_eq!(
             CuePattern::AchievementPlatinum.achievement_tier_level(),
             Some(4)
@@ -1271,7 +1299,11 @@ mod tests {
         let platinum_tones = CuePattern::AchievementPlatinum.tones();
 
         // Bronze is simplest (1 tone)
-        assert_eq!(bronze_tones.len(), 1, "Bronze should be a simple single-tone chime");
+        assert_eq!(
+            bronze_tones.len(),
+            1,
+            "Bronze should be a simple single-tone chime"
+        );
 
         // Silver has more tones than bronze
         assert!(
@@ -1376,15 +1408,10 @@ mod tests {
             let pattern_tones = pattern.tones();
             let different = tones.len() != pattern_tones.len()
                 || tones.iter().zip(pattern_tones.iter()).any(|(a, b)| {
-                    (a.frequency_hz - b.frequency_hz).abs() > 0.01
-                        || a.duration_ms != b.duration_ms
+                    (a.frequency_hz - b.frequency_hz).abs() > 0.01 || a.duration_ms != b.duration_ms
                 });
 
-            assert!(
-                different,
-                "LevelUp should be distinct from {:?}",
-                pattern
-            );
+            assert!(different, "LevelUp should be distinct from {:?}", pattern);
         }
     }
 
@@ -1565,7 +1592,10 @@ mod tests {
             CuePattern::MilestoneDistance.milestone_type_name(),
             Some("Distance")
         );
-        assert_eq!(CuePattern::MilestoneTime.milestone_type_name(), Some("Time"));
+        assert_eq!(
+            CuePattern::MilestoneTime.milestone_type_name(),
+            Some("Time")
+        );
         assert_eq!(
             CuePattern::MilestoneCalories.milestone_type_name(),
             Some("Calories")
@@ -1683,7 +1713,11 @@ mod tests {
         ];
 
         for pattern in patterns {
-            let tones: Vec<_> = pattern.tones().into_iter().filter(|t| !t.is_pause()).collect();
+            let tones: Vec<_> = pattern
+                .tones()
+                .into_iter()
+                .filter(|t| !t.is_pause())
+                .collect();
 
             if tones.len() >= 2 {
                 let first = tones[0].frequency_hz;

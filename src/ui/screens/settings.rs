@@ -37,9 +37,10 @@ use crate::storage::config::{
 use uuid::Uuid;
 
 /// Status of an MQTT connection test.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub enum MqttTestStatus {
     /// No test has been run
+    #[default]
     Idle,
     /// Test is currently running
     Testing,
@@ -59,16 +60,11 @@ pub enum MqttTestStatus {
     },
 }
 
-impl Default for MqttTestStatus {
-    fn default() -> Self {
-        Self::Idle
-    }
-}
-
 /// Status of a fan speed test cycle.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub enum FanTestStatus {
     /// No test has been run
+    #[default]
     Idle,
     /// Test is currently running, cycling through speeds
     Testing {
@@ -93,16 +89,11 @@ pub enum FanTestStatus {
     },
 }
 
-impl Default for FanTestStatus {
-    fn default() -> Self {
-        Self::Idle
-    }
-}
-
 /// Status of weather location auto-detection.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub enum GeolocationStatus {
     /// No detection has been run
+    #[default]
     Idle,
     /// Detection is currently running
     Detecting,
@@ -122,16 +113,11 @@ pub enum GeolocationStatus {
     },
 }
 
-impl Default for GeolocationStatus {
-    fn default() -> Self {
-        Self::Idle
-    }
-}
-
 /// Status of weather API key operations.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub enum WeatherApiKeyStatus {
     /// No operation in progress
+    #[default]
     Idle,
     /// API key was saved successfully
     Saved {
@@ -150,12 +136,6 @@ pub enum WeatherApiKeyStatus {
         /// Time the operation failed
         timestamp: std::time::Instant,
     },
-}
-
-impl Default for WeatherApiKeyStatus {
-    fn default() -> Self {
-        Self::Idle
-    }
 }
 
 /// Settings screen state.
@@ -253,10 +233,6 @@ pub struct SettingsScreen {
     show_sync: bool,
     /// T109: Connected platform states (for display)
     pub platform_states: Vec<(SyncPlatform, bool)>,
-    /// Audio engine configuration (volume levels, mute states)
-    pub audio_config: AudioConfig,
-    /// Show/hide audio settings section
-    show_audio_settings: bool,
     /// T092: HID device settings
     pub hid_settings: HidSettings,
     /// T092: Show/hide HID section
@@ -1185,7 +1161,9 @@ impl SettingsScreen {
             ui.add_space(16.0);
 
             // T064: Audio alerts section
-            self.render_audio_alerts_section(ui);
+            if let Some(alerts_action) = self.render_audio_alerts_section(ui) {
+                action = alerts_action;
+            }
 
             ui.add_space(16.0);
 
@@ -1727,13 +1705,14 @@ impl SettingsScreen {
                         .show(ui, |ui| {
                             // Latitude
                             ui.label("Latitude:");
+                            let lat_empty = self.weather_lat_input.is_empty();
                             let lat_valid = self.weather_lat_input.parse::<f64>()
                                 .map(|lat| (-90.0..=90.0).contains(&lat))
                                 .unwrap_or(false);
                             let lat_response = ui.add(
                                 egui::TextEdit::singleline(&mut self.weather_lat_input)
                                     .desired_width(100.0)
-                                    .text_color(if lat_valid || self.weather_lat_input.is_empty() {
+                                    .text_color(if lat_valid || lat_empty {
                                         ui.visuals().text_color()
                                     } else {
                                         Color32::from_rgb(234, 67, 53)
@@ -1759,13 +1738,14 @@ impl SettingsScreen {
 
                             // Longitude
                             ui.label("Longitude:");
+                            let lon_empty = self.weather_lon_input.is_empty();
                             let lon_valid = self.weather_lon_input.parse::<f64>()
                                 .map(|lon| (-180.0..=180.0).contains(&lon))
                                 .unwrap_or(false);
                             let lon_response = ui.add(
                                 egui::TextEdit::singleline(&mut self.weather_lon_input)
                                     .desired_width(100.0)
-                                    .text_color(if lon_valid || self.weather_lon_input.is_empty() {
+                                    .text_color(if lon_valid || lon_empty {
                                         ui.visuals().text_color()
                                     } else {
                                         Color32::from_rgb(234, 67, 53)
@@ -2422,7 +2402,8 @@ impl SettingsScreen {
 
     /// Render the audio alerts settings section.
     /// T064: Add audio alert settings to settings screen.
-    fn render_audio_alerts_section(&mut self, ui: &mut Ui) {
+    fn render_audio_alerts_section(&mut self, ui: &mut Ui) -> Option<SettingsAction> {
+        let mut action: Option<SettingsAction> = None;
         ui.group(|ui| {
             ui.set_min_width(ui.available_width() - 16.0);
 
@@ -2568,11 +2549,11 @@ impl SettingsScreen {
                         .on_hover_text("Preview how the selected voice sounds")
                         .clicked()
                     {
-                        action = SettingsAction::TestVoice(TestVoiceSettings {
+                        action = Some(SettingsAction::TestVoice(TestVoiceSettings {
                             voice_id: self.audio_alert_settings.preferred_voice.clone(),
                             volume: self.audio_alert_settings.voice_volume,
                             rate: self.audio_alert_settings.speech_rate,
-                        });
+                        }));
                     }
                 });
 
@@ -2689,6 +2670,7 @@ impl SettingsScreen {
                 }
             });
         });
+        action
     }
 
     /// Render per-alert-type voice/sound configuration grid
@@ -3402,8 +3384,8 @@ impl SettingsScreen {
                                     ui.end_row();
 
                                     // Speed sliders row
-                                    for z in 0..7 {
-                                        let mut speed = profile.zone_speeds[z] as i32;
+                                    for zone_speed in profile.zone_speeds.iter_mut().take(7) {
+                                        let mut speed = *zone_speed as i32;
                                         if ui
                                             .add(
                                                 egui::DragValue::new(&mut speed)
@@ -3413,7 +3395,7 @@ impl SettingsScreen {
                                             )
                                             .changed()
                                         {
-                                            profile.zone_speeds[z] = speed as u8;
+                                            *zone_speed = speed as u8;
                                             self.has_changes = true;
                                         }
                                     }

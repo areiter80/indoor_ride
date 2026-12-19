@@ -123,7 +123,7 @@ impl AudioSettingsPanel {
     }
 
     /// Render the section header with title and mute status.
-    fn render_header(ui: &mut Ui, config: &AudioConfig, response: &mut AudioSettingsResponse) {
+    fn render_header(ui: &mut Ui, config: &mut AudioConfig, response: &mut AudioSettingsResponse) {
         ui.horizontal(|ui| {
             // Title with mute icon
             let mute_state = MuteState::from_config(config);
@@ -135,11 +135,19 @@ impl AudioSettingsPanel {
                 "🔊"
             };
 
-            ui.label(RichText::new(format!("{} Audio Settings", icon)).size(18.0).strong());
+            ui.label(
+                RichText::new(format!("{} Audio Settings", icon))
+                    .size(18.0)
+                    .strong(),
+            );
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 // Global mute toggle
-                let mute_text = if config.muted { "Unmute All" } else { "Mute All" };
+                let mute_text = if config.muted {
+                    "Unmute All"
+                } else {
+                    "Mute All"
+                };
                 if ui.button(mute_text).clicked() {
                     config.muted = !config.muted;
                     response.action = Some(AudioSettingsAction::ToggleMute);
@@ -391,8 +399,11 @@ impl AudioSettingsPanel {
                     .on_hover_text("Subtle chimes for distance/time/calorie milestones");
 
                 // Personal record sounds
-                ui.checkbox(&mut config.personal_record_sounds_enabled, "Personal Record Sounds")
-                    .on_hover_text("Celebratory sounds when setting personal records");
+                ui.checkbox(
+                    &mut config.personal_record_sounds_enabled,
+                    "Personal Record Sounds",
+                )
+                .on_hover_text("Celebratory sounds when setting personal records");
                 ui.end_row();
             });
     }
@@ -430,7 +441,8 @@ impl AudioSettingsPanel {
                     .on_hover_text("Preview countdown sounds")
                     .clicked()
                 {
-                    response.action = Some(AudioSettingsAction::TestSound(AudioTestType::Countdown));
+                    response.action =
+                        Some(AudioSettingsAction::TestSound(AudioTestType::Countdown));
                 }
             });
         });
@@ -443,14 +455,16 @@ impl AudioSettingsPanel {
                     for tier in &["Bronze", "Silver", "Gold", "Platinum"] {
                         if ui
                             .button(format!("🏆 {}", tier))
-                            .on_hover_text(format!("Preview {} achievement chime", tier.to_lowercase()))
+                            .on_hover_text(format!(
+                                "Preview {} achievement chime",
+                                tier.to_lowercase()
+                            ))
                             .clicked()
                         {
-                            response.action = Some(AudioSettingsAction::TestSound(
-                                AudioTestType::Achievement {
+                            response.action =
+                                Some(AudioSettingsAction::TestSound(AudioTestType::Achievement {
                                     tier: tier.to_string(),
-                                },
-                            ));
+                                }));
                         }
                     }
                 } else {
@@ -460,11 +474,10 @@ impl AudioSettingsPanel {
                         .on_hover_text("Preview achievement chime")
                         .clicked()
                     {
-                        response.action = Some(AudioSettingsAction::TestSound(
-                            AudioTestType::Achievement {
+                        response.action =
+                            Some(AudioSettingsAction::TestSound(AudioTestType::Achievement {
                                 tier: "Gold".to_string(),
-                            },
-                        ));
+                            }));
                     }
                 }
             });
@@ -478,7 +491,8 @@ impl AudioSettingsPanel {
                     .on_hover_text("Preview milestone sound")
                     .clicked()
                 {
-                    response.action = Some(AudioSettingsAction::TestSound(AudioTestType::Milestone));
+                    response.action =
+                        Some(AudioSettingsAction::TestSound(AudioTestType::Milestone));
                 }
             });
 
@@ -502,7 +516,7 @@ impl AudioSettingsPanel {
         ui: &mut Ui,
         config: &mut AudioConfig,
         panel_config: &AudioSettingsPanelConfig,
-        response: &mut AudioSettingsResponse,
+        _response: &mut AudioSettingsResponse,
     ) {
         ui.collapsing("Advanced Audio Settings", |ui| {
             // Speech rate slider
@@ -545,7 +559,10 @@ impl AudioSettingsPanel {
                         .show_ui(ui, |ui| {
                             // System Default option
                             if ui
-                                .selectable_label(config.preferred_voice.is_none(), "System Default")
+                                .selectable_label(
+                                    config.preferred_voice.is_none(),
+                                    "System Default",
+                                )
                                 .clicked()
                             {
                                 config.preferred_voice = None;
@@ -667,7 +684,7 @@ impl AudioSettingsPanel {
                     .add(
                         Slider::new(&mut volume_f32, 0.0..=100.0)
                             .show_value(false)
-                            .clamp_to_range(true),
+                            .clamping(egui::SliderClamping::Always),
                     )
                     .changed()
                 {

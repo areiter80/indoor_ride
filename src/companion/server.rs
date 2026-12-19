@@ -156,7 +156,10 @@ impl CompanionServer {
     ///
     /// This enables workout control commands to directly interact with
     /// the daemon's session state.
-    pub fn set_daemon_state(&mut self, daemon_state: Arc<RwLock<crate::daemon::state::DaemonState>>) {
+    pub fn set_daemon_state(
+        &mut self,
+        daemon_state: Arc<RwLock<crate::daemon::state::DaemonState>>,
+    ) {
         self.daemon_state = Some(daemon_state);
     }
 
@@ -238,6 +241,7 @@ impl CompanionServer {
     }
 
     /// Run the main accept loop for incoming connections.
+    #[allow(clippy::too_many_arguments)]
     async fn run_accept_loop(
         listener: TcpListener,
         mut command_rx: mpsc::Receiver<ServerCommand>,
@@ -336,7 +340,8 @@ impl CompanionServer {
 
         // Create client state
         let session_id = Uuid::new_v4();
-        let (client_tx, mut client_rx) = mpsc::channel::<CompanionResponse>(CLIENT_CHANNEL_CAPACITY);
+        let (client_tx, mut client_rx) =
+            mpsc::channel::<CompanionResponse>(CLIENT_CHANNEL_CAPACITY);
 
         let client_state = ClientState {
             session_id,
@@ -348,10 +353,7 @@ impl CompanionServer {
         };
 
         // Register the client
-        clients
-            .write()
-            .await
-            .insert(session_id, client_state);
+        clients.write().await.insert(session_id, client_state);
 
         tracing::info!("Client {} registered with session {}", addr, session_id);
 
@@ -441,7 +443,19 @@ impl CompanionServer {
                                     }
                                     CompanionResponse::UnsubscribedMetrics
                                 }
-                                _ => handle_request(request, session_id, is_authenticated, daemon_state.clone()).await,
+                                _ => {
+                                    // The server does not hold a database yet; ride
+                                    // history requests report it as unavailable.
+                                    handle_request(
+                                        request,
+                                        session_id,
+                                        is_authenticated,
+                                        daemon_state.clone(),
+                                        None,
+                                        None,
+                                    )
+                                    .await
+                                }
                             };
 
                             // Send response through the client channel
@@ -697,7 +711,10 @@ impl CompanionServer {
     /// // Stop when session ends
     /// streamer.stop().await;
     /// ```
-    pub fn create_metrics_streamer(&self, config: Option<MetricsStreamerConfig>) -> MetricsStreamer {
+    pub fn create_metrics_streamer(
+        &self,
+        config: Option<MetricsStreamerConfig>,
+    ) -> MetricsStreamer {
         MetricsStreamer::new(self.event_tx.clone(), config)
     }
 
@@ -741,9 +758,9 @@ impl CompanionServer {
     /// }
     /// ```
     pub fn generate_qr_code(&self) -> Result<CompanionQrCode, QrCodeError> {
-        let url = self.get_url().ok_or_else(|| {
-            QrCodeError::GenerationFailed("Server not running".to_string())
-        })?;
+        let url = self
+            .get_url()
+            .ok_or_else(|| QrCodeError::GenerationFailed("Server not running".to_string()))?;
         let pin = self.get_pin();
         CompanionQrCode::from_url_and_pin(url, pin)
     }
@@ -848,7 +865,7 @@ fn get_network_interfaces() -> std::io::Result<Vec<(String, IpAddr)>> {
     #[cfg(unix)]
     {
         use std::ffi::CStr;
-        use std::mem;
+
         use std::ptr;
 
         extern "C" {

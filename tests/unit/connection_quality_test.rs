@@ -9,7 +9,7 @@
 
 use rustride::sensors::quality::{
     ConnectionQuality, ConnectionQualityConfig, ConnectionQualityMonitor, QualityLevel,
-    QualityMetrics, QualityStats, DEFAULT_RSSI_EXCELLENT, DEFAULT_RSSI_GOOD,
+    DEFAULT_RSSI_EXCELLENT, DEFAULT_RSSI_GOOD,
 };
 use std::time::Duration;
 
@@ -148,7 +148,10 @@ fn test_new_with_custom_config() {
     let quality = ConnectionQuality::with_config("device_a".to_string(), config.clone());
 
     assert_eq!(quality.config().rssi_excellent, config.rssi_excellent);
-    assert_eq!(quality.config().latency_excellent_ms, config.latency_excellent_ms);
+    assert_eq!(
+        quality.config().latency_excellent_ms,
+        config.latency_excellent_ms
+    );
 }
 
 #[test]
@@ -343,7 +346,11 @@ fn test_excellent_overall_quality() {
         quality.record_data(Some(-40), Some(20), Some(seq));
     }
 
-    assert!(quality.score() >= 85, "Score should be excellent: {}", quality.score());
+    assert!(
+        quality.score() >= 85,
+        "Score should be excellent: {}",
+        quality.score()
+    );
     assert_eq!(quality.level(), QualityLevel::Excellent);
     assert_eq!(quality.signal_bars(), 4);
 }
@@ -356,7 +363,11 @@ fn test_poor_overall_quality() {
     quality.record_data(Some(-95), Some(500), Some(1));
     quality.record_data(Some(-98), Some(600), Some(5)); // Lost packets 2,3,4
 
-    assert!(quality.score() < 40, "Score should be poor: {}", quality.score());
+    assert!(
+        quality.score() < 40,
+        "Score should be poor: {}",
+        quality.score()
+    );
     assert_eq!(quality.level(), QualityLevel::Poor);
     assert_eq!(quality.signal_bars(), 1);
 }
@@ -857,7 +868,7 @@ fn test_multiple_sensors_monitored_independently() {
 
     // Verify independent tracking
     let trainer_level = monitor.get_level("trainer").unwrap();
-    let hr_level = monitor.get_level("hr_monitor").unwrap();
+    let _hr_level = monitor.get_level("hr_monitor").unwrap();
 
     // Trainer should be excellent
     assert!(trainer_level >= QualityLevel::Good);

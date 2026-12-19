@@ -9,13 +9,14 @@
 //! - Persistent queue with offline support
 
 use super::garmin::{GarminClient, SyncErrorExt};
-use super::oauth::{CredentialStore, KeyringCredentialStore, OAuthHandler, TokenResponse, TokenStatus};
+use super::oauth::{
+    CredentialStore, KeyringCredentialStore, OAuthHandler, TokenResponse, TokenStatus,
+};
 use super::strava::StravaClient;
 use super::trainingpeaks::TrainingPeaksClient;
 use super::{PlatformConfig, SyncConfig, SyncError, SyncPlatform, SyncRecord, SyncRecordStatus};
 use crate::storage::sync_store::{
-    delete_fit_from_queue, load_fit_from_queue, save_fit_for_queue, StoredPlatformSync,
-    StoredUploadQueueEntry, SyncStore,
+    load_fit_from_queue, save_fit_for_queue, StoredPlatformSync, StoredUploadQueueEntry, SyncStore,
 };
 use crate::storage::Database;
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
@@ -68,17 +69,11 @@ pub enum SyncEvent {
         retry_count: u32,
     },
     /// Re-authorization is required (refresh token invalid/expired)
-    ReauthorizationRequired {
-        platform: SyncPlatform,
-    },
+    ReauthorizationRequired { platform: SyncPlatform },
     /// Platform was connected
-    PlatformConnected {
-        platform: SyncPlatform,
-    },
+    PlatformConnected { platform: SyncPlatform },
     /// Platform was disconnected
-    PlatformDisconnected {
-        platform: SyncPlatform,
-    },
+    PlatformDisconnected { platform: SyncPlatform },
     /// Upload started
     UploadStarted {
         record_id: Uuid,
@@ -110,13 +105,9 @@ pub enum SyncEvent {
         retry_count: i32,
     },
     /// Connectivity changed
-    ConnectivityChanged {
-        is_online: bool,
-    },
+    ConnectivityChanged { is_online: bool },
     /// Queue processing started
-    QueueProcessingStarted {
-        pending_count: usize,
-    },
+    QueueProcessingStarted { pending_count: usize },
 }
 
 /// Message types for the SyncService actor
@@ -478,7 +469,10 @@ impl<O: OAuthHandler + Send + Sync + 'static, C: CredentialStore + Send + Sync +
 
         // Initialize platform clients
         let mut clients = HashMap::new();
-        clients.insert(SyncPlatform::Strava, PlatformClient::Strava(StravaClient::new()));
+        clients.insert(
+            SyncPlatform::Strava,
+            PlatformClient::Strava(StravaClient::new()),
+        );
         clients.insert(
             SyncPlatform::TrainingPeaks,
             PlatformClient::TrainingPeaks(TrainingPeaksClient::new()),
@@ -549,7 +543,8 @@ impl<O: OAuthHandler + Send + Sync + 'static, C: CredentialStore + Send + Sync +
 
     /// Background task that periodically checks connectivity.
     async fn connectivity_checker_scheduler(sender: mpsc::Sender<SyncMessage>) {
-        let mut interval = tokio::time::interval(Duration::from_secs(CONNECTIVITY_CHECK_INTERVAL_SECS));
+        let mut interval =
+            tokio::time::interval(Duration::from_secs(CONNECTIVITY_CHECK_INTERVAL_SECS));
 
         loop {
             interval.tick().await;
@@ -563,7 +558,8 @@ impl<O: OAuthHandler + Send + Sync + 'static, C: CredentialStore + Send + Sync +
 
     /// Background task that periodically triggers token refresh checks.
     async fn token_refresh_scheduler(sender: mpsc::Sender<SyncMessage>) {
-        let mut interval = tokio::time::interval(Duration::from_secs(TOKEN_REFRESH_CHECK_INTERVAL_SECS));
+        let mut interval =
+            tokio::time::interval(Duration::from_secs(TOKEN_REFRESH_CHECK_INTERVAL_SECS));
 
         loop {
             interval.tick().await;
@@ -620,11 +616,17 @@ impl<O: OAuthHandler + Send + Sync + 'static, C: CredentialStore + Send + Sync +
                         .await;
                     let _ = response.send(result);
                 }
-                SyncMessage::RetryUpload { record_id, response } => {
+                SyncMessage::RetryUpload {
+                    record_id,
+                    response,
+                } => {
                     let result = self.handle_retry_upload(record_id).await;
                     let _ = response.send(result);
                 }
-                SyncMessage::CancelUpload { record_id, response } => {
+                SyncMessage::CancelUpload {
+                    record_id,
+                    response,
+                } => {
                     let result = self.handle_cancel_upload(record_id);
                     let _ = response.send(result);
                 }
@@ -689,7 +691,8 @@ impl<O: OAuthHandler + Send + Sync + 'static, C: CredentialStore + Send + Sync +
                             // Convert stored entry to UploadQueueEntry
                             if let Some(queue_entry) = self.stored_entry_to_queue_entry(&entry) {
                                 self.upload_queue.push(queue_entry.clone());
-                                self.sync_records.insert(queue_entry.record.id, queue_entry.record);
+                                self.sync_records
+                                    .insert(queue_entry.record.id, queue_entry.record);
                             }
                         }
                     }
@@ -705,7 +708,10 @@ impl<O: OAuthHandler + Send + Sync + 'static, C: CredentialStore + Send + Sync +
     }
 
     /// Convert a stored upload queue entry to an in-memory UploadQueueEntry.
-    fn stored_entry_to_queue_entry(&self, stored: &StoredUploadQueueEntry) -> Option<UploadQueueEntry> {
+    fn stored_entry_to_queue_entry(
+        &self,
+        stored: &StoredUploadQueueEntry,
+    ) -> Option<UploadQueueEntry> {
         // Parse platform
         let platform = match stored.platform.as_str() {
             "Strava" => SyncPlatform::Strava,
@@ -722,7 +728,11 @@ impl<O: OAuthHandler + Send + Sync + 'static, C: CredentialStore + Send + Sync +
         let fit_data = match load_fit_from_queue(&stored.fit_file_path) {
             Ok(data) => data,
             Err(e) => {
-                tracing::warn!("Failed to load FIT file for queue entry {}: {}", stored.id, e);
+                tracing::warn!(
+                    "Failed to load FIT file for queue entry {}: {}",
+                    stored.id,
+                    e
+                );
                 return None;
             }
         };
@@ -796,7 +806,10 @@ impl<O: OAuthHandler + Send + Sync + 'static, C: CredentialStore + Send + Sync +
 
                     // Trigger immediate queue processing when coming back online
                     if let Err(e) = self.sender.try_send(SyncMessage::ProcessQueue) {
-                        tracing::debug!("Failed to trigger queue processing after reconnect: {:?}", e);
+                        tracing::debug!(
+                            "Failed to trigger queue processing after reconnect: {:?}",
+                            e
+                        );
                     }
                 }
             }
@@ -919,10 +932,7 @@ impl<O: OAuthHandler + Send + Sync + 'static, C: CredentialStore + Send + Sync +
             SyncPlatform::GarminConnect => {
                 if let Some(PlatformClient::GarminConnect(client)) = self.clients.get(&platform) {
                     client
-                        .upload_activity(
-                            &entry.record.ride_id,
-                            &entry.fit_data,
-                        )
+                        .upload_activity(&entry.record.ride_id, &entry.fit_data)
                         .await
                 } else {
                     Err(SyncError::NotConfigured(platform))
@@ -1043,11 +1053,12 @@ impl<O: OAuthHandler + Send + Sync + 'static, C: CredentialStore + Send + Sync +
                     // Calculate next retry time
                     // For rate-limited errors, use the suggested retry delay from the API
                     // For other errors, use exponential backoff
-                    let backoff = if let Some(rate_limit_delay) = self.get_rate_limit_retry_delay(&e) {
-                        rate_limit_delay
-                    } else {
-                        BASE_RETRY_DELAY_SECS * (2_i64.pow(current_retry as u32))
-                    };
+                    let backoff =
+                        if let Some(rate_limit_delay) = self.get_rate_limit_retry_delay(&e) {
+                            rate_limit_delay
+                        } else {
+                            BASE_RETRY_DELAY_SECS * (2_i64.pow(current_retry as u32))
+                        };
                     let next_retry = Utc::now() + ChronoDuration::seconds(backoff);
                     self.mark_upload_failed_with_retry(record_id, &user_error_msg, next_retry);
                 } else {
@@ -1154,7 +1165,11 @@ impl<O: OAuthHandler + Send + Sync + 'static, C: CredentialStore + Send + Sync +
         error_message: Option<&str>,
     ) {
         // Update in-memory queue
-        if let Some(entry) = self.upload_queue.iter_mut().find(|e| e.record.id == record_id) {
+        if let Some(entry) = self
+            .upload_queue
+            .iter_mut()
+            .find(|e| e.record.id == record_id)
+        {
             entry.record.status = status;
             entry.record.error_message = error_message.map(String::from);
         }
@@ -1177,7 +1192,11 @@ impl<O: OAuthHandler + Send + Sync + 'static, C: CredentialStore + Send + Sync +
         external_url: Option<String>,
     ) {
         // Update in-memory queue
-        if let Some(entry) = self.upload_queue.iter_mut().find(|e| e.record.id == record_id) {
+        if let Some(entry) = self
+            .upload_queue
+            .iter_mut()
+            .find(|e| e.record.id == record_id)
+        {
             entry.record.status = SyncRecordStatus::Completed;
             entry.record.external_id = external_id.clone();
             entry.record.external_url = external_url.clone();
@@ -1193,7 +1212,11 @@ impl<O: OAuthHandler + Send + Sync + 'static, C: CredentialStore + Send + Sync +
         }
 
         // Update database
-        self.persist_queue_entry_completed(record_id, external_id.as_deref(), external_url.as_deref());
+        self.persist_queue_entry_completed(
+            record_id,
+            external_id.as_deref(),
+            external_url.as_deref(),
+        );
     }
 
     /// Mark an upload as failed with retry scheduled.
@@ -1204,7 +1227,11 @@ impl<O: OAuthHandler + Send + Sync + 'static, C: CredentialStore + Send + Sync +
         next_retry: DateTime<Utc>,
     ) {
         // Update in-memory queue
-        if let Some(entry) = self.upload_queue.iter_mut().find(|e| e.record.id == record_id) {
+        if let Some(entry) = self
+            .upload_queue
+            .iter_mut()
+            .find(|e| e.record.id == record_id)
+        {
             entry.record.status = SyncRecordStatus::Pending; // Back to pending for retry
             entry.record.error_message = Some(error_message.to_string());
             entry.record.retry_count += 1;
@@ -1225,7 +1252,11 @@ impl<O: OAuthHandler + Send + Sync + 'static, C: CredentialStore + Send + Sync +
     /// Mark an upload as permanently failed (no more retries).
     fn mark_upload_permanently_failed(&mut self, record_id: Uuid, error_message: &str) {
         // Update in-memory queue
-        if let Some(entry) = self.upload_queue.iter_mut().find(|e| e.record.id == record_id) {
+        if let Some(entry) = self
+            .upload_queue
+            .iter_mut()
+            .find(|e| e.record.id == record_id)
+        {
             entry.record.status = SyncRecordStatus::Failed;
             entry.record.error_message = Some(error_message.to_string());
         }
@@ -1401,19 +1432,29 @@ impl<O: OAuthHandler + Send + Sync + 'static, C: CredentialStore + Send + Sync +
                 if let Some(client) = self.clients.get(&platform) {
                     match client {
                         PlatformClient::Strava(strava) => {
-                            strava.set_access_token(new_tokens.access_token.clone()).await;
+                            strava
+                                .set_access_token(new_tokens.access_token.clone())
+                                .await;
                         }
                         PlatformClient::TrainingPeaks(trainingpeaks) => {
-                            trainingpeaks.set_access_token(new_tokens.access_token.clone()).await;
+                            trainingpeaks
+                                .set_access_token(new_tokens.access_token.clone())
+                                .await;
                         }
                         PlatformClient::GarminConnect(garmin) => {
-                            garmin.set_access_token(new_tokens.access_token.clone()).await;
+                            garmin
+                                .set_access_token(new_tokens.access_token.clone())
+                                .await;
                         }
                     }
                 }
 
                 // Store new tokens in credential store
-                if let Err(e) = self.credential_store.store_tokens(platform, &new_tokens).await {
+                if let Err(e) = self
+                    .credential_store
+                    .store_tokens(platform, &new_tokens)
+                    .await
+                {
                     tracing::warn!("Failed to store refreshed tokens for {:?}: {}", platform, e);
                 }
 
@@ -1429,7 +1470,10 @@ impl<O: OAuthHandler + Send + Sync + 'static, C: CredentialStore + Send + Sync +
                 }
 
                 // Emit success event
-                self.emit_event(SyncEvent::TokenRefreshed { platform, expires_at });
+                self.emit_event(SyncEvent::TokenRefreshed {
+                    platform,
+                    expires_at,
+                });
             }
             Err(SyncError::AuthorizationRequired) => {
                 tracing::warn!(
@@ -1504,7 +1548,11 @@ impl<O: OAuthHandler + Send + Sync + 'static, C: CredentialStore + Send + Sync +
     async fn load_stored_credentials(&mut self) {
         tracing::debug!("Loading stored credentials");
 
-        for platform in [SyncPlatform::Strava, SyncPlatform::TrainingPeaks, SyncPlatform::GarminConnect] {
+        for platform in [
+            SyncPlatform::Strava,
+            SyncPlatform::TrainingPeaks,
+            SyncPlatform::GarminConnect,
+        ] {
             if self.credential_store.has_credentials(platform) {
                 match self.credential_store.get_tokens(platform).await {
                     Ok(Some(tokens)) => {
@@ -1517,7 +1565,9 @@ impl<O: OAuthHandler + Send + Sync + 'static, C: CredentialStore + Send + Sync +
                                     strava.set_access_token(tokens.access_token.clone()).await;
                                 }
                                 PlatformClient::TrainingPeaks(trainingpeaks) => {
-                                    trainingpeaks.set_access_token(tokens.access_token.clone()).await;
+                                    trainingpeaks
+                                        .set_access_token(tokens.access_token.clone())
+                                        .await;
                                 }
                                 PlatformClient::GarminConnect(garmin) => {
                                     garmin.set_access_token(tokens.access_token.clone()).await;
@@ -1799,7 +1849,11 @@ impl<O: OAuthHandler + Send + Sync + 'static, C: CredentialStore + Send + Sync +
         }
 
         // Find and update in queue
-        if let Some(entry) = self.upload_queue.iter_mut().find(|e| e.record.id == record_id) {
+        if let Some(entry) = self
+            .upload_queue
+            .iter_mut()
+            .find(|e| e.record.id == record_id)
+        {
             entry.record.status = SyncRecordStatus::Pending;
             entry.record.error_message = None;
             entry.record.retry_count += 1;
@@ -1828,7 +1882,10 @@ impl<O: OAuthHandler + Send + Sync + 'static, C: CredentialStore + Send + Sync +
         // Trigger immediate queue processing if online
         if self.is_online {
             if let Err(e) = self.sender.try_send(SyncMessage::ProcessQueue) {
-                tracing::debug!("Failed to trigger immediate queue processing for retry: {:?}", e);
+                tracing::debug!(
+                    "Failed to trigger immediate queue processing for retry: {:?}",
+                    e
+                );
             }
         }
 
@@ -1959,7 +2016,12 @@ impl<O: OAuthHandler + Send + Sync + 'static, C: CredentialStore + Send + Sync +
             let store = SyncStore::new(db.connection());
 
             // First try to update existing record
-            match store.update_platform_config(&user_id, platform_name, config.enabled, config.auto_sync) {
+            match store.update_platform_config(
+                &user_id,
+                platform_name,
+                config.enabled,
+                config.auto_sync,
+            ) {
                 Ok(true) => {
                     tracing::debug!(
                         "Updated platform config in database: {:?} enabled={} auto_sync={}",
@@ -2004,11 +2066,7 @@ impl<O: OAuthHandler + Send + Sync + 'static, C: CredentialStore + Send + Sync +
     /// Load platform configuration from the database.
     ///
     /// Returns the platform configuration if found, otherwise returns default config.
-    pub fn load_platform_config(
-        &self,
-        user_id: &Uuid,
-        platform: SyncPlatform,
-    ) -> PlatformConfig {
+    pub fn load_platform_config(&self, user_id: &Uuid, platform: SyncPlatform) -> PlatformConfig {
         let db_path = match &self.db_path {
             Some(path) => path.clone(),
             None => return PlatformConfig::default(),
@@ -2058,11 +2116,7 @@ pub fn create_sync_service(
     config: SyncConfig,
 ) -> SyncServiceHandle {
     let credential_store = KeyringCredentialStore::new("RustRide");
-    SyncService::spawn(
-        Arc::new(oauth_handler),
-        Arc::new(credential_store),
-        config,
-    )
+    SyncService::spawn(Arc::new(oauth_handler), Arc::new(credential_store), config)
 }
 
 /// Create a SyncService with database persistence for upload queue.
@@ -2291,7 +2345,12 @@ mod tests {
             let backoff = base * (2_i64.pow(retry as u32));
             // Backoff should be reasonable (not overflow and stay under 1 hour)
             assert!(backoff > 0);
-            assert!(backoff <= 3600, "Backoff {} at retry {} exceeds 1 hour", backoff, retry);
+            assert!(
+                backoff <= 3600,
+                "Backoff {} at retry {} exceeds 1 hour",
+                backoff,
+                retry
+            );
         }
     }
 
@@ -2357,7 +2416,10 @@ mod tests {
         let config = SyncConfig::default();
         let handle = create_sync_service(oauth_handler, config);
 
-        let status = handle.get_status(SyncPlatform::TrainingPeaks).await.unwrap();
+        let status = handle
+            .get_status(SyncPlatform::TrainingPeaks)
+            .await
+            .unwrap();
         assert!(!status.connected);
         assert!(status.token_status.is_none());
         assert_eq!(status.pending_uploads, 0);
@@ -2401,7 +2463,10 @@ mod tests {
             .await
             .unwrap();
 
-        let status = handle.get_status(SyncPlatform::TrainingPeaks).await.unwrap();
+        let status = handle
+            .get_status(SyncPlatform::TrainingPeaks)
+            .await
+            .unwrap();
         assert!(status.config.enabled);
         assert!(status.config.auto_sync);
 
@@ -2451,7 +2516,10 @@ mod tests {
         let config = SyncConfig::default();
         let handle = create_sync_service(oauth_handler, config);
 
-        let status = handle.get_status(SyncPlatform::GarminConnect).await.unwrap();
+        let status = handle
+            .get_status(SyncPlatform::GarminConnect)
+            .await
+            .unwrap();
         assert!(!status.connected);
         assert!(status.token_status.is_none());
         assert_eq!(status.pending_uploads, 0);
@@ -2495,7 +2563,10 @@ mod tests {
             .await
             .unwrap();
 
-        let status = handle.get_status(SyncPlatform::GarminConnect).await.unwrap();
+        let status = handle
+            .get_status(SyncPlatform::GarminConnect)
+            .await
+            .unwrap();
         assert!(status.config.enabled);
         assert!(status.config.auto_sync);
 
@@ -2754,20 +2825,26 @@ mod tests {
 
     #[test]
     fn test_garmin_rate_limit_retry_delay() {
-        use super::garmin::ErrorCategory;
+        use crate::integrations::sync::garmin::ErrorCategory;
 
         // Verify that rate limited errors have appropriate retry delay
         let rate_limit_delay = ErrorCategory::RateLimited.initial_retry_delay_secs();
-        assert!(rate_limit_delay >= 60, "Rate limit delay should be at least 60 seconds");
+        assert!(
+            rate_limit_delay >= 60,
+            "Rate limit delay should be at least 60 seconds"
+        );
 
         // Verify that transient errors have shorter delay
         let transient_delay = ErrorCategory::Transient.initial_retry_delay_secs();
-        assert!(transient_delay < rate_limit_delay, "Transient delay should be less than rate limit delay");
+        assert!(
+            transient_delay < rate_limit_delay,
+            "Transient delay should be less than rate limit delay"
+        );
     }
 
     #[test]
     fn test_garmin_error_category_max_retries() {
-        use super::garmin::ErrorCategory;
+        use crate::integrations::sync::garmin::ErrorCategory;
 
         // Rate limited errors should have limited retries (wait and retry once)
         assert_eq!(ErrorCategory::RateLimited.max_retry_attempts(), 1);

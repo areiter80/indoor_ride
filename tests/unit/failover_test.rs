@@ -3,11 +3,19 @@
 //! Tests the automatic promotion of secondary sensors when the primary
 //! sensor disconnects, including user notification via FailoverActivated events.
 
-use rust_ride::sensors::conflict::{
+use rustride::sensors::conflict::{
     ConflictDetector, ConflictDetectorConfig, DataType, FailoverResult, ResolutionStrategy,
 };
-use rust_ride::sensors::types::{DiscoveredSensor, Protocol, SensorType};
+use rustride::sensors::types::{DiscoveredSensor, Protocol, SensorType};
 use std::time::Instant;
+
+/// A detector that keeps resolutions in memory instead of the rider's data dir.
+fn new_detector() -> ConflictDetector {
+    ConflictDetector::with_config(ConflictDetectorConfig {
+        persist_resolutions: false,
+        ..Default::default()
+    })
+}
 
 // ============================================================================
 // Helper functions
@@ -42,7 +50,11 @@ fn make_ant_sensor(name: &str, device_number: u16, sensor_type: SensorType) -> D
     };
 
     DiscoveredSensor {
-        device_id: format!("ant+:{}:{}", device_number, name.to_lowercase().replace(' ', "_")),
+        device_id: format!(
+            "ant+:{}:{}",
+            device_number,
+            name.to_lowercase().replace(' ', "_")
+        ),
         name: name.to_string(),
         sensor_type,
         protocol,
@@ -93,7 +105,7 @@ fn test_failover_result_message_heart_rate() {
 
 #[test]
 fn test_update_connection_status() {
-    let mut detector = ConflictDetector::new();
+    let mut detector = new_detector();
 
     let pm = make_ble_sensor("Stages Power", SensorType::PowerMeter);
     let trainer = make_ble_sensor("KICKR Core", SensorType::Trainer);
@@ -107,13 +119,17 @@ fn test_update_connection_status() {
 
     // Verify conflict sources have correct connection status
     let conflict = detector.get_conflict(DataType::Power).unwrap();
-    let pm_source = conflict.sources.iter().find(|s| s.device_id == pm.device_id).unwrap();
+    let pm_source = conflict
+        .sources
+        .iter()
+        .find(|s| s.device_id == pm.device_id)
+        .unwrap();
     assert!(pm_source.is_connected);
 }
 
 #[test]
 fn test_update_connection_status_disconnect() {
-    let mut detector = ConflictDetector::new();
+    let mut detector = new_detector();
 
     let pm = make_ble_sensor("Stages Power", SensorType::PowerMeter);
     let trainer = make_ble_sensor("KICKR Core", SensorType::Trainer);
@@ -129,11 +145,19 @@ fn test_update_connection_status_disconnect() {
     detector.update_connection_status(&pm.device_id, false);
 
     let conflict = detector.get_conflict(DataType::Power).unwrap();
-    let pm_source = conflict.sources.iter().find(|s| s.device_id == pm.device_id).unwrap();
+    let pm_source = conflict
+        .sources
+        .iter()
+        .find(|s| s.device_id == pm.device_id)
+        .unwrap();
     assert!(!pm_source.is_connected);
 
     // Trainer still connected
-    let trainer_source = conflict.sources.iter().find(|s| s.device_id == trainer.device_id).unwrap();
+    let trainer_source = conflict
+        .sources
+        .iter()
+        .find(|s| s.device_id == trainer.device_id)
+        .unwrap();
     assert!(trainer_source.is_connected);
 }
 
@@ -143,7 +167,7 @@ fn test_update_connection_status_disconnect() {
 
 #[test]
 fn test_handle_primary_disconnect_no_secondary() {
-    let mut detector = ConflictDetector::new();
+    let mut detector = new_detector();
 
     let pm = make_ble_sensor("Stages Power", SensorType::PowerMeter);
 
@@ -195,7 +219,10 @@ fn test_handle_primary_disconnect_with_secondary() {
     assert_eq!(failover.to_sensor_name, "KICKR Core");
 
     // New primary should be the trainer
-    assert_eq!(detector.get_primary(DataType::Power), Some(trainer.device_id.as_str()));
+    assert_eq!(
+        detector.get_primary(DataType::Power),
+        Some(trainer.device_id.as_str())
+    );
 }
 
 #[test]
@@ -272,7 +299,7 @@ fn test_handle_primary_disconnect_secondary_not_connected() {
 
 #[test]
 fn test_handle_primary_disconnect_non_primary_sensor() {
-    let mut detector = ConflictDetector::new();
+    let mut detector = new_detector();
 
     let pm = make_ble_sensor("Stages Power", SensorType::PowerMeter);
     let trainer = make_ble_sensor("KICKR Core", SensorType::Trainer);
@@ -293,7 +320,10 @@ fn test_handle_primary_disconnect_non_primary_sensor() {
     assert!(failovers.is_empty());
 
     // Trainer still primary
-    assert_eq!(detector.get_primary(DataType::Power), Some(trainer.device_id.as_str()));
+    assert_eq!(
+        detector.get_primary(DataType::Power),
+        Some(trainer.device_id.as_str())
+    );
 }
 
 // ============================================================================
@@ -302,14 +332,14 @@ fn test_handle_primary_disconnect_non_primary_sensor() {
 
 #[test]
 fn test_get_failover_targets_empty() {
-    let detector = ConflictDetector::new();
+    let detector = new_detector();
     let targets = detector.get_failover_targets(DataType::Power);
     assert!(targets.is_empty());
 }
 
 #[test]
 fn test_get_failover_targets_with_connected_secondary() {
-    let mut detector = ConflictDetector::new();
+    let mut detector = new_detector();
 
     let pm = make_ble_sensor("Stages Power", SensorType::PowerMeter);
     let trainer = make_ble_sensor("KICKR Core", SensorType::Trainer);
@@ -328,7 +358,7 @@ fn test_get_failover_targets_with_connected_secondary() {
 
 #[test]
 fn test_get_failover_targets_excludes_disconnected() {
-    let mut detector = ConflictDetector::new();
+    let mut detector = new_detector();
 
     let pm = make_ble_sensor("Stages Power", SensorType::PowerMeter);
     let trainer = make_ble_sensor("KICKR Core", SensorType::Trainer);
@@ -347,7 +377,7 @@ fn test_get_failover_targets_excludes_disconnected() {
 
 #[test]
 fn test_get_failover_targets_sorted_by_priority() {
-    let mut detector = ConflictDetector::new();
+    let mut detector = new_detector();
 
     // Trainer has lower priority (2) than power meter (1) for power
     let pm = make_ble_sensor("Stages Power", SensorType::PowerMeter);
@@ -376,7 +406,7 @@ fn test_get_failover_targets_sorted_by_priority() {
 
 #[test]
 fn test_has_failover_available() {
-    let mut detector = ConflictDetector::new();
+    let mut detector = new_detector();
 
     let pm = make_ble_sensor("Stages Power", SensorType::PowerMeter);
     let trainer = make_ble_sensor("KICKR Core", SensorType::Trainer);
@@ -393,7 +423,7 @@ fn test_has_failover_available() {
 
 #[test]
 fn test_has_failover_not_available() {
-    let mut detector = ConflictDetector::new();
+    let mut detector = new_detector();
 
     let pm = make_ble_sensor("Stages Power", SensorType::PowerMeter);
 
@@ -410,7 +440,7 @@ fn test_has_failover_not_available() {
 
 #[test]
 fn test_get_protected_data_types() {
-    let mut detector = ConflictDetector::new();
+    let mut detector = new_detector();
 
     let pm = make_ble_sensor("Stages Power", SensorType::PowerMeter);
     let trainer = make_ble_sensor("KICKR Core", SensorType::Trainer);
@@ -432,7 +462,7 @@ fn test_get_protected_data_types() {
 
 #[test]
 fn test_get_at_risk_data_types() {
-    let mut detector = ConflictDetector::new();
+    let mut detector = new_detector();
 
     let pm = make_ble_sensor("Stages Power", SensorType::PowerMeter);
     let hr = make_ble_sensor("Polar H10", SensorType::HeartRate);
@@ -481,11 +511,17 @@ fn test_power_meter_disconnect_failover_to_trainer() {
 
     // Should automatically switch to trainer power
     assert!(!failovers.is_empty());
-    let power_failover = failovers.iter().find(|f| f.data_type == DataType::Power).unwrap();
+    let power_failover = failovers
+        .iter()
+        .find(|f| f.data_type == DataType::Power)
+        .unwrap();
     assert_eq!(power_failover.to_sensor_name, "KICKR Core");
 
     // User can continue their workout with trainer power
-    assert_eq!(detector.get_primary(DataType::Power), Some(trainer.device_id.as_str()));
+    assert_eq!(
+        detector.get_primary(DataType::Power),
+        Some(trainer.device_id.as_str())
+    );
 }
 
 #[test]
@@ -513,13 +549,16 @@ fn test_hr_monitor_disconnect_failover_to_ant() {
 
     // Should automatically switch to ANT+ HR
     assert!(!failovers.is_empty());
-    let hr_failover = failovers.iter().find(|f| f.data_type == DataType::HeartRate).unwrap();
+    let hr_failover = failovers
+        .iter()
+        .find(|f| f.data_type == DataType::HeartRate)
+        .unwrap();
     assert_eq!(hr_failover.to_sensor_name, "Garmin HRM");
 }
 
 #[test]
 fn test_trainer_disconnect_no_power_failover() {
-    let mut detector = ConflictDetector::new();
+    let mut detector = new_detector();
 
     // Only have a trainer (no separate power meter)
     let trainer = make_ble_sensor("KICKR Core", SensorType::Trainer);
@@ -610,7 +649,10 @@ fn test_auto_failover_on_unexpected_disconnect() {
 
     // Failover should automatically promote trainer
     assert!(!failovers.is_empty());
-    let power_failover = failovers.iter().find(|f| f.data_type == DataType::Power).unwrap();
+    let power_failover = failovers
+        .iter()
+        .find(|f| f.data_type == DataType::Power)
+        .unwrap();
 
     // Verify failover message is user-friendly for notification
     let message = power_failover.message();
@@ -619,7 +661,10 @@ fn test_auto_failover_on_unexpected_disconnect() {
     assert!(message.contains("KICKR Core"));
 
     // New primary should be the trainer
-    assert_eq!(detector.get_primary(DataType::Power), Some(trainer.device_id.as_str()));
+    assert_eq!(
+        detector.get_primary(DataType::Power),
+        Some(trainer.device_id.as_str())
+    );
 }
 
 #[test]
@@ -649,7 +694,10 @@ fn test_auto_failover_preserves_user_experience() {
     assert!(!failovers.is_empty());
 
     // Trainer is now primary - workout can continue
-    assert_eq!(detector.get_primary(DataType::Power), Some(trainer.device_id.as_str()));
+    assert_eq!(
+        detector.get_primary(DataType::Power),
+        Some(trainer.device_id.as_str())
+    );
 
     // Later, power meter reconnects
     detector.update_connection_status(&pm.device_id, true);
@@ -657,7 +705,10 @@ fn test_auto_failover_preserves_user_experience() {
     // User can manually switch back if they prefer
     let result = detector.set_primary(DataType::Power, &pm.device_id);
     assert!(result);
-    assert_eq!(detector.get_primary(DataType::Power), Some(pm.device_id.as_str()));
+    assert_eq!(
+        detector.get_primary(DataType::Power),
+        Some(pm.device_id.as_str())
+    );
 }
 
 #[test]
@@ -688,7 +739,10 @@ fn test_auto_failover_with_multiple_secondaries() {
     let failovers = detector.handle_primary_disconnect(&pm1.device_id);
 
     // Should failover to Quarq (power meter) not trainer (lower priority)
-    let power_failover = failovers.iter().find(|f| f.data_type == DataType::Power).unwrap();
+    let power_failover = failovers
+        .iter()
+        .find(|f| f.data_type == DataType::Power)
+        .unwrap();
     assert_eq!(power_failover.to_device_id, pm2.device_id);
     assert_eq!(power_failover.to_sensor_name, "Quarq DZero");
 }

@@ -457,9 +457,7 @@ impl WeatherProvider for OpenWeatherMapProvider {
         if !self.should_retry().await {
             // If we have cached data (even stale), return it during backoff
             if let Some(data) = self.get_cached() {
-                tracing::warn!(
-                    "API unavailable, returning stale cached weather data"
-                );
+                tracing::warn!("API unavailable, returning stale cached weather data");
                 return Ok(data);
             }
             // No cached data available - return default weather
@@ -624,11 +622,7 @@ impl WeatherRefreshScheduler {
         );
 
         // Spawn the background refresh task
-        tokio::spawn(Self::refresh_loop(
-            provider,
-            refresh_interval,
-            cancel_token,
-        ));
+        tokio::spawn(Self::refresh_loop(provider, refresh_interval, cancel_token));
 
         handle
     }
@@ -714,11 +708,7 @@ impl WeatherRefreshScheduler {
             "Weather refresh scheduler starting (test mode)"
         );
 
-        tokio::spawn(Self::refresh_loop(
-            provider,
-            interval,
-            cancel_token,
-        ));
+        tokio::spawn(Self::refresh_loop(provider, interval, cancel_token));
 
         handle
     }
@@ -767,7 +757,10 @@ mod tests {
         assert!((response.wind.speed - 5.5).abs() < 0.01);
         assert_eq!(response.wind.deg, Some(180));
         assert_eq!(response.visibility, Some(10000));
-        assert_eq!(response.sys.as_ref().unwrap().country, Some("GB".to_string()));
+        assert_eq!(
+            response.sys.as_ref().unwrap().country,
+            Some("GB".to_string())
+        );
     }
 
     #[test]
@@ -1834,6 +1827,7 @@ mod tests {
             override_enabled: true,
             override_condition: Some(WeatherCondition::Clear),
             override_temperature: Some(30.0),
+            city_name: None,
         };
         provider.configure(config);
 

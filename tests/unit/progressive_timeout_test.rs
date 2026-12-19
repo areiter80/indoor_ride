@@ -66,6 +66,7 @@ fn test_progressive_timeout_config_clone() {
         activity_window_secs: 4,
         idle_threshold_secs: 6,
         enabled: true,
+        power_meter_max_secs: 45,
     };
 
     let cloned = config.clone();
@@ -281,7 +282,7 @@ fn test_discovery_phase_equality() {
 #[test]
 fn test_discovery_phase_clone() {
     let phase = DiscoveryPhase::Extended;
-    let cloned = phase.clone();
+    let cloned = phase;
     assert_eq!(phase, cloned);
 }
 
@@ -467,7 +468,7 @@ mod integration_simulation {
     #[test]
     fn test_typical_discovery_flow_no_sensors() {
         // Simulate discovery with no sensors found
-        let mut state = ProgressiveTimeoutState::new();
+        let state = ProgressiveTimeoutState::new();
         let config = ProgressiveTimeoutConfig {
             initial_scan_secs: 0, // Immediate for test
             extension_period_secs: 0,
@@ -475,6 +476,7 @@ mod integration_simulation {
             activity_window_secs: 1,
             idle_threshold_secs: 0,
             enabled: true,
+            power_meter_max_secs: 45,
         };
 
         // No sensors discovered, should extend to look for more
@@ -496,6 +498,7 @@ mod integration_simulation {
             activity_window_secs: 0, // No recent activity
             idle_threshold_secs: 0,  // Immediately idle
             enabled: true,
+            power_meter_max_secs: 45,
         };
 
         // Discover a sensor

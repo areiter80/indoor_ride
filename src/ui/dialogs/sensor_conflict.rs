@@ -149,15 +149,15 @@ impl<'a> SensorConflictDialog<'a> {
 
                     // Sensor selection section
                     ui.label(
-                        RichText::new("Select which sensor to use as the primary source:")
-                            .weak(),
+                        RichText::new("Select which sensor to use as the primary source:").weak(),
                     );
                     ui.add_space(12.0);
 
                     // Sensor cards
                     for source in &conflict.sources {
                         let is_selected = self.state.is_selected(&source.device_id);
-                        let is_hovered = self.state.hovered_device_id.as_deref() == Some(&source.device_id);
+                        let is_hovered =
+                            self.state.hovered_device_id.as_deref() == Some(&source.device_id);
 
                         if self.render_sensor_option(ui, source, is_selected, is_hovered) {
                             self.state.select(&source.device_id);
@@ -191,8 +191,7 @@ impl<'a> SensorConflictDialog<'a> {
                                 .add_enabled(
                                     can_confirm,
                                     egui::Button::new(
-                                        RichText::new("Set as Primary")
-                                            .color(Color32::WHITE),
+                                        RichText::new("Set as Primary").color(Color32::WHITE),
                                     )
                                     .fill(Color32::from_rgb(66, 133, 244)),
                                 )
@@ -263,19 +262,19 @@ impl<'a> SensorConflictDialog<'a> {
             (
                 Color32::from_rgba_unmultiplied(66, 133, 244, 40),
                 Color32::from_rgb(66, 133, 244),
-                2.0,
+                2.0_f32,
             )
         } else if is_hovered {
             (
                 ui.visuals().widgets.hovered.bg_fill,
                 ui.visuals().widgets.hovered.bg_stroke.color,
-                1.0,
+                1.0_f32,
             )
         } else {
             (
                 ui.visuals().faint_bg_color,
                 ui.visuals().widgets.noninteractive.bg_stroke.color,
-                1.0,
+                1.0_f32,
             )
         };
 
@@ -318,7 +317,11 @@ impl<'a> SensorConflictDialog<'a> {
 
                     // Sensor type and connection status
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(format!("{}", source.sensor_type)).weak().small());
+                        ui.label(
+                            RichText::new(format!("{}", source.sensor_type))
+                                .weak()
+                                .small(),
+                        );
 
                         ui.add_space(8.0);
 
@@ -432,7 +435,7 @@ impl<'a> ConflictNotificationBanner<'a> {
 
         egui::Frame::new()
             .fill(warning_bg)
-            .stroke(Stroke::new(1.0, warning_border))
+            .stroke(Stroke::new(1.0_f32, warning_border))
             .inner_margin(12.0)
             .corner_radius(8.0)
             .show(ui, |ui| {
@@ -467,11 +470,9 @@ impl<'a> ConflictNotificationBanner<'a> {
                                     conflict.sensor_count()
                                 );
 
-                                let chip = egui::Button::new(
-                                    RichText::new(chip_text).small(),
-                                )
-                                .fill(Color32::from_rgba_unmultiplied(255, 255, 255, 20))
-                                .corner_radius(12.0);
+                                let chip = egui::Button::new(RichText::new(chip_text).small())
+                                    .fill(Color32::from_rgba_unmultiplied(255, 255, 255, 20))
+                                    .corner_radius(12.0);
 
                                 if ui.add(chip).clicked() {
                                     clicked_conflict = Some(conflict.data_type);

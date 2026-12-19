@@ -109,7 +109,10 @@ impl VoiceCommand {
             || phrase.contains("how am i doing")
         {
             VoiceCommand::Status
-        } else if phrase.contains("lap") || phrase.contains("mark lap") || phrase.contains("take lap") {
+        } else if phrase.contains("lap")
+            || phrase.contains("mark lap")
+            || phrase.contains("take lap")
+        {
             VoiceCommand::TakeLap
         } else {
             VoiceCommand::Unknown(phrase)
@@ -349,16 +352,12 @@ impl VoiceCommandHandler {
         }
 
         match (&self.last_command, self.last_command_time) {
-            (Some(last_cmd), Some(last_time)) => {
+            (Some(last_cmd), Some(last_time))
                 // Check if it's the same command
-                if std::mem::discriminant(last_cmd) == std::mem::discriminant(command) {
+                if std::mem::discriminant(last_cmd) == std::mem::discriminant(command) => {
                     // Check if cooldown has elapsed
                     last_time.elapsed().as_millis() >= self.cooldown_ms as u128
-                } else {
-                    // Different command, always allowed
-                    true
                 }
-            }
             _ => true, // No previous command, allowed
         }
     }
@@ -627,7 +626,9 @@ mod tests {
         let mut handler = VoiceCommandHandler::new();
 
         // No cooldown initially
-        assert!(handler.remaining_cooldown_ms(&VoiceCommand::Pause).is_none());
+        assert!(handler
+            .remaining_cooldown_ms(&VoiceCommand::Pause)
+            .is_none());
 
         handler.queue_command(VoiceCommand::Pause);
         let _ = handler.take_pending();
@@ -639,7 +640,9 @@ mod tests {
         assert!(remaining.unwrap() <= DEFAULT_COMMAND_COOLDOWN_MS);
 
         // No cooldown for different command
-        assert!(handler.remaining_cooldown_ms(&VoiceCommand::Resume).is_none());
+        assert!(handler
+            .remaining_cooldown_ms(&VoiceCommand::Resume)
+            .is_none());
     }
 
     #[test]
@@ -695,12 +698,24 @@ mod tests {
 
     #[test]
     fn test_voice_command_from_phrase_simple() {
-        assert_eq!(VoiceCommand::from_phrase_simple("pause"), VoiceCommand::Pause);
-        assert_eq!(VoiceCommand::from_phrase_simple("resume"), VoiceCommand::Resume);
-        assert_eq!(VoiceCommand::from_phrase_simple("start"), VoiceCommand::Start);
+        assert_eq!(
+            VoiceCommand::from_phrase_simple("pause"),
+            VoiceCommand::Pause
+        );
+        assert_eq!(
+            VoiceCommand::from_phrase_simple("resume"),
+            VoiceCommand::Resume
+        );
+        assert_eq!(
+            VoiceCommand::from_phrase_simple("start"),
+            VoiceCommand::Start
+        );
         assert_eq!(VoiceCommand::from_phrase_simple("end"), VoiceCommand::End);
         assert_eq!(VoiceCommand::from_phrase_simple("skip"), VoiceCommand::Skip);
-        assert_eq!(VoiceCommand::from_phrase_simple("lap"), VoiceCommand::TakeLap);
+        assert_eq!(
+            VoiceCommand::from_phrase_simple("lap"),
+            VoiceCommand::TakeLap
+        );
     }
 
     #[test]
@@ -715,15 +730,33 @@ mod tests {
 
     #[test]
     fn test_command_confirmation_messages() {
-        assert_eq!(VoskVoiceControl::command_confirmation(&VoiceCommand::Pause), "Pausing");
-        assert_eq!(VoskVoiceControl::command_confirmation(&VoiceCommand::Resume), "Resuming");
-        assert_eq!(VoskVoiceControl::command_confirmation(&VoiceCommand::TakeLap), "Marking lap");
+        assert_eq!(
+            VoskVoiceControl::command_confirmation(&VoiceCommand::Pause),
+            "Pausing"
+        );
+        assert_eq!(
+            VoskVoiceControl::command_confirmation(&VoiceCommand::Resume),
+            "Resuming"
+        );
+        assert_eq!(
+            VoskVoiceControl::command_confirmation(&VoiceCommand::TakeLap),
+            "Marking lap"
+        );
     }
 
     #[test]
     fn test_command_audio_cues() {
-        assert_eq!(VoskVoiceControl::command_audio_cue(&VoiceCommand::Start), CommandAudioCue::Positive);
-        assert_eq!(VoskVoiceControl::command_audio_cue(&VoiceCommand::Pause), CommandAudioCue::Neutral);
-        assert_eq!(VoskVoiceControl::command_audio_cue(&VoiceCommand::TakeLap), CommandAudioCue::Action);
+        assert_eq!(
+            VoskVoiceControl::command_audio_cue(&VoiceCommand::Start),
+            CommandAudioCue::Positive
+        );
+        assert_eq!(
+            VoskVoiceControl::command_audio_cue(&VoiceCommand::Pause),
+            CommandAudioCue::Neutral
+        );
+        assert_eq!(
+            VoskVoiceControl::command_audio_cue(&VoiceCommand::TakeLap),
+            CommandAudioCue::Action
+        );
     }
 }

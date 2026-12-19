@@ -1353,10 +1353,13 @@ impl<'a> TrainingPeaksWorkoutStore<'a> {
 
         match result {
             Ok(id_str) => {
-                let uuid = Uuid::parse_str(&id_str)
-                    .map_err(|e| rusqlite::Error::FromSqlConversionFailure(
-                        0, rusqlite::types::Type::Text, Box::new(e)
-                    ))?;
+                let uuid = Uuid::parse_str(&id_str).map_err(|e| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        0,
+                        rusqlite::types::Type::Text,
+                        Box::new(e),
+                    )
+                })?;
                 Ok(Some(uuid))
             }
             Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
@@ -1413,7 +1416,10 @@ impl<'a> TrainingPeaksWorkoutStore<'a> {
     }
 
     /// Get a TrainingPeaks workout by its external ID.
-    pub fn get_by_external_id(&self, external_id: i64) -> Result<Option<StoredTrainingPeaksWorkout>, LibraryError> {
+    pub fn get_by_external_id(
+        &self,
+        external_id: i64,
+    ) -> Result<Option<StoredTrainingPeaksWorkout>, LibraryError> {
         let mut stmt = self.conn.prepare(
             "SELECT w.id, w.name, w.description, w.author, w.source_file, w.source_format,
                     w.segments_json, w.total_duration_seconds, w.estimated_tss, w.estimated_if,
@@ -1505,32 +1511,33 @@ impl<'a> TrainingPeaksWorkoutStore<'a> {
     /// Clear all synced TrainingPeaks workouts.
     pub fn clear_all_synced(&self) -> Result<usize, LibraryError> {
         // Get all local workout IDs first
-        let mut stmt = self.conn.prepare(
-            "SELECT local_workout_id FROM trainingpeaks_workout_sync",
-        )?;
-        let ids: Vec<String> = stmt.query_map([], |row| row.get(0))?
+        let mut stmt = self
+            .conn
+            .prepare("SELECT local_workout_id FROM trainingpeaks_workout_sync")?;
+        let ids: Vec<String> = stmt
+            .query_map([], |row| row.get(0))?
             .filter_map(|r| r.ok())
             .collect();
 
         // Delete sync records
-        let deleted = self.conn.execute(
-            "DELETE FROM trainingpeaks_workout_sync",
-            [],
-        )?;
+        let deleted = self
+            .conn
+            .execute("DELETE FROM trainingpeaks_workout_sync", [])?;
 
         // Delete workouts
         for id in ids {
-            self.conn.execute(
-                "DELETE FROM workouts WHERE id = ?1",
-                params![id],
-            )?;
+            self.conn
+                .execute("DELETE FROM workouts WHERE id = ?1", params![id])?;
         }
 
         Ok(deleted)
     }
 
     /// Map a database row to StoredTrainingPeaksWorkout.
-    fn map_stored_workout_row(&self, row: &rusqlite::Row) -> rusqlite::Result<StoredTrainingPeaksWorkout> {
+    fn map_stored_workout_row(
+        &self,
+        row: &rusqlite::Row,
+    ) -> rusqlite::Result<StoredTrainingPeaksWorkout> {
         let id_str: String = row.get(0)?;
         let name: String = row.get(1)?;
         let description: Option<String> = row.get(2)?;
@@ -1573,8 +1580,8 @@ impl<'a> TrainingPeaksWorkoutStore<'a> {
             .and_then(|s| s.parse::<i64>().ok())
             .unwrap_or(0);
 
-        let scheduled_date = scheduled_date_str
-            .and_then(|s| NaiveDate::parse_from_str(&s, "%Y-%m-%d").ok());
+        let scheduled_date =
+            scheduled_date_str.and_then(|s| NaiveDate::parse_from_str(&s, "%Y-%m-%d").ok());
 
         let synced_at = DateTime::parse_from_rfc3339(&synced_at_str)
             .map(|dt| dt.with_timezone(&Utc))
@@ -1815,7 +1822,9 @@ mod tests {
         assert!(!store.is_workout_synced(external_id).unwrap());
 
         // After saving, should be synced
-        store.save_imported_workout(&workout, external_id, None, None, None).unwrap();
+        store
+            .save_imported_workout(&workout, external_id, None, None, None)
+            .unwrap();
         assert!(store.is_workout_synced(external_id).unwrap());
 
         // Different ID should not be synced
@@ -1831,7 +1840,9 @@ mod tests {
         let external_id = 12345i64;
 
         // Save the workout
-        store.save_imported_workout(&workout, external_id, None, None, None).unwrap();
+        store
+            .save_imported_workout(&workout, external_id, None, None, None)
+            .unwrap();
 
         // Get the local workout ID
         let local_id = store.get_local_workout_id(external_id).unwrap();
@@ -1852,13 +1863,15 @@ mod tests {
         let external_id = 12345i64;
         let scheduled_date = NaiveDate::from_ymd_opt(2026, 1, 15);
 
-        store.save_imported_workout(
-            &workout,
-            external_id,
-            scheduled_date,
-            Some(50.0),
-            Some(0.88),
-        ).unwrap();
+        store
+            .save_imported_workout(
+                &workout,
+                external_id,
+                scheduled_date,
+                Some(50.0),
+                Some(0.88),
+            )
+            .unwrap();
 
         // Retrieve by external ID
         let retrieved = store.get_by_external_id(external_id).unwrap();
@@ -1886,21 +1899,33 @@ mod tests {
         workout3.id = Uuid::new_v4();
         workout3.name = "Workout 3".to_string();
 
-        store.save_imported_workout(
-            &workout1, 1001,
-            NaiveDate::from_ymd_opt(2026, 1, 10),
-            None, None,
-        ).unwrap();
-        store.save_imported_workout(
-            &workout2, 1002,
-            NaiveDate::from_ymd_opt(2026, 1, 15),
-            None, None,
-        ).unwrap();
-        store.save_imported_workout(
-            &workout3, 1003,
-            NaiveDate::from_ymd_opt(2026, 1, 20),
-            None, None,
-        ).unwrap();
+        store
+            .save_imported_workout(
+                &workout1,
+                1001,
+                NaiveDate::from_ymd_opt(2026, 1, 10),
+                None,
+                None,
+            )
+            .unwrap();
+        store
+            .save_imported_workout(
+                &workout2,
+                1002,
+                NaiveDate::from_ymd_opt(2026, 1, 15),
+                None,
+                None,
+            )
+            .unwrap();
+        store
+            .save_imported_workout(
+                &workout3,
+                1003,
+                NaiveDate::from_ymd_opt(2026, 1, 20),
+                None,
+                None,
+            )
+            .unwrap();
 
         // Query for mid-range dates
         let start = NaiveDate::from_ymd_opt(2026, 1, 12).unwrap();
@@ -1926,8 +1951,12 @@ mod tests {
         workout2.id = Uuid::new_v4();
         workout2.name = "Workout 2".to_string();
 
-        store.save_imported_workout(&workout1, 1001, None, None, None).unwrap();
-        store.save_imported_workout(&workout2, 1002, None, None, None).unwrap();
+        store
+            .save_imported_workout(&workout1, 1001, None, None, None)
+            .unwrap();
+        store
+            .save_imported_workout(&workout2, 1002, None, None, None)
+            .unwrap();
 
         let all = store.get_all_synced_workouts().unwrap();
         assert_eq!(all.len(), 2);
@@ -1942,12 +1971,9 @@ mod tests {
         let external_id = 12345i64;
         let scheduled_date = NaiveDate::from_ymd_opt(2026, 1, 15);
 
-        store.save_imported_workout(
-            &workout,
-            external_id,
-            scheduled_date,
-            None, None,
-        ).unwrap();
+        store
+            .save_imported_workout(&workout, external_id, scheduled_date, None, None)
+            .unwrap();
 
         let records = store.get_sync_records().unwrap();
         assert_eq!(records.len(), 1);
@@ -1963,7 +1989,9 @@ mod tests {
         let workout = create_test_workout();
         let external_id = 12345i64;
 
-        store.save_imported_workout(&workout, external_id, None, None, None).unwrap();
+        store
+            .save_imported_workout(&workout, external_id, None, None, None)
+            .unwrap();
         assert!(store.is_workout_synced(external_id).unwrap());
         assert_eq!(store.count_synced().unwrap(), 1);
 
@@ -1983,8 +2011,12 @@ mod tests {
         let mut workout2 = create_test_workout();
         workout2.id = Uuid::new_v4();
 
-        store.save_imported_workout(&workout1, 1001, None, None, None).unwrap();
-        store.save_imported_workout(&workout2, 1002, None, None, None).unwrap();
+        store
+            .save_imported_workout(&workout1, 1001, None, None, None)
+            .unwrap();
+        store
+            .save_imported_workout(&workout2, 1002, None, None, None)
+            .unwrap();
         assert_eq!(store.count_synced().unwrap(), 2);
 
         // Clear all
@@ -2002,21 +2034,29 @@ mod tests {
         let external_id = 12345i64;
 
         // Initial save
-        store.save_imported_workout(
-            &workout, external_id,
-            NaiveDate::from_ymd_opt(2026, 1, 15),
-            Some(50.0), Some(0.85),
-        ).unwrap();
+        store
+            .save_imported_workout(
+                &workout,
+                external_id,
+                NaiveDate::from_ymd_opt(2026, 1, 15),
+                Some(50.0),
+                Some(0.85),
+            )
+            .unwrap();
 
         // Update workout and resync
         workout.name = "Updated Workout Name".to_string();
         workout.estimated_tss = Some(60.0);
 
-        store.save_imported_workout(
-            &workout, external_id,
-            NaiveDate::from_ymd_opt(2026, 1, 16), // Updated date
-            Some(60.0), Some(0.90),
-        ).unwrap();
+        store
+            .save_imported_workout(
+                &workout,
+                external_id,
+                NaiveDate::from_ymd_opt(2026, 1, 16), // Updated date
+                Some(60.0),
+                Some(0.90),
+            )
+            .unwrap();
 
         // Should still only have one synced workout
         assert_eq!(store.count_synced().unwrap(), 1);

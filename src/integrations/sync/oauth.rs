@@ -431,15 +431,9 @@ impl OAuthHandler for DefaultOAuthHandler {
 
         // Exchange authorization code for tokens
         let tokens = match platform {
-            SyncPlatform::Strava => {
-                self.exchange_strava_token(code, config).await?
-            }
-            SyncPlatform::TrainingPeaks => {
-                self.exchange_trainingpeaks_token(code, config).await?
-            }
-            SyncPlatform::GarminConnect => {
-                self.exchange_garmin_token(code, config).await?
-            }
+            SyncPlatform::Strava => self.exchange_strava_token(code, config).await?,
+            SyncPlatform::TrainingPeaks => self.exchange_trainingpeaks_token(code, config).await?,
+            SyncPlatform::GarminConnect => self.exchange_garmin_token(code, config).await?,
             _ => {
                 // For other platforms, return an error until implemented
                 return Err(SyncError::NotConfigured(platform));
@@ -503,7 +497,7 @@ impl DefaultOAuthHandler {
         let client_secret = config
             .client_secret
             .as_ref()
-            .ok_or_else(|| SyncError::NotConfigured(SyncPlatform::Strava))?;
+            .ok_or(SyncError::NotConfigured(SyncPlatform::Strava))?;
 
         // Build the token request
         let params = [
@@ -539,7 +533,11 @@ impl DefaultOAuthHandler {
                 )));
             }
             // Fall back to generic error
-            tracing::error!("Strava token exchange failed with status {}: {}", status, body);
+            tracing::error!(
+                "Strava token exchange failed with status {}: {}",
+                status,
+                body
+            );
             return Err(SyncError::ApiError(format!(
                 "Strava OAuth failed with status {}: {}",
                 status, body
@@ -577,7 +575,7 @@ impl DefaultOAuthHandler {
         let client_secret = config
             .client_secret
             .as_ref()
-            .ok_or_else(|| SyncError::NotConfigured(SyncPlatform::TrainingPeaks))?;
+            .ok_or(SyncError::NotConfigured(SyncPlatform::TrainingPeaks))?;
 
         // Build the token request
         // TrainingPeaks uses standard OAuth2 form-encoded parameters
@@ -607,7 +605,9 @@ impl DefaultOAuthHandler {
 
         if !status.is_success() {
             // Try to parse as TrainingPeaks OAuth error response
-            if let Ok(error_response) = serde_json::from_str::<TrainingPeaksOAuthErrorResponse>(&body) {
+            if let Ok(error_response) =
+                serde_json::from_str::<TrainingPeaksOAuthErrorResponse>(&body)
+            {
                 tracing::error!("TrainingPeaks token exchange failed: {}", error_response);
                 return Err(SyncError::ApiError(format!(
                     "TrainingPeaks OAuth error: {}",
@@ -615,7 +615,11 @@ impl DefaultOAuthHandler {
                 )));
             }
             // Fall back to generic error
-            tracing::error!("TrainingPeaks token exchange failed with status {}: {}", status, body);
+            tracing::error!(
+                "TrainingPeaks token exchange failed with status {}: {}",
+                status,
+                body
+            );
             return Err(SyncError::ApiError(format!(
                 "TrainingPeaks OAuth failed with status {}: {}",
                 status, body
@@ -650,7 +654,7 @@ impl DefaultOAuthHandler {
         let client_secret = config
             .client_secret
             .as_ref()
-            .ok_or_else(|| SyncError::NotConfigured(SyncPlatform::GarminConnect))?;
+            .ok_or(SyncError::NotConfigured(SyncPlatform::GarminConnect))?;
 
         // Build the token request
         // Garmin Connect uses standard OAuth2 form-encoded parameters
@@ -688,7 +692,11 @@ impl DefaultOAuthHandler {
                 )));
             }
             // Fall back to generic error
-            tracing::error!("Garmin Connect token exchange failed with status {}: {}", status, body);
+            tracing::error!(
+                "Garmin Connect token exchange failed with status {}: {}",
+                status,
+                body
+            );
             return Err(SyncError::ApiError(format!(
                 "Garmin Connect OAuth failed with status {}: {}",
                 status, body
@@ -733,7 +741,9 @@ impl DefaultOAuthHandler {
         // Refresh tokens based on platform
         let new_tokens = match platform {
             SyncPlatform::Strava => self.refresh_strava_token(&refresh, config).await?,
-            SyncPlatform::TrainingPeaks => self.refresh_trainingpeaks_token(&refresh, config).await?,
+            SyncPlatform::TrainingPeaks => {
+                self.refresh_trainingpeaks_token(&refresh, config).await?
+            }
             SyncPlatform::GarminConnect => self.refresh_garmin_token(&refresh, config).await?,
             _ => {
                 return Err(SyncError::NotConfigured(platform));
@@ -757,7 +767,7 @@ impl DefaultOAuthHandler {
         let client_secret = config
             .client_secret
             .as_ref()
-            .ok_or_else(|| SyncError::NotConfigured(SyncPlatform::Strava))?;
+            .ok_or(SyncError::NotConfigured(SyncPlatform::Strava))?;
 
         // Build the refresh token request
         let params = [
@@ -798,9 +808,7 @@ impl DefaultOAuthHandler {
                 });
 
                 if requires_reauth {
-                    tracing::warn!(
-                        "Refresh token is invalid/expired, re-authorization required"
-                    );
+                    tracing::warn!("Refresh token is invalid/expired, re-authorization required");
                     return Err(SyncError::AuthorizationRequired);
                 }
 
@@ -853,7 +861,7 @@ impl DefaultOAuthHandler {
         let client_secret = config
             .client_secret
             .as_ref()
-            .ok_or_else(|| SyncError::NotConfigured(SyncPlatform::TrainingPeaks))?;
+            .ok_or(SyncError::NotConfigured(SyncPlatform::TrainingPeaks))?;
 
         // Build the refresh token request
         // TrainingPeaks uses standard OAuth2 form-encoded parameters
@@ -884,7 +892,9 @@ impl DefaultOAuthHandler {
 
         if !status.is_success() {
             // Try to parse as TrainingPeaks OAuth error response
-            if let Ok(error_response) = serde_json::from_str::<TrainingPeaksOAuthErrorResponse>(&body) {
+            if let Ok(error_response) =
+                serde_json::from_str::<TrainingPeaksOAuthErrorResponse>(&body)
+            {
                 tracing::error!("TrainingPeaks token refresh failed: {}", error_response);
 
                 // Check if the refresh token is invalid or expired
@@ -946,7 +956,7 @@ impl DefaultOAuthHandler {
         let client_secret = config
             .client_secret
             .as_ref()
-            .ok_or_else(|| SyncError::NotConfigured(SyncPlatform::GarminConnect))?;
+            .ok_or(SyncError::NotConfigured(SyncPlatform::GarminConnect))?;
 
         // Build the refresh token request
         // Garmin Connect uses standard OAuth2 form-encoded parameters
@@ -1061,13 +1071,11 @@ impl KeyringCredentialStore {
     }
 
     /// Create a keyring entry for the given platform.
-    fn entry_for_platform(
-        &self,
-        platform: SyncPlatform,
-    ) -> Result<keyring::Entry, SyncError> {
+    fn entry_for_platform(&self, platform: SyncPlatform) -> Result<keyring::Entry, SyncError> {
         let key = self.key_for_platform(platform);
-        keyring::Entry::new(&self.service_name, &key)
-            .map_err(|e| SyncError::CredentialError(format!("Failed to create keyring entry: {}", e)))
+        keyring::Entry::new(&self.service_name, &key).map_err(|e| {
+            SyncError::CredentialError(format!("Failed to create keyring entry: {}", e))
+        })
     }
 
     /// Update the credentials cache.
@@ -1085,14 +1093,15 @@ impl CredentialStore for KeyringCredentialStore {
         tokens: &TokenResponse,
     ) -> Result<(), SyncError> {
         // Serialize tokens to JSON
-        let json = serde_json::to_string(tokens)
-            .map_err(|e| SyncError::CredentialError(format!("Failed to serialize tokens: {}", e)))?;
+        let json = serde_json::to_string(tokens).map_err(|e| {
+            SyncError::CredentialError(format!("Failed to serialize tokens: {}", e))
+        })?;
 
         // Create keyring entry and store
         let entry = self.entry_for_platform(platform)?;
-        entry
-            .set_password(&json)
-            .map_err(|e| SyncError::CredentialError(format!("Failed to store credentials: {}", e)))?;
+        entry.set_password(&json).map_err(|e| {
+            SyncError::CredentialError(format!("Failed to store credentials: {}", e))
+        })?;
 
         // Update cache
         self.update_cache(platform, true);
@@ -1108,8 +1117,9 @@ impl CredentialStore for KeyringCredentialStore {
         match entry.get_password() {
             Ok(json) => {
                 // Parse stored JSON back to TokenResponse
-                let tokens: StoredTokenResponse = serde_json::from_str(&json)
-                    .map_err(|e| SyncError::CredentialError(format!("Failed to parse stored tokens: {}", e)))?;
+                let tokens: StoredTokenResponse = serde_json::from_str(&json).map_err(|e| {
+                    SyncError::CredentialError(format!("Failed to parse stored tokens: {}", e))
+                })?;
 
                 // Convert to TokenResponse
                 let token_response = tokens.into_token_response()?;
@@ -1140,7 +1150,7 @@ impl CredentialStore for KeyringCredentialStore {
     async fn delete_tokens(&self, platform: SyncPlatform) -> Result<(), SyncError> {
         let entry = self.entry_for_platform(platform)?;
 
-        match entry.delete_credential() {
+        match entry.delete_password() {
             Ok(()) => {
                 self.update_cache(platform, false);
                 tracing::debug!("Deleted tokens for {:?} from OS keyring", platform);
@@ -1637,9 +1647,7 @@ mod tests {
         use wiremock::{Mock, MockServer, ResponseTemplate};
 
         /// Helper to set up handler with mock server URL
-        async fn setup_handler_with_mock_server(
-            mock_server: &MockServer,
-        ) -> DefaultOAuthHandler {
+        async fn setup_handler_with_mock_server(mock_server: &MockServer) -> DefaultOAuthHandler {
             let handler = DefaultOAuthHandler::with_strava_token_url(
                 8888,
                 format!("{}/oauth/token", mock_server.uri()),
@@ -1653,7 +1661,10 @@ mod tests {
                         client_id: "test_client_id".to_string(),
                         client_secret: Some("test_client_secret".to_string()),
                         redirect_uri: "http://localhost:8888/callback".to_string(),
-                        scopes: vec!["activity:read_all".to_string(), "activity:write".to_string()],
+                        scopes: vec![
+                            "activity:read_all".to_string(),
+                            "activity:write".to_string(),
+                        ],
                     },
                 )
                 .await;
@@ -1690,12 +1701,17 @@ mod tests {
 
             let handler = setup_handler_with_mock_server(&mock_server).await;
 
-            let result = handler.handle_callback("test_auth_code", "test_state").await;
+            let result = handler
+                .handle_callback("test_auth_code", "test_state")
+                .await;
 
             assert!(result.is_ok(), "Token exchange should succeed");
             let token = result.unwrap();
             assert_eq!(token.access_token, "mock_access_token_12345");
-            assert_eq!(token.refresh_token, Some("mock_refresh_token_67890".to_string()));
+            assert_eq!(
+                token.refresh_token,
+                Some("mock_refresh_token_67890".to_string())
+            );
             assert!(handler.is_authorized(SyncPlatform::Strava));
         }
 
@@ -1750,7 +1766,10 @@ mod tests {
             assert!(result.is_err());
             match result {
                 Err(SyncError::ApiError(msg)) => {
-                    assert!(msg.contains("Failed to parse"), "Error should mention parsing failure");
+                    assert!(
+                        msg.contains("Failed to parse"),
+                        "Error should mention parsing failure"
+                    );
                 }
                 _ => panic!("Expected ApiError, got {:?}", result),
             }
@@ -1828,7 +1847,10 @@ mod tests {
             assert!(result.is_ok(), "Token refresh should succeed");
             let token = result.unwrap();
             assert_eq!(token.access_token, "new_access_token_abc");
-            assert_eq!(token.refresh_token, Some("new_refresh_token_xyz".to_string()));
+            assert_eq!(
+                token.refresh_token,
+                Some("new_refresh_token_xyz".to_string())
+            );
         }
 
         #[tokio::test]
@@ -2071,7 +2093,10 @@ mod tests {
                         client_id: "my_client_id".to_string(),
                         client_secret: Some("my_secret".to_string()),
                         redirect_uri: "http://localhost:8888/callback".to_string(),
-                        scopes: vec!["activity:read_all".to_string(), "activity:write".to_string()],
+                        scopes: vec![
+                            "activity:read_all".to_string(),
+                            "activity:write".to_string(),
+                        ],
                     },
                 )
                 .await;
@@ -2128,7 +2153,11 @@ mod tests {
                         client_id: "tp_client_id".to_string(),
                         client_secret: Some("tp_client_secret".to_string()),
                         redirect_uri: "http://localhost:8888/callback".to_string(),
-                        scopes: vec!["athlete:profile".to_string(), "workouts:read".to_string(), "file:write".to_string()],
+                        scopes: vec![
+                            "athlete:profile".to_string(),
+                            "workouts:read".to_string(),
+                            "file:write".to_string(),
+                        ],
                     },
                 )
                 .await;
@@ -2166,12 +2195,20 @@ mod tests {
 
             let handler = setup_trainingpeaks_handler_with_mock_server(&mock_server).await;
 
-            let result = handler.handle_callback("tp_auth_code", "tp_test_state").await;
+            let result = handler
+                .handle_callback("tp_auth_code", "tp_test_state")
+                .await;
 
-            assert!(result.is_ok(), "TrainingPeaks token exchange should succeed");
+            assert!(
+                result.is_ok(),
+                "TrainingPeaks token exchange should succeed"
+            );
             let token = result.unwrap();
             assert_eq!(token.access_token, "tp_access_token_12345");
-            assert_eq!(token.refresh_token, Some("tp_refresh_token_67890".to_string()));
+            assert_eq!(
+                token.refresh_token,
+                Some("tp_refresh_token_67890".to_string())
+            );
             assert!(handler.is_authorized(SyncPlatform::TrainingPeaks));
         }
 
@@ -2192,12 +2229,17 @@ mod tests {
 
             let handler = setup_trainingpeaks_handler_with_mock_server(&mock_server).await;
 
-            let result = handler.handle_callback("invalid_code", "tp_test_state").await;
+            let result = handler
+                .handle_callback("invalid_code", "tp_test_state")
+                .await;
 
             assert!(result.is_err());
             match result {
                 Err(SyncError::ApiError(msg)) => {
-                    assert!(msg.contains("invalid_grant"), "Error should contain error type");
+                    assert!(
+                        msg.contains("invalid_grant"),
+                        "Error should contain error type"
+                    );
                 }
                 _ => panic!("Expected ApiError, got {:?}", result),
             }
@@ -2263,7 +2305,10 @@ mod tests {
             assert!(result.is_ok(), "TrainingPeaks token refresh should succeed");
             let token = result.unwrap();
             assert_eq!(token.access_token, "tp_new_access_token");
-            assert_eq!(token.refresh_token, Some("tp_new_refresh_token".to_string()));
+            assert_eq!(
+                token.refresh_token,
+                Some("tp_new_refresh_token".to_string())
+            );
         }
 
         #[tokio::test]
@@ -2345,7 +2390,9 @@ mod tests {
                 )
                 .await;
 
-            let result = handler.start_authorization(SyncPlatform::TrainingPeaks).await;
+            let result = handler
+                .start_authorization(SyncPlatform::TrainingPeaks)
+                .await;
 
             assert!(result.is_ok());
             let auth_url = result.unwrap();
@@ -2378,7 +2425,11 @@ mod tests {
                         client_id: "garmin_client_id".to_string(),
                         client_secret: Some("garmin_client_secret".to_string()),
                         redirect_uri: "http://localhost:8888/callback".to_string(),
-                        scopes: vec!["profile:read".to_string(), "activity:read".to_string(), "activity:write".to_string()],
+                        scopes: vec![
+                            "profile:read".to_string(),
+                            "activity:read".to_string(),
+                            "activity:write".to_string(),
+                        ],
                     },
                 )
                 .await;
@@ -2416,12 +2467,20 @@ mod tests {
 
             let handler = setup_garmin_handler_with_mock_server(&mock_server).await;
 
-            let result = handler.handle_callback("garmin_auth_code", "garmin_test_state").await;
+            let result = handler
+                .handle_callback("garmin_auth_code", "garmin_test_state")
+                .await;
 
-            assert!(result.is_ok(), "Garmin Connect token exchange should succeed");
+            assert!(
+                result.is_ok(),
+                "Garmin Connect token exchange should succeed"
+            );
             let token = result.unwrap();
             assert_eq!(token.access_token, "garmin_access_token_12345");
-            assert_eq!(token.refresh_token, Some("garmin_refresh_token_67890".to_string()));
+            assert_eq!(
+                token.refresh_token,
+                Some("garmin_refresh_token_67890".to_string())
+            );
             assert!(handler.is_authorized(SyncPlatform::GarminConnect));
         }
 
@@ -2470,12 +2529,17 @@ mod tests {
 
             let handler = setup_garmin_handler_with_mock_server(&mock_server).await;
 
-            let result = handler.handle_callback("invalid_code", "garmin_test_state").await;
+            let result = handler
+                .handle_callback("invalid_code", "garmin_test_state")
+                .await;
 
             assert!(result.is_err());
             match result {
                 Err(SyncError::ApiError(msg)) => {
-                    assert!(msg.contains("invalid_grant"), "Error should contain error type");
+                    assert!(
+                        msg.contains("invalid_grant"),
+                        "Error should contain error type"
+                    );
                 }
                 _ => panic!("Expected ApiError, got {:?}", result),
             }
@@ -2498,12 +2562,17 @@ mod tests {
 
             let handler = setup_garmin_handler_with_mock_server(&mock_server).await;
 
-            let result = handler.handle_callback("test_code", "garmin_test_state").await;
+            let result = handler
+                .handle_callback("test_code", "garmin_test_state")
+                .await;
 
             assert!(result.is_err());
             match result {
                 Err(SyncError::ApiError(msg)) => {
-                    assert!(msg.contains("invalid_client"), "Error should contain invalid_client");
+                    assert!(
+                        msg.contains("invalid_client"),
+                        "Error should contain invalid_client"
+                    );
                 }
                 _ => panic!("Expected ApiError, got {:?}", result),
             }
@@ -2523,7 +2592,9 @@ mod tests {
 
             let handler = setup_garmin_handler_with_mock_server(&mock_server).await;
 
-            let result = handler.handle_callback("test_code", "garmin_test_state").await;
+            let result = handler
+                .handle_callback("test_code", "garmin_test_state")
+                .await;
 
             assert!(result.is_err());
             match result {
@@ -2548,12 +2619,17 @@ mod tests {
 
             let handler = setup_garmin_handler_with_mock_server(&mock_server).await;
 
-            let result = handler.handle_callback("test_code", "garmin_test_state").await;
+            let result = handler
+                .handle_callback("test_code", "garmin_test_state")
+                .await;
 
             assert!(result.is_err());
             match result {
                 Err(SyncError::ApiError(msg)) => {
-                    assert!(msg.contains("Failed to parse"), "Error should mention parsing failure");
+                    assert!(
+                        msg.contains("Failed to parse"),
+                        "Error should mention parsing failure"
+                    );
                 }
                 _ => panic!("Expected ApiError, got {:?}", result),
             }
@@ -2566,7 +2642,9 @@ mod tests {
             Mock::given(method("POST"))
                 .and(path("/oauth/token"))
                 .and(body_string_contains("grant_type=refresh_token"))
-                .and(body_string_contains("refresh_token=garmin_original_refresh"))
+                .and(body_string_contains(
+                    "refresh_token=garmin_original_refresh",
+                ))
                 .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                     "token_type": "Bearer",
                     "access_token": "garmin_new_access_token",
@@ -2591,10 +2669,16 @@ mod tests {
 
             let result = handler.refresh_token(SyncPlatform::GarminConnect).await;
 
-            assert!(result.is_ok(), "Garmin Connect token refresh should succeed");
+            assert!(
+                result.is_ok(),
+                "Garmin Connect token refresh should succeed"
+            );
             let token = result.unwrap();
             assert_eq!(token.access_token, "garmin_new_access_token");
-            assert_eq!(token.refresh_token, Some("garmin_new_refresh_token".to_string()));
+            assert_eq!(
+                token.refresh_token,
+                Some("garmin_new_refresh_token".to_string())
+            );
         }
 
         #[tokio::test]
@@ -2736,7 +2820,9 @@ mod tests {
                 )
                 .await;
 
-            let result = handler.start_authorization(SyncPlatform::GarminConnect).await;
+            let result = handler
+                .start_authorization(SyncPlatform::GarminConnect)
+                .await;
 
             assert!(result.is_ok());
             let auth_url = result.unwrap();
@@ -2747,7 +2833,10 @@ mod tests {
             assert!(auth_url.url.contains("state="));
             assert!(auth_url.url.contains("response_type=code"));
             // Garmin uses different auth URL format - scope is NOT included in auth URL
-            assert!(!auth_url.url.contains("scope="), "Garmin auth URL should not include scope parameter");
+            assert!(
+                !auth_url.url.contains("scope="),
+                "Garmin auth URL should not include scope parameter"
+            );
             assert!(!auth_url.state.is_empty());
         }
 
@@ -2761,7 +2850,7 @@ mod tests {
                     SyncPlatform::GarminConnect,
                     OAuthConfig {
                         client_id: "garmin_client".to_string(),
-                        client_secret: None,  // No secret
+                        client_secret: None, // No secret
                         redirect_uri: "http://localhost:8888/callback".to_string(),
                         scopes: vec!["profile:read".to_string()],
                     },
@@ -2776,7 +2865,10 @@ mod tests {
 
             let result = handler.handle_callback("test_code", "test_state").await;
 
-            assert!(matches!(result, Err(SyncError::NotConfigured(SyncPlatform::GarminConnect))));
+            assert!(matches!(
+                result,
+                Err(SyncError::NotConfigured(SyncPlatform::GarminConnect))
+            ));
         }
     }
 
@@ -2804,7 +2896,10 @@ mod tests {
                 platform: SyncPlatform,
                 tokens: &TokenResponse,
             ) -> Result<(), SyncError> {
-                self.tokens.write().unwrap().insert(platform, tokens.clone());
+                self.tokens
+                    .write()
+                    .unwrap()
+                    .insert(platform, tokens.clone());
                 Ok(())
             }
 
@@ -2836,7 +2931,10 @@ mod tests {
             };
 
             // Store tokens
-            store.store_tokens(SyncPlatform::Strava, &tokens).await.unwrap();
+            store
+                .store_tokens(SyncPlatform::Strava, &tokens)
+                .await
+                .unwrap();
 
             // Verify has_credentials
             assert!(store.has_credentials(SyncPlatform::Strava));
@@ -2860,7 +2958,10 @@ mod tests {
                 expires_at: Utc::now(),
             };
 
-            store.store_tokens(SyncPlatform::Strava, &tokens).await.unwrap();
+            store
+                .store_tokens(SyncPlatform::Strava, &tokens)
+                .await
+                .unwrap();
             assert!(store.has_credentials(SyncPlatform::Strava));
 
             store.delete_tokens(SyncPlatform::Strava).await.unwrap();
@@ -2891,10 +2992,20 @@ mod tests {
                 expires_at: Utc::now(),
             };
 
-            store.store_tokens(SyncPlatform::Strava, &tokens1).await.unwrap();
-            store.store_tokens(SyncPlatform::Strava, &tokens2).await.unwrap();
+            store
+                .store_tokens(SyncPlatform::Strava, &tokens1)
+                .await
+                .unwrap();
+            store
+                .store_tokens(SyncPlatform::Strava, &tokens2)
+                .await
+                .unwrap();
 
-            let retrieved = store.get_tokens(SyncPlatform::Strava).await.unwrap().unwrap();
+            let retrieved = store
+                .get_tokens(SyncPlatform::Strava)
+                .await
+                .unwrap()
+                .unwrap();
             assert_eq!(retrieved.access_token, "second");
         }
 
@@ -2914,14 +3025,28 @@ mod tests {
                 expires_at: Utc::now(),
             };
 
-            store.store_tokens(SyncPlatform::Strava, &strava_tokens).await.unwrap();
-            store.store_tokens(SyncPlatform::GarminConnect, &garmin_tokens).await.unwrap();
+            store
+                .store_tokens(SyncPlatform::Strava, &strava_tokens)
+                .await
+                .unwrap();
+            store
+                .store_tokens(SyncPlatform::GarminConnect, &garmin_tokens)
+                .await
+                .unwrap();
 
             assert!(store.has_credentials(SyncPlatform::Strava));
             assert!(store.has_credentials(SyncPlatform::GarminConnect));
 
-            let strava = store.get_tokens(SyncPlatform::Strava).await.unwrap().unwrap();
-            let garmin = store.get_tokens(SyncPlatform::GarminConnect).await.unwrap().unwrap();
+            let strava = store
+                .get_tokens(SyncPlatform::Strava)
+                .await
+                .unwrap()
+                .unwrap();
+            let garmin = store
+                .get_tokens(SyncPlatform::GarminConnect)
+                .await
+                .unwrap()
+                .unwrap();
 
             assert_eq!(strava.access_token, "strava_token");
             assert_eq!(garmin.access_token, "garmin_token");
@@ -2944,14 +3069,16 @@ mod tests {
             store.update_cache(SyncPlatform::Strava, true);
 
             // Check cache returns true
-            if let Ok(cache) = store.credentials_cache.lock() {
+            {
+                let cache = store.credentials_cache.lock().unwrap();
                 assert_eq!(cache.get(&SyncPlatform::Strava), Some(&true));
             }
 
             // Update to false
             store.update_cache(SyncPlatform::Strava, false);
 
-            if let Ok(cache) = store.credentials_cache.lock() {
+            {
+                let cache = store.credentials_cache.lock().unwrap();
                 assert_eq!(cache.get(&SyncPlatform::Strava), Some(&false));
             }
         }
@@ -2967,15 +3094,25 @@ mod tests {
             let intervals_key = store.key_for_platform(SyncPlatform::IntervalsIcu);
 
             // All should be lowercase
-            assert!(strava_key.chars().all(|c| c.is_lowercase() || c.is_numeric()));
-            assert!(garmin_key.chars().all(|c| c.is_lowercase() || c.is_numeric()));
+            assert!(strava_key
+                .chars()
+                .all(|c| c.is_lowercase() || c.is_numeric()));
+            assert!(garmin_key
+                .chars()
+                .all(|c| c.is_lowercase() || c.is_numeric()));
             assert!(tp_key.chars().all(|c| c.is_lowercase() || c.is_numeric()));
-            assert!(intervals_key.chars().all(|c| c.is_lowercase() || c.is_numeric()));
+            assert!(intervals_key
+                .chars()
+                .all(|c| c.is_lowercase() || c.is_numeric()));
 
             // All should be distinct
-            let keys = vec![&strava_key, &garmin_key, &tp_key, &intervals_key];
+            let keys = [&strava_key, &garmin_key, &tp_key, &intervals_key];
             let unique: std::collections::HashSet<_> = keys.iter().collect();
-            assert_eq!(keys.len(), unique.len(), "All platform keys should be unique");
+            assert_eq!(
+                keys.len(),
+                unique.len(),
+                "All platform keys should be unique"
+            );
         }
     }
 
@@ -3071,7 +3208,10 @@ mod tests {
 
             let error: TrainingPeaksOAuthErrorResponse = serde_json::from_str(json).unwrap();
             assert_eq!(error.error, "invalid_grant");
-            assert_eq!(error.error_description, Some("The authorization code is invalid or expired.".to_string()));
+            assert_eq!(
+                error.error_description,
+                Some("The authorization code is invalid or expired.".to_string())
+            );
 
             let display = format!("{}", error);
             assert!(display.contains("invalid_grant"));
@@ -3136,7 +3276,10 @@ mod tests {
 
             let response: GarminTokenResponse = serde_json::from_str(json).unwrap();
             assert_eq!(response.access_token, "garmin_access");
-            assert_eq!(response.scope, Some("profile:read activity:write".to_string()));
+            assert_eq!(
+                response.scope,
+                Some("profile:read activity:write".to_string())
+            );
         }
 
         #[test]
@@ -3163,7 +3306,10 @@ mod tests {
 
             let error: GarminOAuthErrorResponse = serde_json::from_str(json).unwrap();
             assert_eq!(error.error, "invalid_grant");
-            assert_eq!(error.error_description, Some("The authorization code is invalid or expired.".to_string()));
+            assert_eq!(
+                error.error_description,
+                Some("The authorization code is invalid or expired.".to_string())
+            );
 
             let display = format!("{}", error);
             assert!(display.contains("invalid_grant"));

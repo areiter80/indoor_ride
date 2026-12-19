@@ -12,15 +12,13 @@ use std::collections::HashMap;
 use egui::{Align, Color32, Layout, RichText, Ui, Vec2};
 
 use crate::sensors::ant::dongle::{AntDongle, DongleStatus};
-use crate::sensors::calibration::{
-    CalibrationRequest, CalibrationType, is_calibratable_sensor,
-};
+use crate::sensors::calibration::{is_calibratable_sensor, CalibrationRequest, CalibrationType};
 use crate::sensors::conflict::{DataType, SensorConflict};
 use crate::sensors::health::HealthStatus;
 use crate::sensors::quality::{QualityLevel, QualityStats};
 use crate::sensors::troubleshooting::{
-    get_no_sensors_tips, get_poor_signal_tips, get_power_meter_tips,
-    get_ant_plus_tips, IssueDetector, TroubleshootingTip, TipPriority,
+    get_ant_plus_tips, get_no_sensors_tips, get_poor_signal_tips, get_power_meter_tips,
+    IssueDetector, TipPriority, TroubleshootingTip,
 };
 use crate::sensors::types::{ConnectionState, DiscoveredSensor, Protocol, SensorState, SensorType};
 use crate::ui::dialogs::calibration::{
@@ -218,7 +216,9 @@ impl SensorSetupScreen {
 
     /// Check if any sensor has poor connection quality.
     pub fn has_poor_quality_sensors(&self) -> bool {
-        self.quality_stats.values().any(|q| q.level == QualityLevel::Poor)
+        self.quality_stats
+            .values()
+            .any(|q| q.level == QualityLevel::Poor)
     }
 
     // =========================================================================
@@ -233,7 +233,8 @@ impl SensorSetupScreen {
     /// Add a new conflict or update an existing one.
     pub fn add_conflict(&mut self, conflict: SensorConflict) {
         // Replace if same data type exists
-        if let Some(existing) = self.active_conflicts
+        if let Some(existing) = self
+            .active_conflicts
             .iter_mut()
             .find(|c| c.data_type == conflict.data_type)
         {
@@ -273,7 +274,8 @@ impl SensorSetupScreen {
 
     /// Open the conflict resolution dialog for a specific data type.
     pub fn open_conflict_dialog(&mut self, data_type: DataType) {
-        if let Some(conflict) = self.active_conflicts
+        if let Some(conflict) = self
+            .active_conflicts
             .iter()
             .find(|c| c.data_type == data_type)
             .cloned()
@@ -297,23 +299,38 @@ impl SensorSetupScreen {
     // =========================================================================
 
     /// Record a signal quality issue for a sensor.
-    pub fn record_quality_issue(&mut self, device_id: &str, sensor_name: &str, quality: QualityLevel, rssi: Option<i16>) {
-        self.issue_detector.record_quality_issue(device_id, sensor_name, quality, rssi);
+    pub fn record_quality_issue(
+        &mut self,
+        device_id: &str,
+        sensor_name: &str,
+        quality: QualityLevel,
+        rssi: Option<i16>,
+    ) {
+        self.issue_detector
+            .record_quality_issue(device_id, sensor_name, quality, rssi);
     }
 
     /// Record a connection health issue for a sensor.
-    pub fn record_health_issue(&mut self, device_id: &str, sensor_name: &str, status: HealthStatus) {
-        self.issue_detector.record_health_issue(device_id, sensor_name, status);
+    pub fn record_health_issue(
+        &mut self,
+        device_id: &str,
+        sensor_name: &str,
+        status: HealthStatus,
+    ) {
+        self.issue_detector
+            .record_health_issue(device_id, sensor_name, status);
     }
 
     /// Record a discovery issue for a missing sensor.
     pub fn record_discovery_issue(&mut self, sensor_name: &str, sensor_type: SensorType) {
-        self.issue_detector.record_discovery_issue(sensor_name, sensor_type);
+        self.issue_detector
+            .record_discovery_issue(sensor_name, sensor_type);
     }
 
     /// Record a battery issue for a sensor.
     pub fn record_battery_issue(&mut self, device_id: &str, sensor_name: &str, level: u8) {
-        self.issue_detector.record_battery_issue(device_id, sensor_name, level);
+        self.issue_detector
+            .record_battery_issue(device_id, sensor_name, level);
     }
 
     /// Record that no ANT+ dongle is available.
@@ -693,7 +710,11 @@ impl SensorSetupScreen {
         if self.conflict_dialog_state.visible {
             let response = SensorConflictDialog::new(&mut self.conflict_dialog_state).show(ui);
             match response.action {
-                ConflictResolutionAction::SelectPrimary { data_type, device_id, remember } => {
+                ConflictResolutionAction::SelectPrimary {
+                    data_type,
+                    device_id,
+                    remember,
+                } => {
                     // Store the action for external handling
                     self.last_conflict_action = Some(ConflictResolutionAction::SelectPrimary {
                         data_type,
@@ -714,12 +735,16 @@ impl SensorSetupScreen {
         if self.calibration_dialog_state.visible {
             let response = CalibrationDialog::new(&mut self.calibration_dialog_state).show(ui);
             match response.action {
-                CalibrationDialogAction::StartCalibration { device_id, calibration_type } => {
+                CalibrationDialogAction::StartCalibration {
+                    device_id,
+                    calibration_type,
+                } => {
                     // Store the action for external handling
-                    self.last_calibration_action = Some(CalibrationDialogAction::StartCalibration {
-                        device_id: device_id.clone(),
-                        calibration_type,
-                    });
+                    self.last_calibration_action =
+                        Some(CalibrationDialogAction::StartCalibration {
+                            device_id: device_id.clone(),
+                            calibration_type,
+                        });
 
                     // Create a calibration request for the sensor manager
                     if let Some(process) = self.calibration_dialog_state.current_process() {
@@ -732,7 +757,10 @@ impl SensorSetupScreen {
                         self.pending_calibration_requests.push(request);
                     }
                 }
-                CalibrationDialogAction::Retry { device_id, calibration_type } => {
+                CalibrationDialogAction::Retry {
+                    device_id,
+                    calibration_type,
+                } => {
                     // Handle retry - similar to start but restarts the process
                     self.last_calibration_action = Some(CalibrationDialogAction::Retry {
                         device_id: device_id.clone(),
@@ -750,7 +778,10 @@ impl SensorSetupScreen {
                         self.pending_calibration_requests.push(request);
                     }
                 }
-                CalibrationDialogAction::Close { record_calibration, notes: _ } => {
+                CalibrationDialogAction::Close {
+                    record_calibration,
+                    notes: _,
+                } => {
                     // Store the action for external handling (to record in CalibrationManager)
                     self.last_calibration_action = Some(CalibrationDialogAction::Close {
                         record_calibration,
@@ -891,7 +922,9 @@ impl SensorSetupScreen {
                                 // Show warning icon for poor connections
                                 if stats.level == QualityLevel::Poor {
                                     ui.add_space(4.0);
-                                    ui.label(RichText::new("⚠").color(Color32::from_rgb(234, 67, 53)));
+                                    ui.label(
+                                        RichText::new("⚠").color(Color32::from_rgb(234, 67, 53)),
+                                    );
                                 }
                             } else if let Some(rssi) = sensor.signal_strength {
                                 // Fallback to RSSI-based signal indicator if no quality stats available
@@ -909,10 +942,9 @@ impl SensorSetupScreen {
                     // Show calibrate button for power meters and trainers
                     if can_calibrate {
                         ui.add_space(4.0);
-                        let calibrate_button = egui::Button::new(
-                            RichText::new("⚡ Calibrate").small(),
-                        )
-                        .fill(Color32::from_rgba_unmultiplied(66, 133, 244, 40));
+                        let calibrate_button =
+                            egui::Button::new(RichText::new("⚡ Calibrate").small())
+                                .fill(Color32::from_rgba_unmultiplied(66, 133, 244, 40));
 
                         if ui.add(calibrate_button).clicked() {
                             self.calibration_dialog_state.open(
@@ -941,7 +973,7 @@ impl SensorSetupScreen {
 
         egui::Frame::new()
             .fill(warning_bg)
-            .stroke(egui::Stroke::new(1.0, warning_border))
+            .stroke(egui::Stroke::new(1.0_f32, warning_border))
             .inner_margin(10.0)
             .corner_radius(4.0)
             .show(ui, |ui| {
@@ -954,7 +986,8 @@ impl SensorSetupScreen {
                                 .strong()
                                 .color(warning_border),
                         );
-                        let sensor_names: Vec<_> = poor_sensors.iter().map(|s| s.name.as_str()).collect();
+                        let sensor_names: Vec<_> =
+                            poor_sensors.iter().map(|s| s.name.as_str()).collect();
                         let names_text = if sensor_names.len() == 1 {
                             format!("{} has a weak signal", sensor_names[0])
                         } else {
@@ -994,7 +1027,7 @@ impl SensorSetupScreen {
 
         egui::Frame::new()
             .fill(bg_color)
-            .stroke(egui::Stroke::new(1.0, border_color))
+            .stroke(egui::Stroke::new(1.0_f32, border_color))
             .inner_margin(12.0)
             .corner_radius(6.0)
             .show(ui, |ui| {
@@ -1083,7 +1116,7 @@ impl SensorSetupScreen {
 
         egui::Frame::new()
             .fill(bg_color)
-            .stroke(egui::Stroke::new(1.0, border_color))
+            .stroke(egui::Stroke::new(1.0_f32, border_color))
             .inner_margin(10.0)
             .corner_radius(4.0)
             .show(ui, |ui| {
@@ -1126,7 +1159,7 @@ impl SensorSetupScreen {
 
         egui::Frame::new()
             .fill(header_bg)
-            .stroke(egui::Stroke::new(1.0, header_border))
+            .stroke(egui::Stroke::new(1.0_f32, header_border))
             .inner_margin(12.0)
             .corner_radius(6.0)
             .show(ui, |ui| {
@@ -1134,8 +1167,17 @@ impl SensorSetupScreen {
                     ui.label(RichText::new("📖").size(20.0));
                     ui.add_space(8.0);
                     ui.vertical(|ui| {
-                        ui.label(RichText::new("Connection Troubleshooting Guide").size(16.0).strong().color(header_border));
-                        ui.label(RichText::new("Click on an issue to see detailed solutions").weak().small());
+                        ui.label(
+                            RichText::new("Connection Troubleshooting Guide")
+                                .size(16.0)
+                                .strong()
+                                .color(header_border),
+                        );
+                        ui.label(
+                            RichText::new("Click on an issue to see detailed solutions")
+                                .weak()
+                                .small(),
+                        );
                     });
                 });
             });
@@ -1189,7 +1231,13 @@ impl SensorSetupScreen {
     }
 
     /// Render a single help issue as an expandable section.
-    fn render_help_issue(&mut self, ui: &mut Ui, issue: &ConnectionIssueHelp, index: usize, is_expanded: bool) {
+    fn render_help_issue(
+        &mut self,
+        ui: &mut Ui,
+        issue: &ConnectionIssueHelp,
+        index: usize,
+        is_expanded: bool,
+    ) {
         let (bg_color, border_color) = if is_expanded {
             (
                 Color32::from_rgba_unmultiplied(66, 133, 244, 15),
@@ -1204,18 +1252,20 @@ impl SensorSetupScreen {
 
         egui::Frame::new()
             .fill(bg_color)
-            .stroke(egui::Stroke::new(1.0, border_color))
+            .stroke(egui::Stroke::new(1.0_f32, border_color))
             .inner_margin(10.0)
             .corner_radius(4.0)
             .show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
 
                 let toggle_text = if is_expanded { "▼" } else { "▶" };
-                let header_response = ui.horizontal(|ui| {
-                    ui.label(RichText::new(toggle_text).color(border_color));
-                    ui.add_space(4.0);
-                    ui.label(RichText::new(issue.title).strong());
-                }).response;
+                let header_response = ui
+                    .horizontal(|ui| {
+                        ui.label(RichText::new(toggle_text).color(border_color));
+                        ui.add_space(4.0);
+                        ui.label(RichText::new(issue.title).strong());
+                    })
+                    .response;
 
                 // Toggle on click
                 if header_response.interact(egui::Sense::click()).clicked() {
@@ -1232,7 +1282,12 @@ impl SensorSetupScreen {
                     ui.add_space(4.0);
 
                     // Symptoms
-                    ui.label(RichText::new("Symptoms:").small().strong().color(Color32::from_rgb(251, 188, 4)));
+                    ui.label(
+                        RichText::new("Symptoms:")
+                            .small()
+                            .strong()
+                            .color(Color32::from_rgb(251, 188, 4)),
+                    );
                     for symptom in issue.symptoms {
                         ui.horizontal(|ui| {
                             ui.add_space(8.0);
@@ -1244,7 +1299,12 @@ impl SensorSetupScreen {
                     ui.add_space(6.0);
 
                     // Causes
-                    ui.label(RichText::new("Likely Causes:").small().strong().color(Color32::from_rgb(234, 67, 53)));
+                    ui.label(
+                        RichText::new("Likely Causes:")
+                            .small()
+                            .strong()
+                            .color(Color32::from_rgb(234, 67, 53)),
+                    );
                     for cause in issue.causes {
                         ui.horizontal(|ui| {
                             ui.add_space(8.0);
@@ -1256,11 +1316,19 @@ impl SensorSetupScreen {
                     ui.add_space(6.0);
 
                     // Resolution
-                    ui.label(RichText::new("How to Fix:").small().strong().color(Color32::from_rgb(52, 168, 83)));
+                    ui.label(
+                        RichText::new("How to Fix:")
+                            .small()
+                            .strong()
+                            .color(Color32::from_rgb(52, 168, 83)),
+                    );
                     for (i, step) in issue.resolution.iter().enumerate() {
                         ui.horizontal(|ui| {
                             ui.add_space(8.0);
-                            ui.label(RichText::new(format!("{}.", i + 1)).color(Color32::from_rgb(52, 168, 83)));
+                            ui.label(
+                                RichText::new(format!("{}.", i + 1))
+                                    .color(Color32::from_rgb(52, 168, 83)),
+                            );
                             ui.label(RichText::new(*step).small());
                         });
                     }

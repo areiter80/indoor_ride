@@ -501,12 +501,21 @@ mod tests {
     fn test_motivational_high_intensity_template_exists() {
         let templates = default_templates();
         let template = templates.get(&AlertType::MotivationalHighIntensity);
-        assert!(template.is_some(), "MotivationalHighIntensity template should exist");
+        assert!(
+            template.is_some(),
+            "MotivationalHighIntensity template should exist"
+        );
 
         let template = template.unwrap();
         // Should have alternatives for variety
-        assert!(!template.alternatives.is_empty(), "Should have alternatives for variety");
-        assert!(template.use_random, "Should use random selection for variety");
+        assert!(
+            !template.alternatives.is_empty(),
+            "Should have alternatives for variety"
+        );
+        assert!(
+            template.use_random,
+            "Should use random selection for variety"
+        );
 
         // Check that the main template is a motivational message
         let main = &template.template;
@@ -520,12 +529,21 @@ mod tests {
     fn test_motivational_recovery_template_exists() {
         let templates = default_templates();
         let template = templates.get(&AlertType::MotivationalRecovery);
-        assert!(template.is_some(), "MotivationalRecovery template should exist");
+        assert!(
+            template.is_some(),
+            "MotivationalRecovery template should exist"
+        );
 
         let template = template.unwrap();
         // Should have alternatives for variety
-        assert!(!template.alternatives.is_empty(), "Should have alternatives for variety");
-        assert!(template.use_random, "Should use random selection for variety");
+        assert!(
+            !template.alternatives.is_empty(),
+            "Should have alternatives for variety"
+        );
+        assert!(
+            template.use_random,
+            "Should use random selection for variety"
+        );
 
         // Check that the main template is a recovery message
         let main = &template.template;

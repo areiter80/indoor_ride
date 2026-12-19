@@ -211,7 +211,9 @@ impl ThreadSafeTtsProvider {
                                 #[cfg(target_os = "macos")]
                                 tracing::info!("TTS initialized with macOS speech backend");
                                 #[cfg(target_os = "linux")]
-                                tracing::info!("TTS initialized with Linux speech-dispatcher backend");
+                                tracing::info!(
+                                    "TTS initialized with Linux speech-dispatcher backend"
+                                );
 
                                 tts_engine = Some(engine);
                             }
@@ -237,7 +239,9 @@ impl ThreadSafeTtsProvider {
                                 loop {
                                     match engine.is_speaking() {
                                         Ok(true) => {
-                                            std::thread::sleep(std::time::Duration::from_millis(50));
+                                            std::thread::sleep(std::time::Duration::from_millis(
+                                                50,
+                                            ));
                                         }
                                         Ok(false) => break,
                                         Err(e) => {
@@ -303,10 +307,7 @@ impl ThreadSafeTtsProvider {
                                     .map(|(idx, voice)| {
                                         let id = voice.id().to_string();
                                         let name = voice.name().to_string();
-                                        let language = voice
-                                            .language()
-                                            .map(|lang| lang.to_string())
-                                            .unwrap_or_else(|| "unknown".to_string());
+                                        let language = voice.language().to_string();
                                         let is_default = current_voice_id
                                             .as_ref()
                                             .map(|current| current == &id)
@@ -338,8 +339,7 @@ impl ThreadSafeTtsProvider {
                     let result = if let Some(ref mut engine) = tts_engine {
                         match engine.voices() {
                             Ok(voices) => {
-                                if let Some(voice) =
-                                    voices.into_iter().find(|v| v.id() == voice_id)
+                                if let Some(voice) = voices.into_iter().find(|v| v.id() == voice_id)
                                 {
                                     match engine.set_voice(&voice) {
                                         Ok(_) => {
@@ -385,8 +385,9 @@ impl ThreadSafeTtsProvider {
     fn send_command(&self, command: TtsCommand) -> Result<(), AudioError> {
         let guard = self.command_tx.lock().unwrap();
         if let Some(ref tx) = *guard {
-            tx.send(command)
-                .map_err(|_| AudioError::TtsInitFailed("TTS worker thread not responding".to_string()))
+            tx.send(command).map_err(|_| {
+                AudioError::TtsInitFailed("TTS worker thread not responding".to_string())
+            })
         } else {
             Err(AudioError::TtsInitFailed(
                 "TTS worker thread not started".to_string(),
@@ -459,7 +460,9 @@ impl TtsProvider for ThreadSafeTtsProvider {
                 Ok(())
             }
             Ok(Err(e)) => Err(AudioError::VoiceNotAvailable(e)),
-            Err(_) => Err(AudioError::TtsInitFailed("Voice selection timed out".to_string())),
+            Err(_) => Err(AudioError::TtsInitFailed(
+                "Voice selection timed out".to_string(),
+            )),
         }
     }
 
@@ -745,10 +748,7 @@ impl TtsProvider for DefaultTtsProvider {
                         let id = voice.id().to_string();
                         let name = voice.name().to_string();
                         // Get language from the voice's language tag
-                        let language = voice
-                            .language()
-                            .map(|lang| lang.to_string())
-                            .unwrap_or_else(|| "unknown".to_string());
+                        let language = voice.language().to_string();
                         // Mark as default if it matches the current voice, or if it's the first voice
                         let is_default = current_voice_id
                             .as_ref()
@@ -875,7 +875,9 @@ impl TtsProvider for DefaultTtsProvider {
                                     tracing::warn!("Error checking TTS speaking state: {}", e);
                                     // Estimate duration based on text length as fallback
                                     let estimated_ms = (text.len() as u64 * 60).min(10000);
-                                    std::thread::sleep(std::time::Duration::from_millis(estimated_ms));
+                                    std::thread::sleep(std::time::Duration::from_millis(
+                                        estimated_ms,
+                                    ));
                                     break;
                                 }
                             }
@@ -888,7 +890,9 @@ impl TtsProvider for DefaultTtsProvider {
                     }
                 }
             } else {
-                Err(AudioError::TtsInitFailed("TTS engine not initialized".to_string()))
+                Err(AudioError::TtsInitFailed(
+                    "TTS engine not initialized".to_string(),
+                ))
             }
         };
 
@@ -930,7 +934,9 @@ impl TtsProvider for DefaultTtsProvider {
                     }
                 }
             } else {
-                Err(AudioError::TtsInitFailed("TTS engine not initialized".to_string()))
+                Err(AudioError::TtsInitFailed(
+                    "TTS engine not initialized".to_string(),
+                ))
             }
         };
 
@@ -943,22 +949,23 @@ impl TtsProvider for DefaultTtsProvider {
         // Poll for speech completion asynchronously
         loop {
             // Check speaking state
-            let still_speaking = {
+            // Read the state with the lock held, but release it before any await
+            let speaking_state = {
                 let engine_guard = self.engine.lock().unwrap();
-                if let Some(ref tts) = *engine_guard {
-                    match tts.is_speaking() {
-                        Ok(speaking) => speaking,
-                        Err(e) => {
-                            tracing::warn!("Error checking TTS speaking state: {}", e);
-                            // Assume not speaking on error, fall back to time-based wait
-                            let estimated_ms = (text.len() as u64 * 60).min(10000);
-                            tokio::time::sleep(std::time::Duration::from_millis(estimated_ms)).await;
-                            false
-                        }
-                    }
-                } else {
+                engine_guard
+                    .as_ref()
+                    .map(|tts| tts.is_speaking().map_err(|e| e.to_string()))
+            };
+            let still_speaking = match speaking_state {
+                Some(Ok(speaking)) => speaking,
+                Some(Err(e)) => {
+                    tracing::warn!("Error checking TTS speaking state: {}", e);
+                    // Assume not speaking on error, fall back to time-based wait
+                    let estimated_ms = (text.len() as u64 * 60).min(10000);
+                    tokio::time::sleep(std::time::Duration::from_millis(estimated_ms)).await;
                     false
                 }
+                None => false,
             };
 
             if !still_speaking {

@@ -788,7 +788,8 @@ mod tests {
 
     #[test]
     fn test_session_manager_sensor_connected() {
-        let mut manager = ConnectionSessionManager::with_path(PathBuf::from("/tmp/test_session.json"));
+        let mut manager =
+            ConnectionSessionManager::with_path(PathBuf::from("/tmp/test_session.json"));
         manager.set_auto_save(false);
 
         manager.sensor_connected(
@@ -808,7 +809,8 @@ mod tests {
 
     #[test]
     fn test_session_manager_sensor_disconnected() {
-        let mut manager = ConnectionSessionManager::with_path(PathBuf::from("/tmp/test_session.json"));
+        let mut manager =
+            ConnectionSessionManager::with_path(PathBuf::from("/tmp/test_session.json"));
         manager.set_auto_save(false);
 
         manager.sensor_connected(
@@ -828,7 +830,8 @@ mod tests {
 
     #[test]
     fn test_session_manager_get_reconnection_device_ids() {
-        let mut manager = ConnectionSessionManager::with_path(PathBuf::from("/tmp/test_session.json"));
+        let mut manager =
+            ConnectionSessionManager::with_path(PathBuf::from("/tmp/test_session.json"));
         manager.set_auto_save(false);
 
         manager.sensor_connected(
@@ -855,7 +858,8 @@ mod tests {
 
     #[test]
     fn test_session_manager_prepare_shutdown() {
-        let mut manager = ConnectionSessionManager::with_path(PathBuf::from("/tmp/test_session.json"));
+        let mut manager =
+            ConnectionSessionManager::with_path(PathBuf::from("/tmp/test_session.json"));
         manager.set_auto_save(false);
 
         assert!(!manager.was_clean_shutdown());

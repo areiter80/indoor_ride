@@ -197,7 +197,10 @@ impl CalibrationReminder {
     pub fn short_message(&self) -> String {
         match self.reminder_type {
             CalibrationReminderType::Due => {
-                format!("Calibrate {} ({} days)", self.name, self.days_since_calibration)
+                format!(
+                    "Calibrate {} ({} days)",
+                    self.name, self.days_since_calibration
+                )
             }
             CalibrationReminderType::Overdue => {
                 format!("{} overdue", self.name)
@@ -302,15 +305,15 @@ impl CalibrationReminderConfig {
 
     /// Set the reminder period in days, clamped to valid range.
     pub fn set_reminder_days(&mut self, days: i64) {
-        self.reminder_days = days.clamp(MIN_CALIBRATION_REMINDER_DAYS, MAX_CALIBRATION_REMINDER_DAYS);
+        self.reminder_days =
+            days.clamp(MIN_CALIBRATION_REMINDER_DAYS, MAX_CALIBRATION_REMINDER_DAYS);
     }
 
     /// Validate and fix any invalid configuration values.
     pub fn validate(&mut self) {
-        self.reminder_days = self.reminder_days.clamp(
-            MIN_CALIBRATION_REMINDER_DAYS,
-            MAX_CALIBRATION_REMINDER_DAYS,
-        );
+        self.reminder_days = self
+            .reminder_days
+            .clamp(MIN_CALIBRATION_REMINDER_DAYS, MAX_CALIBRATION_REMINDER_DAYS);
     }
 }
 
@@ -553,7 +556,8 @@ impl CalibrationManager {
 
     /// Get days since last calibration for a device.
     pub fn days_since_calibration(&self, device_id: &str) -> Option<i64> {
-        self.data.records
+        self.data
+            .records
             .get(device_id)
             .map(|r| r.days_since_calibration())
     }
@@ -832,7 +836,11 @@ pub struct CalibrationResult {
 
 impl CalibrationResult {
     /// Create a successful calibration result.
-    pub fn success(offset_value: Option<i32>, duration_secs: f32, calibration_type: CalibrationType) -> Self {
+    pub fn success(
+        offset_value: Option<i32>,
+        duration_secs: f32,
+        calibration_type: CalibrationType,
+    ) -> Self {
         Self {
             success: true,
             offset_value,
@@ -843,7 +851,11 @@ impl CalibrationResult {
     }
 
     /// Create a failed calibration result.
-    pub fn failure(error_message: String, duration_secs: f32, calibration_type: CalibrationType) -> Self {
+    pub fn failure(
+        error_message: String,
+        duration_secs: f32,
+        calibration_type: CalibrationType,
+    ) -> Self {
         Self {
             success: false,
             offset_value: None,
@@ -857,10 +869,7 @@ impl CalibrationResult {
     pub fn message(&self) -> String {
         if self.success {
             if let Some(offset) = self.offset_value {
-                format!(
-                    "Calibration successful! Offset value: {}",
-                    offset
-                )
+                format!("Calibration successful! Offset value: {}", offset)
             } else {
                 "Calibration successful!".to_string()
             }
@@ -940,9 +949,7 @@ impl CalibrationInstructions {
                 "The power meter will calibrate automatically".to_string(),
                 "Wait for the calibration to complete".to_string(),
             ],
-            warnings: vec![
-                "Do not pedal during automatic calibration".to_string(),
-            ],
+            warnings: vec!["Do not pedal during automatic calibration".to_string()],
             estimated_time_secs: 10,
             stop_pedaling: true,
             unweight_bike: false,
@@ -1017,14 +1024,22 @@ impl CalibrationProcess {
     /// Mark the calibration as completed successfully.
     pub fn complete(&mut self, offset_value: Option<i32>) {
         let duration = self.started_at.elapsed().as_secs_f32();
-        self.result = Some(CalibrationResult::success(offset_value, duration, self.calibration_type));
+        self.result = Some(CalibrationResult::success(
+            offset_value,
+            duration,
+            self.calibration_type,
+        ));
         self.current_step = CalibrationStep::Completed;
     }
 
     /// Mark the calibration as failed.
     pub fn fail(&mut self, error_message: String) {
         let duration = self.started_at.elapsed().as_secs_f32();
-        self.result = Some(CalibrationResult::failure(error_message, duration, self.calibration_type));
+        self.result = Some(CalibrationResult::failure(
+            error_message,
+            duration,
+            self.calibration_type,
+        ));
         self.current_step = CalibrationStep::Failed;
     }
 
@@ -1160,7 +1175,11 @@ pub struct CalibrationResponse {
 
 impl CalibrationResponse {
     /// Create a successful calibration response.
-    pub fn success(device_id: String, calibration_type: CalibrationType, offset_value: Option<i32>) -> Self {
+    pub fn success(
+        device_id: String,
+        calibration_type: CalibrationType,
+        offset_value: Option<i32>,
+    ) -> Self {
         Self {
             device_id,
             success: true,
@@ -1171,7 +1190,11 @@ impl CalibrationResponse {
     }
 
     /// Create a failed calibration response.
-    pub fn failure(device_id: String, calibration_type: CalibrationType, error_message: String) -> Self {
+    pub fn failure(
+        device_id: String,
+        calibration_type: CalibrationType,
+        error_message: String,
+    ) -> Self {
         Self {
             device_id,
             success: false,
@@ -1183,7 +1206,11 @@ impl CalibrationResponse {
 
     /// Create a timeout response.
     pub fn timeout(device_id: String, calibration_type: CalibrationType) -> Self {
-        Self::failure(device_id, calibration_type, "Calibration timed out".to_string())
+        Self::failure(
+            device_id,
+            calibration_type,
+            "Calibration timed out".to_string(),
+        )
     }
 }
 
@@ -1220,7 +1247,12 @@ impl CalibrationRequest {
 
     /// Create a zero-offset calibration request.
     pub fn zero_offset(device_id: String, device_name: String, protocol: Protocol) -> Self {
-        Self::new(device_id, device_name, protocol, CalibrationType::ZeroOffset)
+        Self::new(
+            device_id,
+            device_name,
+            protocol,
+            CalibrationType::ZeroOffset,
+        )
     }
 }
 
@@ -1420,7 +1452,10 @@ mod tests {
             format!("{}", CalibrationReminderType::NeverCalibrated),
             "Never Calibrated"
         );
-        assert_eq!(format!("{}", CalibrationReminderType::RecentFailure), "Failed");
+        assert_eq!(
+            format!("{}", CalibrationReminderType::RecentFailure),
+            "Failed"
+        );
     }
 
     #[test]
@@ -1514,18 +1549,19 @@ mod tests {
         let mut manager = CalibrationManager::with_path(PathBuf::from("/tmp/test_cal.json"));
         manager.set_auto_save(false);
 
-        let power_meters = vec![
-            (
-                "device1".to_string(),
-                "Stages Power".to_string(),
-                Protocol::BleCyclingPower,
-            ),
-        ];
+        let power_meters = vec![(
+            "device1".to_string(),
+            "Stages Power".to_string(),
+            Protocol::BleCyclingPower,
+        )];
 
         // Never calibrated - should get a reminder
         let reminders = manager.check_for_reminders(&power_meters);
         assert_eq!(reminders.len(), 1);
-        assert_eq!(reminders[0].reminder_type, CalibrationReminderType::NeverCalibrated);
+        assert_eq!(
+            reminders[0].reminder_type,
+            CalibrationReminderType::NeverCalibrated
+        );
     }
 
     #[test]
@@ -1533,13 +1569,11 @@ mod tests {
         let mut manager = CalibrationManager::with_path(PathBuf::from("/tmp/test_cal.json"));
         manager.set_auto_save(false);
 
-        let power_meters = vec![
-            (
-                "device1".to_string(),
-                "Stages Power".to_string(),
-                Protocol::BleCyclingPower,
-            ),
-        ];
+        let power_meters = vec![(
+            "device1".to_string(),
+            "Stages Power".to_string(),
+            Protocol::BleCyclingPower,
+        )];
 
         // Get initial reminder
         let reminders = manager.check_for_reminders(&power_meters);
@@ -1631,16 +1665,28 @@ mod tests {
     #[test]
     fn test_calibration_type_display() {
         assert_eq!(format!("{}", CalibrationType::ZeroOffset), "Zero Offset");
-        assert_eq!(format!("{}", CalibrationType::ManualCalibration), "Manual Calibration");
-        assert_eq!(format!("{}", CalibrationType::AutomaticCalibration), "Automatic Calibration");
+        assert_eq!(
+            format!("{}", CalibrationType::ManualCalibration),
+            "Manual Calibration"
+        );
+        assert_eq!(
+            format!("{}", CalibrationType::AutomaticCalibration),
+            "Automatic Calibration"
+        );
     }
 
     #[test]
     fn test_calibration_step_display() {
         assert_eq!(format!("{}", CalibrationStep::Instructions), "Instructions");
         assert_eq!(format!("{}", CalibrationStep::Preparing), "Preparing");
-        assert_eq!(format!("{}", CalibrationStep::SendingCommand), "Sending Command");
-        assert_eq!(format!("{}", CalibrationStep::WaitingForResult), "Waiting for Result");
+        assert_eq!(
+            format!("{}", CalibrationStep::SendingCommand),
+            "Sending Command"
+        );
+        assert_eq!(
+            format!("{}", CalibrationStep::WaitingForResult),
+            "Waiting for Result"
+        );
         assert_eq!(format!("{}", CalibrationStep::Completed), "Completed");
         assert_eq!(format!("{}", CalibrationStep::Failed), "Failed");
     }
@@ -1802,7 +1848,10 @@ mod tests {
 
         process.set_notes("Cold garage calibration".to_string());
 
-        assert_eq!(process.user_notes, Some("Cold garage calibration".to_string()));
+        assert_eq!(
+            process.user_notes,
+            Some("Cold garage calibration".to_string())
+        );
     }
 
     #[test]
@@ -1854,8 +1903,7 @@ mod tests {
 
     #[test]
     fn test_calibration_command_with_timeout() {
-        let cmd = CalibrationCommand::zero_offset("device1".to_string())
-            .with_timeout(60);
+        let cmd = CalibrationCommand::zero_offset("device1".to_string()).with_timeout(60);
 
         assert_eq!(cmd.timeout_secs, 60);
     }
@@ -1890,13 +1938,15 @@ mod tests {
 
     #[test]
     fn test_calibration_response_timeout() {
-        let response = CalibrationResponse::timeout(
-            "device1".to_string(),
-            CalibrationType::ZeroOffset,
-        );
+        let response =
+            CalibrationResponse::timeout("device1".to_string(), CalibrationType::ZeroOffset);
 
         assert!(!response.success);
-        assert!(response.error_message.as_ref().unwrap().contains("timeout"));
+        assert!(response
+            .error_message
+            .as_ref()
+            .unwrap()
+            .contains("timed out"));
     }
 
     #[test]

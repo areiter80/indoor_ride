@@ -2,7 +2,9 @@
 //!
 //! Provides functions to export Workout structs to TrainerRoad's MRC text format.
 
-use crate::workouts::types::{PowerTarget, SegmentType, Workout, WorkoutExportError, WorkoutSegment};
+use crate::workouts::types::{
+    PowerTarget, SegmentType, Workout, WorkoutExportError, WorkoutSegment,
+};
 use std::path::Path;
 
 /// A point in the MRC course data (time in minutes, power in percent FTP).
@@ -29,8 +31,7 @@ fn power_to_percent(power: &PowerTarget, ftp: Option<u16>) -> u8 {
     match power {
         PowerTarget::PercentFtp { percent } => *percent,
         PowerTarget::Absolute { watts } => {
-            let percent = (*watts as f32 / ftp_value as f32 * 100.0) as u8;
-            percent.min(255) // Cap at u8 max
+            (*watts as f32 / ftp_value as f32 * 100.0) as u8 // Cap at u8 max
         }
         PowerTarget::Range { start, .. } => power_to_percent(start, ftp),
     }
@@ -191,7 +192,10 @@ pub fn export_mrc(workout: &Workout) -> Result<String, WorkoutExportError> {
 ///
 /// # Errors
 /// Returns `WorkoutExportError::EmptyWorkout` if the workout has no segments.
-pub fn export_mrc_with_ftp(workout: &Workout, ftp: Option<u16>) -> Result<String, WorkoutExportError> {
+pub fn export_mrc_with_ftp(
+    workout: &Workout,
+    ftp: Option<u16>,
+) -> Result<String, WorkoutExportError> {
     if workout.segments.is_empty() {
         return Err(WorkoutExportError::EmptyWorkout);
     }
@@ -281,9 +285,15 @@ mod tests {
     #[test]
     fn test_sanitize_filename() {
         assert_eq!(sanitize_filename("Normal Name"), "Normal Name");
-        assert_eq!(sanitize_filename("File/With\\Bad:Chars"), "File_With_Bad_Chars");
+        assert_eq!(
+            sanitize_filename("File/With\\Bad:Chars"),
+            "File_With_Bad_Chars"
+        );
         assert_eq!(sanitize_filename("Has*Question?Mark"), "Has_Question_Mark");
-        assert_eq!(sanitize_filename("Quotes\"and<brackets>"), "Quotes_and_brackets_");
+        assert_eq!(
+            sanitize_filename("Quotes\"and<brackets>"),
+            "Quotes_and_brackets_"
+        );
     }
 
     #[test]
@@ -313,18 +323,19 @@ mod tests {
     #[test]
     fn test_power_to_percent_absolute_with_ftp() {
         // Using 250W FTP
-        assert_eq!(power_to_percent(&PowerTarget::absolute(250), Some(250)), 100);
+        assert_eq!(
+            power_to_percent(&PowerTarget::absolute(250), Some(250)),
+            100
+        );
         assert_eq!(power_to_percent(&PowerTarget::absolute(125), Some(250)), 50);
-        assert_eq!(power_to_percent(&PowerTarget::absolute(187), Some(250)), 74); // 74.8% rounds down
+        assert_eq!(power_to_percent(&PowerTarget::absolute(187), Some(250)), 74);
+        // 74.8% rounds down
     }
 
     #[test]
     fn test_power_to_percent_range() {
         // Range returns start power
-        let range = PowerTarget::range(
-            PowerTarget::percent_ftp(50),
-            PowerTarget::percent_ftp(100),
-        );
+        let range = PowerTarget::range(PowerTarget::percent_ftp(50), PowerTarget::percent_ftp(100));
         assert_eq!(power_to_percent(&range, None), 50);
     }
 
@@ -419,7 +430,7 @@ mod tests {
     fn test_segments_to_course_data_freeride() {
         let segments = vec![WorkoutSegment {
             segment_type: SegmentType::FreeRide,
-            duration_seconds: 600, // 10 minutes
+            duration_seconds: 600,                      // 10 minutes
             power_target: PowerTarget::percent_ftp(50), // Should be ignored for FreeRide
             cadence_target: None,
             text_event: None,
@@ -1037,15 +1048,13 @@ mod tests {
 
     #[test]
     fn test_export_mrc_freeride() {
-        let segments = vec![
-            WorkoutSegment {
-                segment_type: SegmentType::FreeRide,
-                duration_seconds: 600, // 10 minutes free ride
-                power_target: PowerTarget::percent_ftp(50), // Ignored for FreeRide
-                cadence_target: None,
-                text_event: None,
-            },
-        ];
+        let segments = vec![WorkoutSegment {
+            segment_type: SegmentType::FreeRide,
+            duration_seconds: 600,                      // 10 minutes free ride
+            power_target: PowerTarget::percent_ftp(50), // Ignored for FreeRide
+            cadence_target: None,
+            text_event: None,
+        }];
 
         let workout = Workout::new("FreeRide Workout".to_string(), segments);
         let mrc = export_mrc(&workout).unwrap();
@@ -1300,18 +1309,16 @@ mod tests {
         assert_eq!(parsed.segments[0].segment_type, SegmentType::Warmup);
 
         match &parsed.segments[0].power_target {
-            PowerTarget::Range { start, end } => {
-                match (start.as_ref(), end.as_ref()) {
-                    (
-                        PowerTarget::PercentFtp { percent: start_pct },
-                        PowerTarget::PercentFtp { percent: end_pct },
-                    ) => {
-                        assert_eq!(*start_pct, 40);
-                        assert_eq!(*end_pct, 70);
-                    }
-                    _ => panic!("Expected PercentFtp in range"),
+            PowerTarget::Range { start, end } => match (start.as_ref(), end.as_ref()) {
+                (
+                    PowerTarget::PercentFtp { percent: start_pct },
+                    PowerTarget::PercentFtp { percent: end_pct },
+                ) => {
+                    assert_eq!(*start_pct, 40);
+                    assert_eq!(*end_pct, 70);
                 }
-            }
+                _ => panic!("Expected PercentFtp in range"),
+            },
             _ => panic!("Expected Range for warmup"),
         }
     }
@@ -1342,18 +1349,16 @@ mod tests {
         assert_eq!(parsed.segments[0].segment_type, SegmentType::Cooldown);
 
         match &parsed.segments[0].power_target {
-            PowerTarget::Range { start, end } => {
-                match (start.as_ref(), end.as_ref()) {
-                    (
-                        PowerTarget::PercentFtp { percent: start_pct },
-                        PowerTarget::PercentFtp { percent: end_pct },
-                    ) => {
-                        assert_eq!(*start_pct, 70);
-                        assert_eq!(*end_pct, 40);
-                    }
-                    _ => panic!("Expected PercentFtp in range"),
+            PowerTarget::Range { start, end } => match (start.as_ref(), end.as_ref()) {
+                (
+                    PowerTarget::PercentFtp { percent: start_pct },
+                    PowerTarget::PercentFtp { percent: end_pct },
+                ) => {
+                    assert_eq!(*start_pct, 70);
+                    assert_eq!(*end_pct, 40);
                 }
-            }
+                _ => panic!("Expected PercentFtp in range"),
+            },
             _ => panic!("Expected Range for cooldown"),
         }
     }
@@ -1390,10 +1395,7 @@ mod tests {
         assert_eq!(parsed.segments.len(), 2);
 
         // Verify text events preserved
-        assert_eq!(
-            parsed.segments[0].text_event.as_deref(),
-            Some("Warm up!")
-        );
+        assert_eq!(parsed.segments[0].text_event.as_deref(), Some("Warm up!"));
         assert_eq!(
             parsed.segments[1].text_event.as_deref(),
             Some("Main effort")
@@ -1484,7 +1486,10 @@ mod tests {
 
         // Verify overall structure
         assert_eq!(parsed.name, "Complex Workout");
-        assert_eq!(parsed.description.as_deref(), Some("A complex test workout"));
+        assert_eq!(
+            parsed.description.as_deref(),
+            Some("A complex test workout")
+        );
         assert_eq!(parsed.segments.len(), 5);
 
         // Verify total duration: 600 + 900 + 300 + 900 + 600 = 3300 seconds = 55 minutes
@@ -1505,10 +1510,19 @@ mod tests {
         assert_eq!(parsed.segments[4].duration_seconds, 600);
 
         // Verify text events
-        assert_eq!(parsed.segments[0].text_event.as_deref(), Some("Easy warmup"));
-        assert_eq!(parsed.segments[1].text_event.as_deref(), Some("Sweet spot effort"));
+        assert_eq!(
+            parsed.segments[0].text_event.as_deref(),
+            Some("Easy warmup")
+        );
+        assert_eq!(
+            parsed.segments[1].text_event.as_deref(),
+            Some("Sweet spot effort")
+        );
         assert!(parsed.segments[2].text_event.is_none());
-        assert_eq!(parsed.segments[3].text_event.as_deref(), Some("Threshold effort"));
+        assert_eq!(
+            parsed.segments[3].text_event.as_deref(),
+            Some("Threshold effort")
+        );
         assert_eq!(parsed.segments[4].text_event.as_deref(), Some("Cool down"));
     }
 

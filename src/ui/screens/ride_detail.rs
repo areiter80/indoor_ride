@@ -9,7 +9,7 @@
 //! 3.4: Add sync status display and retry button for failed syncs
 
 use chrono::Local;
-use egui::{Align, Color32, CursorIcon, Layout, Pos2, RichText, ScrollArea, Stroke, Ui, Vec2};
+use egui::{Align, Color32, CursorIcon, Layout, RichText, ScrollArea, Stroke, Ui, Vec2};
 
 use crate::recording::types::{ExportFormat, Ride, RideSample};
 use crate::sensors::MotionSample;
@@ -338,7 +338,7 @@ impl RideDetailScreen {
                 });
 
                 // Normalized Power
-ui.group(|ui| {
+                ui.group(|ui| {
                     ui.vertical(|ui| {
                         let np = ride
                             .normalized_power
@@ -475,7 +475,8 @@ ui.group(|ui| {
                     ui.painter().rect_stroke(
                         egui::Rect::from_min_size(rect.min, Vec2::new(bar_max_width, 16.0)),
                         0.0,
-                        Stroke::new(1.0, Color32::GRAY),
+                        Stroke::new(1.0_f32, Color32::GRAY),
+                        egui::StrokeKind::Middle,
                     );
 
                     ui.add_space(8.0);
@@ -662,9 +663,10 @@ ui.group(|ui| {
             let mut max_accel = 0.0f32;
             let mut avg_accel = 0.0f32;
             for sample in &self.motion_samples {
-                let accel_magnitude =
-                    (sample.accel_x.powi(2) + sample.accel_y.powi(2) + sample.accel_z.powi(2))
-                        .sqrt();
+                let accel_magnitude = (sample.acceleration.x.powi(2)
+                    + sample.acceleration.y.powi(2)
+                    + sample.acceleration.z.powi(2))
+                .sqrt();
                 if accel_magnitude > max_accel {
                     max_accel = accel_magnitude;
                 }

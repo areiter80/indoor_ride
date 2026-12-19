@@ -187,10 +187,7 @@ impl RewardsScreen {
                     }
                 }
                 // Locked filter
-                if !self.show_locked && !inventory.is_unlocked(&r.id) {
-                    return false;
-                }
-                true
+                self.show_locked || inventory.is_unlocked(&r.id)
             })
             .collect();
 
@@ -246,7 +243,7 @@ impl RewardsScreen {
         ui.painter().rect_stroke(
             rect,
             8.0,
-            Stroke::new(if selected { 2.0 } else { 1.0 }, border_color),
+            Stroke::new(if selected { 2.0_f32 } else { 1.0_f32 }, border_color),
             StrokeKind::Middle,
         );
 
@@ -365,7 +362,7 @@ impl RewardsScreen {
                             ui.painter().rect_stroke(
                                 color_rect,
                                 4.0,
-                                Stroke::new(1.0, Color32::WHITE),
+                                Stroke::new(1.0_f32, Color32::WHITE),
                                 StrokeKind::Middle,
                             );
                         }

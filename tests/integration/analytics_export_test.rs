@@ -27,6 +27,13 @@ fn setup_test_database() -> (Arc<Database>, Uuid) {
     let user_id = Uuid::new_v4();
     let db = Arc::new(db);
 
+    // Analytics tables reference users(id)
+    let user = rustride::storage::config::UserProfile {
+        id: user_id,
+        ..Default::default()
+    };
+    db.insert_user(&user).expect("Failed to insert user");
+
     // Save PDC data
     let pdc_points = vec![
         PdcPoint {
@@ -193,7 +200,7 @@ fn test_export_json_full_structure() {
     let vo2max = fitness.vo2max.unwrap();
     assert!((vo2max.vo2max - 52.5).abs() < 0.1);
     assert_eq!(vo2max.classification, "Trained");
-    assert_eq!(vo2max.method, "Five-Minute Power");
+    assert_eq!(vo2max.method, "5-minute power (Hawley-Noakes)");
 
     let rider_type = fitness.rider_type.unwrap();
     assert_eq!(rider_type, "All-Rounder");

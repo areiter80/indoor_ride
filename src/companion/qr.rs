@@ -93,12 +93,22 @@ impl CompanionConnectionData {
 ///
 /// Generates QR codes in various formats containing the connection
 /// URL and optional PIN for easy mobile app pairing.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct CompanionQrCode {
     /// The connection data to encode.
     connection_data: CompanionConnectionData,
     /// The generated QR code.
     qr_code: QrCode,
+}
+
+impl std::fmt::Debug for CompanionQrCode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // `QrCode` does not implement `Debug`; show its size instead.
+        f.debug_struct("CompanionQrCode")
+            .field("connection_data", &self.connection_data)
+            .field("qr_width", &self.qr_code.width())
+            .finish()
+    }
 }
 
 impl CompanionQrCode {
@@ -364,11 +374,8 @@ mod tests {
 
     #[test]
     fn test_qr_code_ascii_output() {
-        let qr = CompanionQrCode::from_url_and_pin(
-            "ws://192.168.1.100:9876".to_string(),
-            None,
-        )
-        .unwrap();
+        let qr =
+            CompanionQrCode::from_url_and_pin("ws://192.168.1.100:9876".to_string(), None).unwrap();
 
         let ascii = qr.to_ascii();
         assert!(!ascii.is_empty());
@@ -378,11 +385,8 @@ mod tests {
 
     #[test]
     fn test_qr_code_ascii_custom() {
-        let qr = CompanionQrCode::from_url_and_pin(
-            "ws://192.168.1.100:9876".to_string(),
-            None,
-        )
-        .unwrap();
+        let qr =
+            CompanionQrCode::from_url_and_pin("ws://192.168.1.100:9876".to_string(), None).unwrap();
 
         let ascii = qr.to_ascii_custom('#', ' ');
         assert!(!ascii.is_empty());
@@ -407,11 +411,8 @@ mod tests {
 
     #[test]
     fn test_qr_code_svg_custom_colors() {
-        let qr = CompanionQrCode::from_url_and_pin(
-            "ws://192.168.1.100:9876".to_string(),
-            None,
-        )
-        .unwrap();
+        let qr =
+            CompanionQrCode::from_url_and_pin("ws://192.168.1.100:9876".to_string(), None).unwrap();
 
         let svg = qr.to_svg_custom("#1a1a1a", "#f0f0f0", 300);
         assert!(svg.contains("#1a1a1a"));
@@ -420,11 +421,9 @@ mod tests {
 
     #[test]
     fn test_generate_pairing_qr_code() {
-        let qr = generate_pairing_qr_code(
-            "ws://10.0.0.1:9876".to_string(),
-            Some("555555".to_string()),
-        )
-        .unwrap();
+        let qr =
+            generate_pairing_qr_code("ws://10.0.0.1:9876".to_string(), Some("555555".to_string()))
+                .unwrap();
 
         let data = qr.connection_data();
         assert_eq!(data.url, "ws://10.0.0.1:9876");
@@ -446,11 +445,8 @@ mod tests {
 
     #[test]
     fn test_error_correction_level() {
-        let qr = CompanionQrCode::from_url_and_pin(
-            "ws://localhost:9876".to_string(),
-            None,
-        )
-        .unwrap();
+        let qr =
+            CompanionQrCode::from_url_and_pin("ws://localhost:9876".to_string(), None).unwrap();
 
         assert_eq!(qr.error_correction_level(), EcLevel::M);
     }
@@ -481,11 +477,7 @@ mod tests {
 
     #[test]
     fn test_url_accessor() {
-        let qr = CompanionQrCode::from_url_and_pin(
-            "ws://10.0.0.5:9876".to_string(),
-            None,
-        )
-        .unwrap();
+        let qr = CompanionQrCode::from_url_and_pin("ws://10.0.0.5:9876".to_string(), None).unwrap();
 
         assert_eq!(qr.url(), "ws://10.0.0.5:9876");
     }

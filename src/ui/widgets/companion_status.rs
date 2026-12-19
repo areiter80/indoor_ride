@@ -4,7 +4,7 @@
 //! Displays the number of connected companion apps and provides
 //! a list of connected devices with disconnect options.
 
-use egui::{Color32, RichText, Ui, Vec2};
+use egui::{Color32, RichText, Ui};
 use uuid::Uuid;
 
 use crate::companion::types::CompanionClient;
@@ -23,7 +23,10 @@ pub struct CompanionStatusIndicator {
 impl CompanionStatusIndicator {
     /// Create a new companion status indicator.
     pub fn new(clients: Vec<CompanionClient>, is_running: bool) -> Self {
-        Self { clients, is_running }
+        Self {
+            clients,
+            is_running,
+        }
     }
 
     /// Create an indicator showing server is running with no clients.
@@ -68,11 +71,7 @@ impl CompanionStatusIndicator {
         let response = ui.horizontal(|ui| {
             ui.label(RichText::new(icon).color(color));
             if count > 0 {
-                ui.label(
-                    RichText::new(format!("{}", count))
-                        .color(color)
-                        .small(),
-                );
+                ui.label(RichText::new(format!("{}", count)).color(color).small());
             }
         });
 
@@ -92,7 +91,11 @@ impl CompanionStatusIndicator {
 
         if self.clients.is_empty() {
             ui.label(RichText::new("No devices connected").weak());
-            ui.label(RichText::new("Open RustRide on your phone to connect").weak().small());
+            ui.label(
+                RichText::new("Open RustRide on your phone to connect")
+                    .weak()
+                    .small(),
+            );
         } else {
             ui.label(
                 RichText::new(format!("{} device(s) connected", self.clients.len()))
@@ -209,7 +212,9 @@ impl<'a> CompanionClientCard<'a> {
                     // Disconnect button on the right
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
-                            .button(RichText::new("Disconnect").color(Color32::from_rgb(234, 67, 53)))
+                            .button(
+                                RichText::new("Disconnect").color(Color32::from_rgb(234, 67, 53)),
+                            )
                             .on_hover_text("Disconnect this device")
                             .clicked()
                         {

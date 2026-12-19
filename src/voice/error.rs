@@ -26,14 +26,13 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
-use thiserror::Error;
 
-use crate::audio::backend::Platform;
 use super::audio_input::AudioInputError;
 use super::download::DownloadError;
-use super::recognizer::RecognizerError;
 use super::engine::VoiceEngineError;
 use super::model_manager::VoskModelError;
+use super::recognizer::RecognizerError;
+use crate::audio::backend::Platform;
 
 /// Categories of voice control errors for classification.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,7 +99,8 @@ impl VoiceControlError {
         Self {
             category: VoiceErrorCategory::Microphone,
             platform,
-            user_message: "No microphone found. Please connect a microphone and try again.".to_string(),
+            user_message: "No microphone found. Please connect a microphone and try again."
+                .to_string(),
             technical_details: "AudioInputError::NoDevice".to_string(),
             hints,
             is_recoverable: true,
@@ -116,7 +116,9 @@ impl VoiceControlError {
         Self {
             category: VoiceErrorCategory::Microphone,
             platform,
-            user_message: "Microphone access denied. Please grant microphone permission to Rust Ride.".to_string(),
+            user_message:
+                "Microphone access denied. Please grant microphone permission to Rust Ride."
+                    .to_string(),
             technical_details: "Permission denied accessing audio input device".to_string(),
             hints,
             is_recoverable: false,
@@ -152,12 +154,14 @@ impl VoiceControlError {
         Self {
             category: VoiceErrorCategory::Microphone,
             platform,
-            user_message: format!("Could not configure microphone for voice recognition. {}",
+            user_message: format!(
+                "Could not configure microphone for voice recognition. {}",
                 if details_str.contains("16000") || details_str.contains("sample rate") {
                     "Your microphone may not support the required audio format."
                 } else {
                     "Please check your microphone settings."
-                }),
+                }
+            ),
             technical_details: details_str,
             hints: vec![
                 "Try a different microphone if available".to_string(),
@@ -267,7 +271,8 @@ impl VoiceControlError {
         Self {
             category: VoiceErrorCategory::ModelDownload,
             platform,
-            user_message: "The downloaded model file is corrupted. Please try downloading again.".to_string(),
+            user_message: "The downloaded model file is corrupted. Please try downloading again."
+                .to_string(),
             technical_details: format!("Checksum mismatch: expected {}, got {}", expected, actual),
             hints: vec![
                 "Click 'Download Model' to try again".to_string(),
@@ -309,7 +314,9 @@ impl VoiceControlError {
         Self {
             category: VoiceErrorCategory::ModelDownload,
             platform,
-            user_message: "Voice recognition model not installed. Please download the model in Settings.".to_string(),
+            user_message:
+                "Voice recognition model not installed. Please download the model in Settings."
+                    .to_string(),
             technical_details: format!("Model not found at {:?}", path),
             hints: vec![
                 "Go to Settings > Voice Control".to_string(),
@@ -329,7 +336,8 @@ impl VoiceControlError {
         Self {
             category: VoiceErrorCategory::ModelDownload,
             platform,
-            user_message: "Not enough disk space to install the voice recognition model.".to_string(),
+            user_message: "Not enough disk space to install the voice recognition model."
+                .to_string(),
             technical_details: "Insufficient disk space for model extraction".to_string(),
             hints: vec![
                 "Free up at least 100MB of disk space".to_string(),
@@ -354,7 +362,9 @@ impl VoiceControlError {
         Self {
             category: VoiceErrorCategory::Recognition,
             platform,
-            user_message: "Failed to start voice recognition. Please try restarting the application.".to_string(),
+            user_message:
+                "Failed to start voice recognition. Please try restarting the application."
+                    .to_string(),
             technical_details: details_str,
             hints: vec![
                 "Restart Rust Ride".to_string(),
@@ -374,7 +384,8 @@ impl VoiceControlError {
         Self {
             category: VoiceErrorCategory::Recognition,
             platform,
-            user_message: "Voice recognition is taking too long. Please try speaking again.".to_string(),
+            user_message: "Voice recognition is taking too long. Please try speaking again."
+                .to_string(),
             technical_details: format!("Recognition timed out after {}ms", timeout_ms),
             hints: vec![
                 "Speak clearly and at normal volume".to_string(),
@@ -443,11 +454,12 @@ impl VoiceControlError {
                     Self::microphone_config_error(msg)
                 }
             }
-            AudioInputError::StreamBuildError(msg) |
-            AudioInputError::StreamStartError(msg) => {
+            AudioInputError::StreamBuildError(msg) | AudioInputError::StreamStartError(msg) => {
                 if msg.to_lowercase().contains("permission") {
                     Self::microphone_permission_denied()
-                } else if msg.to_lowercase().contains("busy") || msg.to_lowercase().contains("exclusive") {
+                } else if msg.to_lowercase().contains("busy")
+                    || msg.to_lowercase().contains("exclusive")
+                {
                     Self::microphone_busy()
                 } else {
                     Self::microphone_config_error(msg)
@@ -473,9 +485,9 @@ impl VoiceControlError {
                 Self::model_checksum_failed(expected, actual)
             }
             DownloadError::ExtractionFailed(msg) => Self::model_extraction_failed(msg),
-            DownloadError::DirectoryCreationFailed(msg) |
-            DownloadError::WriteFailed(msg) |
-            DownloadError::InstallationFailed(msg) => {
+            DownloadError::DirectoryCreationFailed(msg)
+            | DownloadError::WriteFailed(msg)
+            | DownloadError::InstallationFailed(msg) => {
                 if msg.to_lowercase().contains("space") {
                     Self::insufficient_disk_space()
                 } else {
@@ -510,10 +522,12 @@ impl VoiceControlError {
     pub fn from_recognizer_error(error: &RecognizerError) -> Self {
         match error {
             RecognizerError::ModelNotFound(path) => Self::model_not_found(path.clone()),
-            RecognizerError::ModelLoadFailed { path, message } => {
-                Self::recognition_init_failed(format!("Failed to load model from {:?}: {}", path, message))
+            RecognizerError::ModelLoadFailed { path, message } => Self::recognition_init_failed(
+                format!("Failed to load model from {:?}: {}", path, message),
+            ),
+            RecognizerError::NotInitialized => {
+                Self::recognition_init_failed("Recognizer not initialized")
             }
-            RecognizerError::NotInitialized => Self::recognition_init_failed("Recognizer not initialized"),
             RecognizerError::Timeout(ms) => Self::recognition_timeout(*ms),
             RecognizerError::WorkerNotResponding => {
                 Self::recognition_init_failed("Voice recognition worker is not responding")
@@ -528,7 +542,9 @@ impl VoiceControlError {
             VoiceEngineError::ModelNotFound(path) => Self::model_not_found(path.clone()),
             VoiceEngineError::AudioInputError(e) => Self::from_audio_input_error(e),
             VoiceEngineError::RecognizerError(e) => Self::from_recognizer_error(e),
-            VoiceEngineError::NotInitialized => Self::recognition_init_failed("Voice engine not initialized"),
+            VoiceEngineError::NotInitialized => {
+                Self::recognition_init_failed("Voice engine not initialized")
+            }
             VoiceEngineError::AlreadyRunning => {
                 let platform = Platform::detect();
                 Self {
@@ -624,8 +640,10 @@ impl VoiceControlError {
     pub fn to_log_string(&self) -> String {
         format!(
             "VoiceControlError [{} - {}]: {} (technical: {})",
-            self.category, self.platform.audio_backend_name(),
-            self.user_message, self.technical_details
+            self.category,
+            self.platform.audio_backend_name(),
+            self.user_message,
+            self.technical_details
         )
     }
 
@@ -744,8 +762,8 @@ impl RetryConfig {
 
     /// Calculate delay for the nth retry attempt (0-indexed).
     pub fn delay_for_attempt(&self, attempt: u32) -> Duration {
-        let base_delay = self.initial_delay_ms as f64
-            * self.backoff_multiplier.powi(attempt as i32) as f64;
+        let base_delay =
+            self.initial_delay_ms as f64 * self.backoff_multiplier.powi(attempt as i32) as f64;
         let capped_delay = base_delay.min(self.max_delay_ms as f64);
 
         let final_delay = if self.add_jitter {
@@ -768,7 +786,7 @@ fn rand_simple() -> f64 {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap_or_default()
         .subsec_nanos();
-    (nanos as f64 / u32::MAX as f64)
+    nanos as f64 / u32::MAX as f64
 }
 
 /// Tracks retry state for an operation.
@@ -840,7 +858,8 @@ impl RetryState {
         }
 
         // Use error's suggested delay if available, otherwise use config
-        let delay = error.retry_delay_ms
+        let delay = error
+            .retry_delay_ms
             .map(Duration::from_millis)
             .unwrap_or_else(|| self.config.delay_for_attempt(attempt));
 
@@ -901,9 +920,15 @@ mod tests {
     #[test]
     fn test_voice_error_category_display() {
         assert_eq!(VoiceErrorCategory::Microphone.to_string(), "Microphone");
-        assert_eq!(VoiceErrorCategory::ModelDownload.to_string(), "Model Download");
+        assert_eq!(
+            VoiceErrorCategory::ModelDownload.to_string(),
+            "Model Download"
+        );
         assert_eq!(VoiceErrorCategory::Recognition.to_string(), "Recognition");
-        assert_eq!(VoiceErrorCategory::Configuration.to_string(), "Configuration");
+        assert_eq!(
+            VoiceErrorCategory::Configuration.to_string(),
+            "Configuration"
+        );
         assert_eq!(VoiceErrorCategory::Network.to_string(), "Network");
         assert_eq!(VoiceErrorCategory::Unknown.to_string(), "Unknown");
     }
@@ -1104,10 +1129,10 @@ mod tests {
 
     #[test]
     fn test_retry_config_delay_increases() {
-        let config = RetryConfig::default().with_initial_delay(1000);
-        config.add_jitter; // Disable jitter for predictable test
+        let mut config = RetryConfig::default().with_initial_delay(1000);
+        config.add_jitter = false; // Disable jitter for predictable test
 
-        let delay0 = config.delay_for_attempt(0);
+        let _delay0 = config.delay_for_attempt(0);
         let delay1 = config.delay_for_attempt(1);
         let delay2 = config.delay_for_attempt(2);
 
@@ -1235,14 +1260,23 @@ mod tests {
     #[test]
     fn test_platform_specific_hints_not_empty() {
         // Test that hints exist for all platforms
-        let platforms = [Platform::Windows, Platform::MacOS, Platform::Linux, Platform::Unknown];
+        let platforms = [
+            Platform::Windows,
+            Platform::MacOS,
+            Platform::Linux,
+            Platform::Unknown,
+        ];
 
         for platform in platforms {
             let hints = VoiceControlError::microphone_not_found_hints(platform);
             assert!(!hints.is_empty(), "Should have hints for {:?}", platform);
 
             let hints = VoiceControlError::microphone_permission_hints(platform);
-            assert!(!hints.is_empty(), "Should have permission hints for {:?}", platform);
+            assert!(
+                !hints.is_empty(),
+                "Should have permission hints for {:?}",
+                platform
+            );
         }
     }
 
@@ -1264,6 +1298,10 @@ mod tests {
     fn test_linux_hints_contain_linux_specific() {
         let hints = VoiceControlError::microphone_not_found_hints(Platform::Linux);
         let hints_str = hints.join(" ");
-        assert!(hints_str.contains("pactl") || hints_str.contains("PulseAudio") || hints_str.contains("PipeWire"));
+        assert!(
+            hints_str.contains("pactl")
+                || hints_str.contains("PulseAudio")
+                || hints_str.contains("PipeWire")
+        );
     }
 }

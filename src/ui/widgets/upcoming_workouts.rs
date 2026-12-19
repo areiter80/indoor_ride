@@ -82,7 +82,7 @@ impl UpcomingWorkoutsWidget {
         egui::Frame::new()
             .fill(Color32::from_rgb(30, 30, 40))
             .corner_radius(8.0)
-            .stroke(Stroke::new(1.0, Color32::from_rgb(50, 50, 60)))
+            .stroke(Stroke::new(1.0_f32, Color32::from_rgb(50, 50, 60)))
             .inner_margin(if self.config.compact { 8.0 } else { 12.0 })
             .show(ui, |ui| {
                 ui.set_min_width(self.config.width);

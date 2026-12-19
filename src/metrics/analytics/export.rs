@@ -42,7 +42,11 @@ impl PdcPointExport {
     }
 
     /// Create a new PDC point export with timestamp.
-    pub fn with_timestamp(duration_secs: u32, power_watts: u16, achieved_at: DateTime<Utc>) -> Self {
+    pub fn with_timestamp(
+        duration_secs: u32,
+        power_watts: u16,
+        achieved_at: DateTime<Utc>,
+    ) -> Self {
         Self {
             duration_secs,
             power_watts,
@@ -266,7 +270,9 @@ impl TrainingLoadExport {
             .filter(|d| d.date >= start_date && d.date <= end_date)
             .cloned()
             .collect();
-        Self { days: filtered_days }
+        Self {
+            days: filtered_days,
+        }
     }
 
     /// Export the training load data to CSV format.
@@ -716,7 +722,8 @@ impl AnalyticsExporter {
         if !pdc.is_empty() {
             let pdc_points: Vec<PdcPointExport> = pdc
                 .points()
-                .map(|p| PdcPointExport::from(p.clone()))
+                .iter()
+                .map(|p| PdcPointExport::from(*p))
                 .collect();
             export = export.with_pdc(PdcExport::from_points(pdc_points));
         }
@@ -845,7 +852,8 @@ impl AnalyticsExporter {
         // Convert to export format
         let pdc_points: Vec<PdcPointExport> = pdc
             .points()
-            .map(|p| PdcPointExport::from(p.clone()))
+            .iter()
+            .map(|p| PdcPointExport::from(*p))
             .collect();
         let pdc_export = PdcExport::from_points(pdc_points);
 
@@ -914,7 +922,7 @@ impl AnalyticsExporter {
 
     /// Build an analytics export with configurable options.
     ///
-    /// Similar to [`build_export`], but allows filtering which data types
+    /// Similar to [`Self::build_export`], but allows filtering which data types
     /// to include and specifying a date range for training load data.
     ///
     /// # Arguments
@@ -945,7 +953,8 @@ impl AnalyticsExporter {
             if !pdc.is_empty() {
                 let pdc_points: Vec<PdcPointExport> = pdc
                     .points()
-                    .map(|p| PdcPointExport::from(p.clone()))
+                    .iter()
+                    .map(|p| PdcPointExport::from(*p))
                     .collect();
                 export = export.with_pdc(PdcExport::from_points(pdc_points));
             }
@@ -953,9 +962,7 @@ impl AnalyticsExporter {
 
         // Load training load history if requested
         if options.include_training_load {
-            let end_date = options
-                .end_date
-                .unwrap_or_else(|| Utc::now().date_naive());
+            let end_date = options.end_date.unwrap_or_else(|| Utc::now().date_naive());
             let start_date = options
                 .start_date
                 .unwrap_or_else(|| end_date - chrono::Duration::days(365));
@@ -1355,10 +1362,7 @@ mod tests {
 
     #[test]
     fn test_pdc_export_serialize_deserialize() {
-        let points = vec![
-            PdcPointExport::new(60, 350),
-            PdcPointExport::new(300, 280),
-        ];
+        let points = vec![PdcPointExport::new(60, 350), PdcPointExport::new(300, 280)];
         let pdc = PdcExport::from_points(points);
 
         // Serialize to JSON
@@ -1488,10 +1492,7 @@ mod tests {
 
     #[test]
     fn test_analytics_export_with_pdc() {
-        let points = vec![
-            PdcPointExport::new(60, 350),
-            PdcPointExport::new(300, 280),
-        ];
+        let points = vec![PdcPointExport::new(60, 350), PdcPointExport::new(300, 280)];
         let pdc = PdcExport::from_points(points);
 
         let export = AnalyticsExport::new("test-user").with_pdc(pdc);
@@ -1760,15 +1761,13 @@ mod tests {
 
     #[test]
     fn test_analytics_export_with_training_load() {
-        let days = vec![
-            DailyLoadExport::new(
-                NaiveDate::from_ymd_opt(2024, 6, 15).unwrap(),
-                100.0,
-                75.0,
-                80.0,
-                5.0,
-            ),
-        ];
+        let days = vec![DailyLoadExport::new(
+            NaiveDate::from_ymd_opt(2024, 6, 15).unwrap(),
+            100.0,
+            75.0,
+            80.0,
+            5.0,
+        )];
         let training_load = TrainingLoadExport::from_days(days);
 
         let export = AnalyticsExport::new("test-user").with_training_load(training_load);
@@ -2020,10 +2019,10 @@ mod tests {
     fn test_training_load_export_to_csv_decimal_precision() {
         let days = vec![DailyLoadExport::new(
             NaiveDate::from_ymd_opt(2024, 6, 15).unwrap(),
-            100.123456,  // Should be rounded to 2 decimal places
-            75.5,        // Should show as 75.50
-            80.999,      // Should be rounded to 81.00
-            5.0,         // Should show as 5.00
+            100.123_46, // Should be rounded to 2 decimal places
+            75.5,       // Should show as 75.50
+            80.999,     // Should be rounded to 81.00
+            5.0,        // Should show as 5.00
         )];
         let training_load = TrainingLoadExport::from_days(days);
         let csv = training_load.to_csv();
@@ -2040,7 +2039,7 @@ mod tests {
             150.0,
             110.0,
             85.0,
-            -25.0,  // Negative TSB indicates fatigue
+            -25.0, // Negative TSB indicates fatigue
         )];
         let training_load = TrainingLoadExport::from_days(days);
         let csv = training_load.to_csv();
@@ -2054,14 +2053,14 @@ mod tests {
     fn test_training_load_export_to_csv_iso8601_date_format() {
         let days = vec![
             DailyLoadExport::new(
-                NaiveDate::from_ymd_opt(2024, 1, 5).unwrap(),  // Single digit day
+                NaiveDate::from_ymd_opt(2024, 1, 5).unwrap(), // Single digit day
                 100.0,
                 75.0,
                 80.0,
                 5.0,
             ),
             DailyLoadExport::new(
-                NaiveDate::from_ymd_opt(2024, 12, 25).unwrap(),  // December
+                NaiveDate::from_ymd_opt(2024, 12, 25).unwrap(), // December
                 100.0,
                 75.0,
                 80.0,
@@ -2343,21 +2342,48 @@ mod tests {
     fn test_fitness_level_to_string() {
         use super::super::vo2max::FitnessLevel;
 
-        assert_eq!(Vo2maxExport::fitness_level_to_string(FitnessLevel::Untrained), "Untrained");
-        assert_eq!(Vo2maxExport::fitness_level_to_string(FitnessLevel::Recreational), "Recreational");
-        assert_eq!(Vo2maxExport::fitness_level_to_string(FitnessLevel::Trained), "Trained");
-        assert_eq!(Vo2maxExport::fitness_level_to_string(FitnessLevel::WellTrained), "Well-Trained");
-        assert_eq!(Vo2maxExport::fitness_level_to_string(FitnessLevel::Elite), "Elite");
-        assert_eq!(Vo2maxExport::fitness_level_to_string(FitnessLevel::WorldClass), "World-Class");
+        assert_eq!(
+            Vo2maxExport::fitness_level_to_string(FitnessLevel::Untrained),
+            "Untrained"
+        );
+        assert_eq!(
+            Vo2maxExport::fitness_level_to_string(FitnessLevel::Recreational),
+            "Recreational"
+        );
+        assert_eq!(
+            Vo2maxExport::fitness_level_to_string(FitnessLevel::Trained),
+            "Trained"
+        );
+        assert_eq!(
+            Vo2maxExport::fitness_level_to_string(FitnessLevel::WellTrained),
+            "Well-Trained"
+        );
+        assert_eq!(
+            Vo2maxExport::fitness_level_to_string(FitnessLevel::Elite),
+            "Elite"
+        );
+        assert_eq!(
+            Vo2maxExport::fitness_level_to_string(FitnessLevel::WorldClass),
+            "World-Class"
+        );
     }
 
     #[test]
     fn test_vo2max_method_to_string() {
         use super::super::vo2max::Vo2maxMethod;
 
-        assert_eq!(Vo2maxExport::method_to_string(Vo2maxMethod::FiveMinutePower), "5-minute power (Hawley-Noakes)");
-        assert_eq!(Vo2maxExport::method_to_string(Vo2maxMethod::FtpBased), "FTP-based estimation");
-        assert_eq!(Vo2maxExport::method_to_string(Vo2maxMethod::CriticalPowerBased), "Critical Power-based");
+        assert_eq!(
+            Vo2maxExport::method_to_string(Vo2maxMethod::FiveMinutePower),
+            "5-minute power (Hawley-Noakes)"
+        );
+        assert_eq!(
+            Vo2maxExport::method_to_string(Vo2maxMethod::FtpBased),
+            "FTP-based estimation"
+        );
+        assert_eq!(
+            Vo2maxExport::method_to_string(Vo2maxMethod::CriticalPowerBased),
+            "Critical Power-based"
+        );
     }
 
     // ============ PowerProfileExport Tests ============
@@ -2393,7 +2419,8 @@ mod tests {
         let profile = PowerProfileExport::new(185.0, 130.0, 95.0);
 
         let json = serde_json::to_string_pretty(&profile).expect("should serialize");
-        let deserialized: PowerProfileExport = serde_json::from_str(&json).expect("should deserialize");
+        let deserialized: PowerProfileExport =
+            serde_json::from_str(&json).expect("should deserialize");
 
         assert_eq!(deserialized.neuromuscular_pct, 185.0);
         assert_eq!(deserialized.anaerobic_pct, 130.0);
@@ -2460,7 +2487,10 @@ mod tests {
         let profile = FitnessProfileExport::new().with_power_profile(power_profile);
 
         assert!(profile.power_profile.is_some());
-        assert_eq!(profile.power_profile.as_ref().unwrap().neuromuscular_pct, 180.0);
+        assert_eq!(
+            profile.power_profile.as_ref().unwrap().neuromuscular_pct,
+            180.0
+        );
         assert!(profile.has_data());
     }
 
@@ -2495,11 +2525,26 @@ mod tests {
 
     #[test]
     fn test_rider_type_to_string() {
-        assert_eq!(FitnessProfileExport::rider_type_to_string(RiderType::Sprinter), "Sprinter");
-        assert_eq!(FitnessProfileExport::rider_type_to_string(RiderType::Pursuiter), "Pursuiter");
-        assert_eq!(FitnessProfileExport::rider_type_to_string(RiderType::TimeTrialist), "Time Trialist");
-        assert_eq!(FitnessProfileExport::rider_type_to_string(RiderType::AllRounder), "All-Rounder");
-        assert_eq!(FitnessProfileExport::rider_type_to_string(RiderType::Unknown), "Unknown");
+        assert_eq!(
+            FitnessProfileExport::rider_type_to_string(RiderType::Sprinter),
+            "Sprinter"
+        );
+        assert_eq!(
+            FitnessProfileExport::rider_type_to_string(RiderType::Pursuiter),
+            "Pursuiter"
+        );
+        assert_eq!(
+            FitnessProfileExport::rider_type_to_string(RiderType::TimeTrialist),
+            "Time Trialist"
+        );
+        assert_eq!(
+            FitnessProfileExport::rider_type_to_string(RiderType::AllRounder),
+            "All-Rounder"
+        );
+        assert_eq!(
+            FitnessProfileExport::rider_type_to_string(RiderType::Unknown),
+            "Unknown"
+        );
     }
 
     #[test]
@@ -2540,14 +2585,22 @@ mod tests {
             .with_power_profile(power_profile);
 
         let json = serde_json::to_string_pretty(&profile).expect("should serialize");
-        let deserialized: FitnessProfileExport = serde_json::from_str(&json).expect("should deserialize");
+        let deserialized: FitnessProfileExport =
+            serde_json::from_str(&json).expect("should deserialize");
 
         assert_eq!(deserialized.ftp_watts, Some(270));
         assert_eq!(deserialized.rider_type, Some("Pursuiter".to_string()));
         assert!(deserialized.vo2max.is_some());
         assert_eq!(deserialized.vo2max.as_ref().unwrap().vo2max, 55.0);
         assert!(deserialized.power_profile.is_some());
-        assert_eq!(deserialized.power_profile.as_ref().unwrap().neuromuscular_pct, 175.0);
+        assert_eq!(
+            deserialized
+                .power_profile
+                .as_ref()
+                .unwrap()
+                .neuromuscular_pct,
+            175.0
+        );
     }
 
     // ============ FitnessProfileExport Integration with AnalyticsExport Tests ============
@@ -2599,7 +2652,8 @@ mod tests {
         let export = AnalyticsExport::new("test-user").with_fitness_profile(fitness_profile);
 
         let json = serde_json::to_string_pretty(&export).expect("should serialize");
-        let deserialized: AnalyticsExport = serde_json::from_str(&json).expect("should deserialize");
+        let deserialized: AnalyticsExport =
+            serde_json::from_str(&json).expect("should deserialize");
 
         assert_eq!(deserialized.user_id, export.user_id);
         assert!(deserialized.fitness_profile.is_some());
@@ -2715,15 +2769,13 @@ mod tests {
 
     #[test]
     fn test_export_json_with_training_load() {
-        let days = vec![
-            DailyLoadExport::new(
-                NaiveDate::from_ymd_opt(2024, 6, 15).unwrap(),
-                100.0,
-                75.0,
-                80.0,
-                5.0,
-            ),
-        ];
+        let days = vec![DailyLoadExport::new(
+            NaiveDate::from_ymd_opt(2024, 6, 15).unwrap(),
+            100.0,
+            75.0,
+            80.0,
+            5.0,
+        )];
         let training_load = TrainingLoadExport::from_days(days);
         let export = AnalyticsExport::new("user-456").with_training_load(training_load);
         let result = export.export_json();
@@ -2824,11 +2876,17 @@ mod tests {
         // - Multiple lines
         // - Indentation (spaces at beginning of lines)
         let lines: Vec<&str> = json.lines().collect();
-        assert!(lines.len() > 1, "Pretty-printed JSON should have multiple lines");
+        assert!(
+            lines.len() > 1,
+            "Pretty-printed JSON should have multiple lines"
+        );
 
         // Check that there's indentation (lines starting with spaces)
         let has_indentation = lines.iter().any(|line| line.starts_with("  "));
-        assert!(has_indentation, "Pretty-printed JSON should have indentation");
+        assert!(
+            has_indentation,
+            "Pretty-printed JSON should have indentation"
+        );
     }
 
     #[test]
@@ -3041,16 +3099,17 @@ mod tests {
     #[test]
     fn test_export_options_clone() {
         let start = NaiveDate::from_ymd_opt(2024, 1, 1).unwrap();
-        let options = ExportOptions::new()
-            .with_pdc(false)
-            .with_start_date(start);
+        let options = ExportOptions::new().with_pdc(false).with_start_date(start);
 
         let cloned = options.clone();
 
         assert_eq!(cloned.include_pdc, options.include_pdc);
         assert_eq!(cloned.include_training_load, options.include_training_load);
         assert_eq!(cloned.include_cp_model, options.include_cp_model);
-        assert_eq!(cloned.include_fitness_profile, options.include_fitness_profile);
+        assert_eq!(
+            cloned.include_fitness_profile,
+            options.include_fitness_profile
+        );
         assert_eq!(cloned.start_date, options.start_date);
         assert_eq!(cloned.end_date, options.end_date);
     }
@@ -3070,8 +3129,7 @@ mod tests {
         let start = NaiveDate::from_ymd_opt(2024, 3, 1).unwrap();
         let end = NaiveDate::from_ymd_opt(2024, 3, 31).unwrap();
 
-        let options = ExportOptions::training_load_only()
-            .with_date_range(Some(start), Some(end));
+        let options = ExportOptions::training_load_only().with_date_range(Some(start), Some(end));
 
         assert!(!options.include_pdc);
         assert!(options.include_training_load);
@@ -3150,7 +3208,10 @@ mod tests {
 
         // Verify metadata
         assert_eq!(deserialized.user_id, "comprehensive-test-user");
-        assert_eq!(deserialized.export_version, AnalyticsExport::CURRENT_VERSION);
+        assert_eq!(
+            deserialized.export_version,
+            AnalyticsExport::CURRENT_VERSION
+        );
 
         // Verify PDC roundtrip
         let pdc = deserialized.pdc.expect("should have PDC data");
@@ -3162,11 +3223,19 @@ mod tests {
         assert!(pdc.points[1].achieved_at.is_none());
 
         // Verify training load roundtrip
-        let tl = deserialized.training_load.expect("should have training load data");
+        let tl = deserialized
+            .training_load
+            .expect("should have training load data");
         assert_eq!(tl.len(), 3);
-        assert_eq!(tl.days[0].date, NaiveDate::from_ymd_opt(2024, 6, 13).unwrap());
+        assert_eq!(
+            tl.days[0].date,
+            NaiveDate::from_ymd_opt(2024, 6, 13).unwrap()
+        );
         assert!(tl.days[0].acwr.is_none());
-        assert_eq!(tl.days[1].date, NaiveDate::from_ymd_opt(2024, 6, 14).unwrap());
+        assert_eq!(
+            tl.days[1].date,
+            NaiveDate::from_ymd_opt(2024, 6, 14).unwrap()
+        );
         assert!((tl.days[1].tss - 120.0).abs() < 0.001);
         assert!(tl.days[1].acwr.is_some());
         assert!((tl.days[1].acwr.unwrap() - 1.05).abs() < 0.001);
@@ -3179,7 +3248,9 @@ mod tests {
         assert!(cp.calculated_at.is_some());
 
         // Verify fitness profile roundtrip
-        let fp = deserialized.fitness_profile.expect("should have fitness profile");
+        let fp = deserialized
+            .fitness_profile
+            .expect("should have fitness profile");
         assert_eq!(fp.ftp_watts, Some(275));
         assert_eq!(fp.rider_type, Some("Time Trialist".to_string()));
         assert!(fp.updated_at.is_some());
@@ -3242,11 +3313,10 @@ mod tests {
         let timestamp = Utc::now();
 
         // Create export with timestamps on all nested structures
-        let pdc = PdcExport::from_points(vec![
-            PdcPointExport::with_timestamp(60, 350, timestamp),
-        ]);
+        let pdc = PdcExport::from_points(vec![PdcPointExport::with_timestamp(60, 350, timestamp)]);
         let cp_model = CpModelExport::with_timestamp(250, 20000, 0.95, timestamp);
-        let vo2max = Vo2maxExport::with_timestamp(52.0, "Trained", "Critical Power-based", timestamp);
+        let vo2max =
+            Vo2maxExport::with_timestamp(52.0, "Trained", "Critical Power-based", timestamp);
         let fitness_profile = FitnessProfileExport::new()
             .with_vo2max(vo2max)
             .with_ftp(280)
@@ -3358,11 +3428,9 @@ mod tests {
     #[test]
     fn test_json_export_fitness_profile_rider_type_string() {
         // Test that rider type is exported as human-readable string, not enum variant
-        let fitness_profile = FitnessProfileExport::new()
-            .with_rider_type(RiderType::Pursuiter);
+        let fitness_profile = FitnessProfileExport::new().with_rider_type(RiderType::Pursuiter);
 
-        let export = AnalyticsExport::new("rider-type-test")
-            .with_fitness_profile(fitness_profile);
+        let export = AnalyticsExport::new("rider-type-test").with_fitness_profile(fitness_profile);
 
         let json = export.export_json().expect("should export");
 
@@ -3386,8 +3454,7 @@ mod tests {
             0.958,
         )]);
 
-        let export = AnalyticsExport::new("precision-test")
-            .with_training_load(training_load);
+        let export = AnalyticsExport::new("precision-test").with_training_load(training_load);
 
         let json = export.export_json().expect("should export");
         let deserialized: AnalyticsExport = serde_json::from_str(&json).unwrap();
@@ -3406,18 +3473,15 @@ mod tests {
     #[test]
     fn test_json_export_handles_negative_values() {
         // Negative TSB is common (fatigue > fitness)
-        let training_load = TrainingLoadExport::from_days(vec![
-            DailyLoadExport::new(
-                NaiveDate::from_ymd_opt(2024, 6, 15).unwrap(),
-                150.0,
-                95.0,
-                70.0,
-                -25.0, // Very fatigued
-            ),
-        ]);
+        let training_load = TrainingLoadExport::from_days(vec![DailyLoadExport::new(
+            NaiveDate::from_ymd_opt(2024, 6, 15).unwrap(),
+            150.0,
+            95.0,
+            70.0,
+            -25.0, // Very fatigued
+        )]);
 
-        let export = AnalyticsExport::new("negative-test")
-            .with_training_load(training_load);
+        let export = AnalyticsExport::new("negative-test").with_training_load(training_load);
 
         let json = export.export_json().expect("should export");
         let deserialized: AnalyticsExport = serde_json::from_str(&json).unwrap();
@@ -3430,7 +3494,7 @@ mod tests {
     fn test_json_export_large_values() {
         // Test with realistic large values
         let pdc = PdcExport::from_points(vec![
-            PdcPointExport::new(1, 2000), // Very high sprint power
+            PdcPointExport::new(1, 2000),   // Very high sprint power
             PdcPointExport::new(3600, 200), // 1-hour power
         ]);
 
@@ -3620,15 +3684,13 @@ mod tests {
 
     #[test]
     fn test_training_load_filter_by_date_range_before_data() {
-        let days = vec![
-            DailyLoadExport::new(
-                NaiveDate::from_ymd_opt(2024, 6, 15).unwrap(),
-                100.0,
-                75.0,
-                80.0,
-                5.0,
-            ),
-        ];
+        let days = vec![DailyLoadExport::new(
+            NaiveDate::from_ymd_opt(2024, 6, 15).unwrap(),
+            100.0,
+            75.0,
+            80.0,
+            5.0,
+        )];
         let training_load = TrainingLoadExport::from_days(days);
 
         // Filter to range before available data
@@ -3641,15 +3703,13 @@ mod tests {
 
     #[test]
     fn test_training_load_filter_by_date_range_after_data() {
-        let days = vec![
-            DailyLoadExport::new(
-                NaiveDate::from_ymd_opt(2024, 6, 15).unwrap(),
-                100.0,
-                75.0,
-                80.0,
-                5.0,
-            ),
-        ];
+        let days = vec![DailyLoadExport::new(
+            NaiveDate::from_ymd_opt(2024, 6, 15).unwrap(),
+            100.0,
+            75.0,
+            80.0,
+            5.0,
+        )];
         let training_load = TrainingLoadExport::from_days(days);
 
         // Filter to range after available data
@@ -3748,16 +3808,14 @@ mod tests {
     #[test]
     fn test_training_load_filter_csv_with_all_columns() {
         // Test that CSV export includes all columns after filtering
-        let days = vec![
-            DailyLoadExport::with_acwr(
-                NaiveDate::from_ymd_opt(2024, 6, 15).unwrap(),
-                150.0,
-                95.0,
-                85.0,
-                -10.0,
-                1.12,
-            ),
-        ];
+        let days = vec![DailyLoadExport::with_acwr(
+            NaiveDate::from_ymd_opt(2024, 6, 15).unwrap(),
+            150.0,
+            95.0,
+            85.0,
+            -10.0,
+            1.12,
+        )];
         let training_load = TrainingLoadExport::from_days(days);
 
         let date = NaiveDate::from_ymd_opt(2024, 6, 15).unwrap();
@@ -3837,16 +3895,14 @@ mod tests {
     #[test]
     fn test_training_load_filter_csv_decimal_precision_preserved() {
         // Test that decimal precision is maintained through filter + CSV export
-        let days = vec![
-            DailyLoadExport::with_acwr(
-                NaiveDate::from_ymd_opt(2024, 6, 15).unwrap(),
-                123.456, // Should round to 123.46
-                78.991,  // Should round to 78.99
-                82.005,  // Should round to 82.01 (rounding)
-                3.009,   // Should round to 3.01
-                0.963,   // Should round to 0.96
-            ),
-        ];
+        let days = vec![DailyLoadExport::with_acwr(
+            NaiveDate::from_ymd_opt(2024, 6, 15).unwrap(),
+            123.456, // Should round to 123.46
+            78.991,  // Should round to 78.99
+            82.005,  // Should round to 82.01 (rounding)
+            3.009,   // Should round to 3.01
+            0.963,   // Should round to 0.96
+        )];
         let training_load = TrainingLoadExport::from_days(days);
 
         let date = NaiveDate::from_ymd_opt(2024, 6, 15).unwrap();
@@ -4004,18 +4060,18 @@ mod tests {
         let days = vec![
             DailyLoadExport::new(
                 NaiveDate::from_ymd_opt(2024, 1, 1).unwrap(),
-                0.0,    // Zero TSS (rest day)
+                0.0, // Zero TSS (rest day)
                 50.0,
                 60.0,
                 10.0,
             ),
             DailyLoadExport::with_acwr(
                 NaiveDate::from_ymd_opt(2024, 1, 2).unwrap(),
-                200.0,   // High TSS
+                200.0, // High TSS
                 75.0,
                 62.0,
-                -13.0,   // Negative TSB
-                1.21,    // High ACWR (injury risk zone)
+                -13.0, // Negative TSB
+                1.21,  // High ACWR (injury risk zone)
             ),
             DailyLoadExport::new(
                 NaiveDate::from_ymd_opt(2024, 1, 3).unwrap(),
@@ -4145,7 +4201,7 @@ mod tests {
     fn test_export_error_distinct_variants() {
         // Test that each error variant produces distinct messages
         let user_id = Uuid::new_v4();
-        let errors = vec![
+        let errors = [
             ExportError::UserNotFound(user_id),
             ExportError::InsufficientData("test message".to_string()),
             ExportError::SerializationFailed("test message".to_string()),
@@ -4239,11 +4295,11 @@ mod tests {
 
     mod export_options_filtering_tests {
         use super::*;
+        use crate::metrics::analytics::critical_power::CpModel;
         use crate::metrics::analytics::pdc::PdcPoint;
         use crate::metrics::analytics::rider_type::{PowerProfile, RiderType};
         use crate::metrics::analytics::training_load::DailyLoad;
         use crate::metrics::analytics::vo2max::{FitnessLevel, Vo2maxMethod, Vo2maxResult};
-        use crate::metrics::analytics::critical_power::CpModel;
         use crate::storage::analytics_store::AnalyticsStore;
         use crate::storage::database::Database;
 
@@ -4303,7 +4359,11 @@ mod tests {
             }
 
             // Add CP model
-            let cp_model = CpModel::new(280, 18000, 0.96);
+            let cp_model = CpModel {
+                cp: 280,
+                w_prime: 18000,
+                r_squared: 0.96,
+            };
             store
                 .save_cp_model(user_id, &cp_model)
                 .expect("Failed to save CP model");
@@ -4320,16 +4380,31 @@ mod tests {
 
             // Add rider profile
             store
-                .save_rider_profile(user_id, RiderType::AllRounder, &PowerProfile::balanced())
+                .save_rider_profile(
+                    user_id,
+                    RiderType::AllRounder,
+                    &PowerProfile {
+                        neuromuscular: 150.0,
+                        anaerobic: 120.0,
+                        vo2max: 110.0,
+                        threshold: 100.0,
+                    },
+                )
                 .expect("Failed to save rider profile");
 
-            // Set accepted FTP
-            db.connection()
-                .execute(
-                    "UPDATE users SET ftp = 275 WHERE id = ?1",
-                    rusqlite::params![user_id.to_string()],
-                )
-                .expect("Failed to update FTP");
+            // Set accepted FTP (the export reads accepted FTP estimates)
+            let estimate = crate::metrics::analytics::ftp_detection::FtpEstimate {
+                ftp_watts: 275,
+                method: crate::metrics::analytics::ftp_detection::FtpMethod::TwentyMinute,
+                confidence: crate::metrics::analytics::ftp_detection::FtpConfidence::High,
+                supporting_data: vec![(1200, 290)],
+            };
+            let estimate_id = store
+                .save_ftp_estimate(user_id, &estimate)
+                .expect("Failed to save FTP estimate");
+            store
+                .accept_ftp_estimate(&estimate_id)
+                .expect("Failed to accept FTP estimate");
         }
 
         #[test]
@@ -4339,7 +4414,10 @@ mod tests {
             populate_all_data(&db, &user_id);
 
             let exporter = AnalyticsExporter::new(Arc::new(db));
-            let options = ExportOptions::new().with_pdc(false);
+            let options = ExportOptions::new().with_pdc(false).with_date_range(
+                Some(chrono::NaiveDate::from_ymd_opt(2024, 6, 1).unwrap()),
+                Some(chrono::NaiveDate::from_ymd_opt(2024, 6, 30).unwrap()),
+            );
 
             let export = exporter
                 .build_export_with_options(user_id, &options)
@@ -4395,7 +4473,10 @@ mod tests {
             populate_all_data(&db, &user_id);
 
             let exporter = AnalyticsExporter::new(Arc::new(db));
-            let options = ExportOptions::new().with_cp_model(false);
+            let options = ExportOptions::new().with_cp_model(false).with_date_range(
+                Some(chrono::NaiveDate::from_ymd_opt(2024, 6, 1).unwrap()),
+                Some(chrono::NaiveDate::from_ymd_opt(2024, 6, 30).unwrap()),
+            );
 
             let export = exporter
                 .build_export_with_options(user_id, &options)
@@ -4426,7 +4507,12 @@ mod tests {
             populate_all_data(&db, &user_id);
 
             let exporter = AnalyticsExporter::new(Arc::new(db));
-            let options = ExportOptions::new().with_fitness_profile(false);
+            let options = ExportOptions::new()
+                .with_fitness_profile(false)
+                .with_date_range(
+                    Some(chrono::NaiveDate::from_ymd_opt(2024, 6, 1).unwrap()),
+                    Some(chrono::NaiveDate::from_ymd_opt(2024, 6, 30).unwrap()),
+                );
 
             let export = exporter
                 .build_export_with_options(user_id, &options)
@@ -4484,7 +4570,10 @@ mod tests {
             populate_all_data(&db, &user_id);
 
             let exporter = AnalyticsExporter::new(Arc::new(db));
-            let options = ExportOptions::training_load_only();
+            let options = ExportOptions::training_load_only().with_date_range(
+                Some(chrono::NaiveDate::from_ymd_opt(2024, 6, 1).unwrap()),
+                Some(chrono::NaiveDate::from_ymd_opt(2024, 6, 30).unwrap()),
+            );
 
             let export = exporter
                 .build_export_with_options(user_id, &options)
@@ -4541,7 +4630,10 @@ mod tests {
             populate_all_data(&db, &user_id);
 
             let exporter = AnalyticsExporter::new(Arc::new(db));
-            let options = ExportOptions::fitness_profile_only();
+            let options = ExportOptions::fitness_profile_only().with_date_range(
+                Some(chrono::NaiveDate::from_ymd_opt(2024, 6, 1).unwrap()),
+                Some(chrono::NaiveDate::from_ymd_opt(2024, 6, 30).unwrap()),
+            );
 
             let export = exporter
                 .build_export_with_options(user_id, &options)
@@ -4577,7 +4669,8 @@ mod tests {
             // Filter to only June 11-15
             let start = NaiveDate::from_ymd_opt(2024, 6, 11).unwrap();
             let end = NaiveDate::from_ymd_opt(2024, 6, 15).unwrap();
-            let options = ExportOptions::training_load_only().with_date_range(Some(start), Some(end));
+            let options =
+                ExportOptions::training_load_only().with_date_range(Some(start), Some(end));
 
             let export = exporter
                 .build_export_with_options(user_id, &options)
@@ -4590,7 +4683,11 @@ mod tests {
                 training_load.len(),
                 3,
                 "Should have 3 days in range: {:?}",
-                training_load.days.iter().map(|d| d.date).collect::<Vec<_>>()
+                training_load
+                    .days
+                    .iter()
+                    .map(|d| d.date)
+                    .collect::<Vec<_>>()
             );
 
             // Verify all dates are within range
@@ -4626,7 +4723,12 @@ mod tests {
 
             // Verify all dates are on or after start
             for day in &training_load.days {
-                assert!(day.date >= start, "Date {} should be >= {}", day.date, start);
+                assert!(
+                    day.date >= start,
+                    "Date {} should be >= {}",
+                    day.date,
+                    start
+                );
             }
         }
 
@@ -4654,7 +4756,11 @@ mod tests {
                 training_load.len(),
                 3,
                 "Should have 3 days up to June 12: {:?}",
-                training_load.days.iter().map(|d| d.date).collect::<Vec<_>>()
+                training_load
+                    .days
+                    .iter()
+                    .map(|d| d.date)
+                    .collect::<Vec<_>>()
             );
 
             // Verify all dates are on or before end
@@ -4740,7 +4846,8 @@ mod tests {
             // Filter to a range with no data (January 2024)
             let start = NaiveDate::from_ymd_opt(2024, 1, 1).unwrap();
             let end = NaiveDate::from_ymd_opt(2024, 1, 31).unwrap();
-            let options = ExportOptions::training_load_only().with_date_range(Some(start), Some(end));
+            let options =
+                ExportOptions::training_load_only().with_date_range(Some(start), Some(end));
 
             let export = exporter
                 .build_export_with_options(user_id, &options)
@@ -4767,8 +4874,7 @@ mod tests {
                 .expect("Should export JSON");
 
             // Parse and verify
-            let parsed: serde_json::Value =
-                serde_json::from_str(&json).expect("Should parse JSON");
+            let parsed: serde_json::Value = serde_json::from_str(&json).expect("Should parse JSON");
 
             // PDC should be present
             assert!(
@@ -4867,7 +4973,10 @@ mod tests {
             populate_all_data(&db, &user_id);
 
             let exporter = AnalyticsExporter::new(Arc::new(db));
-            let options = ExportOptions::fitness_profile_only();
+            let options = ExportOptions::fitness_profile_only().with_date_range(
+                Some(chrono::NaiveDate::from_ymd_opt(2024, 6, 1).unwrap()),
+                Some(chrono::NaiveDate::from_ymd_opt(2024, 6, 30).unwrap()),
+            );
 
             let export = exporter
                 .build_export_with_options(user_id, &options)
@@ -4882,11 +4991,13 @@ mod tests {
             let vo2max = fp.vo2max.expect("Should have VO2max");
             assert!((vo2max.vo2max - 52.5).abs() < 0.01);
             assert_eq!(vo2max.classification, "Trained");
-            assert_eq!(vo2max.method, "FTP-based");
+            assert_eq!(vo2max.method, "FTP-based estimation");
 
             let pp = fp.power_profile.expect("Should have power profile");
-            // PowerProfile::balanced() should have approximately equal values
-            assert!((pp.neuromuscular_pct - 100.0).abs() < 0.1);
+            // Matches the PowerProfile saved by populate_all_data
+            assert!((pp.neuromuscular_pct - 150.0).abs() < 0.1);
+            assert!((pp.anaerobic_pct - 120.0).abs() < 0.1);
+            assert!((pp.vo2max_pct - 110.0).abs() < 0.1);
         }
     }
 }

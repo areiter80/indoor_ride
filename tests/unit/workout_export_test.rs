@@ -225,7 +225,10 @@ fn test_zwo_round_trip_complex_workout() {
     assert_eq!(parsed.segments.len(), original.segments.len());
 
     // Verify total duration
-    assert_eq!(parsed.total_duration_seconds, original.total_duration_seconds);
+    assert_eq!(
+        parsed.total_duration_seconds,
+        original.total_duration_seconds
+    );
 
     // Verify tags
     assert_eq!(parsed.tags.len(), original.tags.len());
@@ -514,7 +517,10 @@ fn test_mrc_round_trip_complex_workout() {
     assert_eq!(parsed.segments.len(), original.segments.len());
 
     // Verify total duration
-    assert_eq!(parsed.total_duration_seconds, original.total_duration_seconds);
+    assert_eq!(
+        parsed.total_duration_seconds,
+        original.total_duration_seconds
+    );
 
     // Verify segment types (MRC uses Warmup/Cooldown for ramps, SteadyState for constant)
     assert_eq!(parsed.segments[0].segment_type, SegmentType::Warmup);

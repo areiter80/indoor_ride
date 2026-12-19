@@ -24,19 +24,19 @@ impl HudQualityColors {
     fn for_state(needs_attention: bool, is_degraded: bool) -> Self {
         if needs_attention {
             Self {
-                indicator: Color32::from_rgb(234, 67, 53),     // Red
+                indicator: Color32::from_rgb(234, 67, 53), // Red
                 background: Color32::from_rgba_unmultiplied(234, 67, 53, 30),
                 text: Color32::from_rgb(255, 150, 140),
             }
         } else if is_degraded {
             Self {
-                indicator: Color32::from_rgb(251, 188, 4),     // Yellow/amber
+                indicator: Color32::from_rgb(251, 188, 4), // Yellow/amber
                 background: Color32::from_rgba_unmultiplied(251, 188, 4, 25),
                 text: Color32::from_rgb(255, 210, 100),
             }
         } else {
             Self {
-                indicator: Color32::from_rgb(52, 168, 83),     // Green
+                indicator: Color32::from_rgb(52, 168, 83), // Green
                 background: Color32::from_rgba_unmultiplied(52, 168, 83, 20),
                 text: Color32::from_rgb(160, 220, 170),
             }
@@ -46,10 +46,10 @@ impl HudQualityColors {
     /// Get color for a specific quality level.
     fn for_level(level: QualityLevel) -> Color32 {
         match level {
-            QualityLevel::Excellent => Color32::from_rgb(52, 168, 83),     // Green
-            QualityLevel::Good => Color32::from_rgb(102, 187, 106),        // Light green
-            QualityLevel::Fair => Color32::from_rgb(251, 188, 4),          // Yellow/amber
-            QualityLevel::Poor => Color32::from_rgb(234, 67, 53),          // Red
+            QualityLevel::Excellent => Color32::from_rgb(52, 168, 83), // Green
+            QualityLevel::Good => Color32::from_rgb(102, 187, 106),    // Light green
+            QualityLevel::Fair => Color32::from_rgb(251, 188, 4),      // Yellow/amber
+            QualityLevel::Poor => Color32::from_rgb(234, 67, 53),      // Red
         }
     }
 }
@@ -131,7 +131,8 @@ impl HudConnectionState {
 
         for stat in stats {
             // Track worst quality
-            let is_worse = state.worst_level
+            let is_worse = state
+                .worst_level
                 .map(|current| stat.level < current)
                 .unwrap_or(true);
 
@@ -276,7 +277,14 @@ impl HudConnectionQualityIndicator {
         let (rect, response) = ui.allocate_exact_size(widget_size, Sense::hover());
 
         if ui.is_rect_visible(rect) {
-            self.draw_indicator(ui, rect, signal_bars, &colors, show_warning_flash, needs_attention);
+            self.draw_indicator(
+                ui,
+                rect,
+                signal_bars,
+                &colors,
+                show_warning_flash,
+                needs_attention,
+            );
         }
 
         // Show tooltip on hover
@@ -323,7 +331,12 @@ impl HudConnectionQualityIndicator {
             } else {
                 Color32::from_rgba_unmultiplied(234, 67, 53, 100)
             };
-            painter.rect_stroke(rect, 4.0, Stroke::new(1.0, border_color));
+            painter.rect_stroke(
+                rect,
+                4.0,
+                Stroke::new(1.0_f32, border_color),
+                egui::StrokeKind::Middle,
+            );
         }
 
         // Draw signal bars on the left
@@ -332,9 +345,9 @@ impl HudConnectionQualityIndicator {
         let bars_bottom_y = rect.max.y - 5.0;
         let max_bar_height = self.config.height - 10.0;
 
-        for i in 0..4 {
+        for (i, &bar_height_ratio) in bar_heights.iter().enumerate() {
             let is_active = (i as u8) < signal_bars;
-            let bar_height = bar_heights[i] * max_bar_height;
+            let bar_height = bar_height_ratio * max_bar_height;
             let bar_x = bars_start_x + (self.config.bar_width + self.config.bar_spacing) * i as f32;
             let bar_y = bars_bottom_y - bar_height;
 
@@ -426,7 +439,11 @@ impl HudConnectionQualityIndicator {
                     ui.label(RichText::new(name).small());
 
                     // Quality level
-                    ui.label(RichText::new(format!("({})", stat.level)).color(level_color).small());
+                    ui.label(
+                        RichText::new(format!("({})", stat.level))
+                            .color(level_color)
+                            .small(),
+                    );
                 });
             }
         }
@@ -527,7 +544,11 @@ impl InlineHudSensorStatus {
         ui.horizontal(|ui| {
             // Warning icon for poor connections
             if needs_attention && show_flash {
-                ui.label(RichText::new("!").color(Color32::from_rgb(234, 67, 53)).size(12.0));
+                ui.label(
+                    RichText::new("!")
+                        .color(Color32::from_rgb(234, 67, 53))
+                        .size(12.0),
+                );
             }
 
             // Signal bars
@@ -560,8 +581,8 @@ fn format_signal_bars(bars: u8) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
     use crate::sensors::quality::QualityMetrics;
+    use std::time::Duration;
 
     fn make_stats(device_id: &str, level: QualityLevel, score: u8) -> QualityStats {
         QualityStats {

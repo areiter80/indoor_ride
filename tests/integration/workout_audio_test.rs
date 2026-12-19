@@ -16,7 +16,6 @@ use std::sync::{Arc, Mutex};
 // ============================================================================
 
 /// Mock alert manager that captures triggered alerts for verification.
-#[derive(Debug)]
 struct MockAlertManager {
     /// Captured alerts: (AlertType, AlertContext, generated message)
     triggered_alerts: Mutex<Vec<(AlertType, AlertContext, String)>>,
@@ -106,23 +105,184 @@ impl AlertManager for MockAlertManager {
     }
 }
 
+/// Audio engine that plays nothing; the bridge's countdown tones go nowhere.
+struct SilentAudioEngine {
+    event_tx: tokio::sync::broadcast::Sender<rustride::audio::AudioEvent>,
+}
+
+impl SilentAudioEngine {
+    fn new() -> Self {
+        let (event_tx, _) = tokio::sync::broadcast::channel(16);
+        Self { event_tx }
+    }
+}
+
+impl rustride::audio::AudioEngine for SilentAudioEngine {
+    fn initialize(&self) -> Result<(), rustride::audio::AudioError> {
+        Ok(())
+    }
+
+    async fn play_sound(&self, _name: &str) -> Result<(), rustride::audio::AudioError> {
+        Ok(())
+    }
+
+    async fn speak(&self, _text: &str) -> Result<(), rustride::audio::AudioError> {
+        Ok(())
+    }
+
+    async fn play_tone(
+        &self,
+        _frequency_hz: u32,
+        _duration_ms: u32,
+    ) -> Result<(), rustride::audio::AudioError> {
+        Ok(())
+    }
+
+    fn set_volume(&self, _volume: u8) {}
+
+    fn get_volume(&self) -> u8 {
+        100
+    }
+
+    fn queue(&self, _item: rustride::audio::AudioItem) {}
+
+    fn is_playing(&self) -> bool {
+        false
+    }
+
+    fn stop(&self) {}
+
+    fn subscribe_events(&self) -> tokio::sync::broadcast::Receiver<rustride::audio::AudioEvent> {
+        self.event_tx.subscribe()
+    }
+
+    async fn play_sound_with_category(
+        &self,
+        name: &str,
+        _category: rustride::audio::AudioCategory,
+    ) -> Result<(), rustride::audio::AudioError> {
+        self.play_sound(name).await
+    }
+
+    async fn play_tone_with_category(
+        &self,
+        frequency_hz: u32,
+        duration_ms: u32,
+        _category: rustride::audio::AudioCategory,
+    ) -> Result<(), rustride::audio::AudioError> {
+        self.play_tone(frequency_hz, duration_ms).await
+    }
+
+    fn set_category_volume(&self, _category: rustride::audio::AudioCategory, _volume: u8) {}
+
+    fn get_category_volume(&self, _category: rustride::audio::AudioCategory) -> u8 {
+        self.get_volume()
+    }
+
+    fn mute(&self) {}
+
+    fn unmute(&self) {}
+
+    fn toggle_mute(&self) -> bool {
+        false
+    }
+
+    fn is_muted(&self) -> bool {
+        false
+    }
+
+    fn mute_category(&self, _category: rustride::audio::AudioCategory) {}
+
+    fn unmute_category(&self, _category: rustride::audio::AudioCategory) {}
+
+    fn toggle_category_mute(&self, _category: rustride::audio::AudioCategory) -> bool {
+        false
+    }
+
+    fn is_category_muted(&self, _category: rustride::audio::AudioCategory) -> bool {
+        false
+    }
+
+    fn get_mute_state(&self) -> rustride::audio::MuteState {
+        rustride::audio::MuteState::default()
+    }
+
+    fn get_device_status(&self) -> rustride::audio::AudioDeviceStatus {
+        rustride::audio::AudioDeviceStatus::default()
+    }
+
+    fn get_platform(&self) -> rustride::audio::Platform {
+        rustride::audio::Platform::detect()
+    }
+
+    fn is_device_available(&self) -> bool {
+        true
+    }
+
+    fn try_device_recovery(&self) -> bool {
+        true
+    }
+
+    fn reset_device_recovery(&self) {}
+
+    fn get_hot_plug_config(&self) -> rustride::audio::HotPlugConfig {
+        rustride::audio::HotPlugConfig::default()
+    }
+
+    fn set_hot_plug_config(&self, _config: rustride::audio::HotPlugConfig) {}
+
+    fn get_troubleshooting_hints(&self) -> Vec<&'static str> {
+        Vec::new()
+    }
+
+    fn get_timing_config(&self) -> rustride::audio::AudioTimingConfig {
+        rustride::audio::AudioTimingConfig::default()
+    }
+
+    fn set_timing_config(&self, _config: rustride::audio::AudioTimingConfig) {}
+
+    fn get_queue_stats(&self) -> rustride::audio::QueueStats {
+        rustride::audio::QueueStats::default()
+    }
+
+    fn reset_queue_stats(&self) {}
+
+    fn cleanup_expired(&self) -> usize {
+        0
+    }
+
+    fn queue_size(&self) -> usize {
+        0
+    }
+}
+
 // ============================================================================
 // Helper Functions
 // ============================================================================
 
 /// Create a default workout audio bridge with the mock alert manager.
-fn create_bridge() -> (WorkoutAudioBridge<MockAlertManager>, Arc<MockAlertManager>) {
+fn create_bridge() -> (
+    WorkoutAudioBridge<MockAlertManager, SilentAudioEngine>,
+    Arc<MockAlertManager>,
+) {
     let alert_manager = Arc::new(MockAlertManager::new());
-    let bridge = WorkoutAudioBridge::new(alert_manager.clone());
+    let bridge = WorkoutAudioBridge::new(alert_manager.clone(), Arc::new(SilentAudioEngine::new()));
     (bridge, alert_manager)
 }
 
 /// Create a bridge with custom configuration.
 fn create_bridge_with_config(
     config: WorkoutAudioBridgeConfig,
-) -> (WorkoutAudioBridge<MockAlertManager>, Arc<MockAlertManager>) {
+) -> (
+    WorkoutAudioBridge<MockAlertManager, SilentAudioEngine>,
+    Arc<MockAlertManager>,
+) {
     let alert_manager = Arc::new(MockAlertManager::new());
-    let bridge = WorkoutAudioBridge::with_config(alert_manager.clone(), config);
+    let bridge = WorkoutAudioBridge::with_config(
+        alert_manager.clone(),
+        Arc::new(SilentAudioEngine::new()),
+        config,
+    );
     (bridge, alert_manager)
 }
 
@@ -353,7 +513,12 @@ async fn test_recovery_interval_falls_back_when_disabled() {
 
 #[tokio::test]
 async fn test_countdown_announcements() {
-    let (bridge, alert_manager) = create_bridge();
+    // Defaults only voice 10s and 5s; enable voice on every threshold to check formats.
+    let config = WorkoutAudioBridgeConfig {
+        countdown_voice_thresholds: vec![10, 5, 3, 2, 1],
+        ..WorkoutAudioBridgeConfig::default()
+    };
+    let (bridge, alert_manager) = create_bridge_with_config(config);
 
     // Test all standard countdown thresholds: 10, 5, 3, 2, 1
     let thresholds = [10, 5, 3, 2, 1];
@@ -373,7 +538,7 @@ async fn test_countdown_announcements() {
         // Verify countdown message format
         let message = &alerts[0].2;
         match seconds {
-            1 | 2 | 3 => {
+            1..=3 => {
                 // Short form for urgency
                 assert_eq!(
                     message,
@@ -652,6 +817,7 @@ async fn test_complete_workout_sequence() {
         announce_trainer_status: true,
         announce_recovery_intervals: true,
         announce_motivational_messages: false, // Keep simple for testing
+        ..WorkoutAudioBridgeConfig::default()
     };
     let (bridge, alert_manager) = create_bridge_with_config(config);
 
@@ -711,27 +877,25 @@ async fn test_complete_workout_sequence() {
 
     let alert_types = alert_manager.get_alert_types();
 
-    // Verify the sequence of alerts
-    assert_eq!(alert_types.len(), 12);
+    // Verify the sequence of alerts (countdown voice only at 10s and 5s by default)
+    assert_eq!(alert_types.len(), 9);
     assert_eq!(alert_types[0], AlertType::WorkoutStart);
     assert_eq!(alert_types[1], AlertType::IntervalChange); // Warmup
     assert_eq!(alert_types[2], AlertType::IntervalCountdown); // 10s
     assert_eq!(alert_types[3], AlertType::IntervalCountdown); // 5s
-    assert_eq!(alert_types[4], AlertType::IntervalCountdown); // 3s
-    assert_eq!(alert_types[5], AlertType::IntervalCountdown); // 2s
-    assert_eq!(alert_types[6], AlertType::IntervalCountdown); // 1s
-    assert_eq!(alert_types[7], AlertType::IntervalChange); // VO2 Max
-    assert_eq!(alert_types[8], AlertType::RidePaused);
-    assert_eq!(alert_types[9], AlertType::RideResumed);
-    assert_eq!(alert_types[10], AlertType::RecoveryStart);
-    assert_eq!(alert_types[11], AlertType::WorkoutComplete);
+                                                              // 3s, 2s, 1s are tone-only (no voice alert)
+    assert_eq!(alert_types[4], AlertType::IntervalChange); // VO2 Max
+    assert_eq!(alert_types[5], AlertType::RidePaused);
+    assert_eq!(alert_types[6], AlertType::RideResumed);
+    assert_eq!(alert_types[7], AlertType::RecoveryStart);
+    assert_eq!(alert_types[8], AlertType::WorkoutComplete);
 
     // Verify some key messages
     let messages = alert_manager.get_messages();
     assert!(messages[1].contains("Warmup interval"));
-    assert!(messages[7].contains("VO2 Max interval"));
-    assert!(messages[7].contains("350 watts"));
-    assert!(messages[7].contains("1 minutes"));
+    assert!(messages[4].contains("VO2 Max interval"));
+    assert!(messages[4].contains("350 watts"));
+    assert!(messages[4].contains("1 minutes"));
 }
 
 // ============================================================================
@@ -747,6 +911,7 @@ async fn test_all_announcements_disabled() {
         announce_trainer_status: false,
         announce_recovery_intervals: false,
         announce_motivational_messages: false,
+        ..WorkoutAudioBridgeConfig::default()
     };
     let (bridge, alert_manager) = create_bridge_with_config(config);
 
@@ -941,7 +1106,15 @@ async fn test_very_high_power() {
 
 #[tokio::test]
 async fn test_concurrent_events() {
-    let (bridge, alert_manager) = create_bridge();
+    // Make every second 1..=10 a voiced countdown threshold so each event alerts.
+    let all: Vec<u32> = (1..=10).collect();
+    let config = WorkoutAudioBridgeConfig {
+        countdown_thresholds: all.clone(),
+        countdown_voice_thresholds: all,
+        countdown_sounds_enabled: false,
+        ..WorkoutAudioBridgeConfig::default()
+    };
+    let (bridge, alert_manager) = create_bridge_with_config(config);
 
     // Process many events in sequence
     let mut events = Vec::new();
@@ -993,14 +1166,14 @@ async fn test_countdown_context_data() {
     let (bridge, alert_manager) = create_bridge();
 
     let event = WorkoutEvent::IntervalCountdown {
-        seconds_remaining: 7,
+        seconds_remaining: 5, // a voiced threshold
     };
     bridge.process_event(&event).await;
 
     let alerts = alert_manager.get_triggered_alerts();
     match &alerts[0].1.data {
         AlertData::Countdown { seconds_remaining } => {
-            assert_eq!(*seconds_remaining, 7);
+            assert_eq!(*seconds_remaining, 5);
         }
         _ => panic!("Expected Countdown data"),
     }

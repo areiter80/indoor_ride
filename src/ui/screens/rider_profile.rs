@@ -17,9 +17,10 @@ use crate::social::export::{
 use crate::social::types::{Badge, RiderProfile};
 
 /// T020: Status of a profile export/import operation.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub enum ProfileOperationStatus {
     /// No operation in progress.
+    #[default]
     Idle,
     /// Export is in progress.
     Exporting,
@@ -46,12 +47,6 @@ pub enum ProfileOperationStatus {
         /// When the error was shown (for auto-dismiss).
         shown_at: Instant,
     },
-}
-
-impl Default for ProfileOperationStatus {
-    fn default() -> Self {
-        Self::Idle
-    }
 }
 
 /// T020: Duration to show success/error messages before auto-dismiss (5 seconds).
@@ -524,7 +519,7 @@ impl RiderProfileScreen {
                 ui.painter().circle_stroke(
                     rect.center(),
                     level_size / 2.0 - 4.0,
-                    egui::Stroke::new(6.0, Color32::from_rgb(60, 60, 70)),
+                    egui::Stroke::new(6.0_f32, Color32::from_rgb(60, 60, 70)),
                 );
 
                 // Draw progress arc
@@ -546,7 +541,7 @@ impl RiderProfileScreen {
                         let p2 = center + Vec2::new(a2.cos(), a2.sin()) * radius;
                         ui.painter().line_segment(
                             [p1, p2],
-                            egui::Stroke::new(6.0, Color32::from_rgb(76, 175, 80)),
+                            egui::Stroke::new(6.0_f32, Color32::from_rgb(76, 175, 80)),
                         );
                     }
                 }
@@ -748,8 +743,7 @@ impl RiderProfileScreen {
 
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let import_btn = ui.add(
-                                egui::Button::new("Import")
-                                    .fill(Color32::from_rgb(66, 133, 244)),
+                                egui::Button::new("Import").fill(Color32::from_rgb(66, 133, 244)),
                             );
                             if import_btn.clicked() {
                                 if let Some(dialog) = self.import_conflict_dialog.take() {
@@ -887,7 +881,12 @@ impl RiderProfileScreen {
 
             ProfileOperationStatus::ExportSuccess { path, shown_at } => {
                 let remaining = STATUS_DISPLAY_DURATION_SECS - shown_at.elapsed().as_secs_f32();
-                self.render_success_toast(ui, "Profile exported successfully!", Some(path), remaining);
+                self.render_success_toast(
+                    ui,
+                    "Profile exported successfully!",
+                    Some(path),
+                    remaining,
+                );
             }
 
             ProfileOperationStatus::ImportSuccess { summary, shown_at } => {
@@ -923,7 +922,13 @@ impl RiderProfileScreen {
     }
 
     /// T020: Render a success toast with optional path and dismiss progress.
-    fn render_success_toast(&self, ui: &mut Ui, message: &str, path: Option<&str>, remaining_secs: f32) {
+    fn render_success_toast(
+        &self,
+        ui: &mut Ui,
+        message: &str,
+        path: Option<&str>,
+        remaining_secs: f32,
+    ) {
         egui::Frame::new()
             .fill(Color32::from_rgba_unmultiplied(46, 125, 50, 230)) // Green
             .inner_margin(12.0)
@@ -955,7 +960,8 @@ impl RiderProfileScreen {
                         egui::Pos2::new(bar_rect.min.x, bar_rect.min.y),
                         Vec2::new(bar_rect.width(), bar_height),
                     );
-                    ui.painter().rect_filled(bar_rect, 1.5, Color32::from_rgb(100, 160, 100));
+                    ui.painter()
+                        .rect_filled(bar_rect, 1.5, Color32::from_rgb(100, 160, 100));
                     let filled_rect = egui::Rect::from_min_size(
                         bar_rect.min,
                         Vec2::new(bar_rect.width() * progress, bar_height),
@@ -992,7 +998,8 @@ impl RiderProfileScreen {
                         egui::Pos2::new(bar_rect.min.x, bar_rect.min.y),
                         Vec2::new(bar_rect.width(), bar_height),
                     );
-                    ui.painter().rect_filled(bar_rect, 1.5, Color32::from_rgb(160, 80, 80));
+                    ui.painter()
+                        .rect_filled(bar_rect, 1.5, Color32::from_rgb(160, 80, 80));
                     let filled_rect = egui::Rect::from_min_size(
                         bar_rect.min,
                         Vec2::new(bar_rect.width() * progress, bar_height),
@@ -1012,7 +1019,11 @@ fn format_import_summary(result: &ProfileImportResult) -> String {
         parts.push(format!(
             "Imported {} FTP record{}",
             result.ftp_entries_imported,
-            if result.ftp_entries_imported == 1 { "" } else { "s" }
+            if result.ftp_entries_imported == 1 {
+                ""
+            } else {
+                "s"
+            }
         ));
     }
 
@@ -1020,7 +1031,11 @@ fn format_import_summary(result: &ProfileImportResult) -> String {
         parts.push(format!(
             "skipped {} duplicate{}",
             result.ftp_entries_skipped,
-            if result.ftp_entries_skipped == 1 { "" } else { "s" }
+            if result.ftp_entries_skipped == 1 {
+                ""
+            } else {
+                "s"
+            }
         ));
     }
 
@@ -1051,11 +1066,12 @@ fn format_export_error(error: &ProfileExportError) -> String {
         ProfileExportError::ParseError(msg) => {
             format!("Failed to parse file: {}", msg)
         }
-        ProfileExportError::ProfileNotFound => {
-            "No profile found to export".to_string()
-        }
+        ProfileExportError::ProfileNotFound(_) => "No profile found to export".to_string(),
         ProfileExportError::InvalidVersion { expected, found } => {
-            format!("Incompatible version: expected {}, found {}", expected, found)
+            format!(
+                "Incompatible version: expected {}, found {}",
+                expected, found
+            )
         }
         ProfileExportError::IoError(msg) => {
             format!("File error: {}", msg)
@@ -1076,7 +1092,10 @@ mod tests {
     #[test]
     fn test_rider_profile_screen_new() {
         let screen = RiderProfileScreen::new();
-        assert!(matches!(screen.operation_status, ProfileOperationStatus::Idle));
+        assert!(matches!(
+            screen.operation_status,
+            ProfileOperationStatus::Idle
+        ));
         assert!(!screen.is_operation_in_progress());
     }
 
@@ -1084,7 +1103,10 @@ mod tests {
     fn test_start_export() {
         let mut screen = RiderProfileScreen::new();
         screen.start_export();
-        assert!(matches!(screen.operation_status, ProfileOperationStatus::Exporting));
+        assert!(matches!(
+            screen.operation_status,
+            ProfileOperationStatus::Exporting
+        ));
         assert!(screen.is_operation_in_progress());
     }
 
@@ -1092,7 +1114,10 @@ mod tests {
     fn test_start_import() {
         let mut screen = RiderProfileScreen::new();
         screen.start_import();
-        assert!(matches!(screen.operation_status, ProfileOperationStatus::Importing));
+        assert!(matches!(
+            screen.operation_status,
+            ProfileOperationStatus::Importing
+        ));
         assert!(screen.is_operation_in_progress());
     }
 
@@ -1130,7 +1155,7 @@ mod tests {
     #[test]
     fn test_show_error() {
         let mut screen = RiderProfileScreen::new();
-        let error = ProfileExportError::ProfileNotFound;
+        let error = ProfileExportError::ProfileNotFound(uuid::Uuid::nil());
         screen.show_error(&error);
 
         match &screen.operation_status {
@@ -1148,7 +1173,10 @@ mod tests {
         assert!(screen.is_operation_in_progress());
 
         screen.clear_status();
-        assert!(matches!(screen.operation_status, ProfileOperationStatus::Idle));
+        assert!(matches!(
+            screen.operation_status,
+            ProfileOperationStatus::Idle
+        ));
         assert!(!screen.is_operation_in_progress());
     }
 

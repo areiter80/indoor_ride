@@ -143,6 +143,7 @@ pub struct DefaultHidDeviceManager {
 
 /// Information needed to reconnect a device
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 struct DeviceReconnectInfo {
     vendor_id: u16,
     product_id: u16,
@@ -199,7 +200,10 @@ impl DefaultHidDeviceManager {
     pub fn untrack_for_reconnect(&self, device: &HidDevice) {
         if let Ok(mut targets) = self.auto_reconnect_targets.lock() {
             targets.remove(&device.identity_key());
-            tracing::debug!("Device {} removed from auto-reconnect tracking", device.identity_key());
+            tracing::debug!(
+                "Device {} removed from auto-reconnect tracking",
+                device.identity_key()
+            );
         }
     }
 
@@ -236,19 +240,13 @@ impl HidDeviceManager for DefaultHidDeviceManager {
             // Check if this is a known/supported device
             if let Some(known) = find_known_device(vendor_id, product_id) {
                 // Get the serial number if available
-                let serial_number = device_info
-                    .serial_number()
-                    .map(|s| s.to_string());
+                let serial_number = device_info.serial_number().map(|s| s.to_string());
 
                 // Get the device path for later opening
                 let device_path = device_info.path().to_string_lossy().to_string();
 
                 // Create the HID device struct
-                let mut device = HidDevice::new(
-                    vendor_id,
-                    product_id,
-                    known.name.to_string(),
-                );
+                let mut device = HidDevice::new(vendor_id, product_id, known.name.to_string());
                 device.serial_number = serial_number;
                 device.device_path = Some(device_path);
 
@@ -257,7 +255,8 @@ impl HidDeviceManager for DefaultHidDeviceManager {
                     known.name,
                     vendor_id,
                     product_id,
-                    device.serial_number
+                    device
+                        .serial_number
                         .as_ref()
                         .map(|s| format!(" SN:{}", s))
                         .unwrap_or_default()
@@ -354,23 +353,18 @@ impl HidDeviceManager for DefaultHidDeviceManager {
                         let product_id = device_info.product_id();
 
                         if let Some(known) = find_known_device(vendor_id, product_id) {
-                            let serial_number = device_info
-                                .serial_number()
-                                .map(|s| s.to_string());
+                            let serial_number = device_info.serial_number().map(|s| s.to_string());
                             let device_path = device_info.path().to_string_lossy().to_string();
 
-                            let mut device = HidDevice::new(
-                                vendor_id,
-                                product_id,
-                                known.name.to_string(),
-                            );
+                            let mut device =
+                                HidDevice::new(vendor_id, product_id, known.name.to_string());
                             device.serial_number = serial_number;
                             device.device_path = Some(device_path);
 
                             // Check for duplicates within this scan
-                            let is_duplicate = found.iter().any(|d: &HidDevice| {
-                                d.identity_key() == device.identity_key()
-                            });
+                            let is_duplicate = found
+                                .iter()
+                                .any(|d: &HidDevice| d.identity_key() == device.identity_key());
 
                             if !is_duplicate {
                                 found.push(device);
@@ -390,10 +384,8 @@ impl HidDeviceManager for DefaultHidDeviceManager {
                 };
 
                 // Build a set of current identity keys
-                let current_keys: HashSet<String> = scanned_devices
-                    .iter()
-                    .map(|d| d.identity_key())
-                    .collect();
+                let current_keys: HashSet<String> =
+                    scanned_devices.iter().map(|d| d.identity_key()).collect();
 
                 // Detect disconnected devices (in known_device_keys but not in current scan)
                 let disconnected: Vec<(String, Uuid)> = known_device_keys
@@ -415,7 +407,9 @@ impl HidDeviceManager for DefaultHidDeviceManager {
                     };
 
                     if was_open {
-                        tracing::debug!("Closed handle for disconnected device, will attempt auto-reconnect");
+                        tracing::debug!(
+                            "Closed handle for disconnected device, will attempt auto-reconnect"
+                        );
                         // Note: device is already in auto_reconnect_targets if it was opened via open_device()
                     }
 
@@ -490,7 +484,10 @@ impl HidDeviceManager for DefaultHidDeviceManager {
                                 // Wait for the configured delay
                                 tokio::time::sleep(Duration::from_millis(reconnect_delay_ms)).await;
 
-                                tracing::info!("Attempting auto-reconnect for device: {}", device_name);
+                                tracing::info!(
+                                    "Attempting auto-reconnect for device: {}",
+                                    device_name
+                                );
 
                                 // Try to open the device
                                 let open_result = tokio::task::spawn_blocking(move || {
@@ -498,7 +495,8 @@ impl HidDeviceManager for DefaultHidDeviceManager {
                                         Ok(api) => api,
                                         Err(e) => {
                                             return Err(HidError::HidApiError(format!(
-                                                "Failed to initialize HID API: {}", e
+                                                "Failed to initialize HID API: {}",
+                                                e
                                             )));
                                         }
                                     };
@@ -509,13 +507,15 @@ impl HidDeviceManager for DefaultHidDeviceManager {
                                             Ok(p) => p,
                                             Err(e) => {
                                                 return Err(HidError::OpenFailed(format!(
-                                                    "Invalid device path: {}", e
+                                                    "Invalid device path: {}",
+                                                    e
                                                 )));
                                             }
                                         };
                                         api.open_path(&c_path).map_err(|e| {
                                             HidError::OpenFailed(format!(
-                                                "Failed to open device by path: {}", e
+                                                "Failed to open device by path: {}",
+                                                e
                                             ))
                                         })?
                                     } else {
@@ -540,23 +540,37 @@ impl HidDeviceManager for DefaultHidDeviceManager {
 
                                         // Update device status
                                         if let Ok(mut device_list) = devices_clone.try_write() {
-                                            if let Some(dev) = device_list.iter_mut().find(|d| d.id == device_id) {
+                                            if let Some(dev) =
+                                                device_list.iter_mut().find(|d| d.id == device_id)
+                                            {
                                                 dev.status = HidDeviceStatus::Open;
                                             }
                                         }
 
-                                        tracing::info!("Successfully auto-reconnected device: {}", device_name);
-                                        let _ = event_tx_clone.send(HidDeviceEvent::DeviceReconnected(device_id));
+                                        tracing::info!(
+                                            "Successfully auto-reconnected device: {}",
+                                            device_name
+                                        );
+                                        let _ = event_tx_clone
+                                            .send(HidDeviceEvent::DeviceReconnected(device_id));
                                     }
                                     Ok(Err(e)) => {
-                                        tracing::error!("Auto-reconnect failed for {}: {}", device_name, e);
+                                        tracing::error!(
+                                            "Auto-reconnect failed for {}: {}",
+                                            device_name,
+                                            e
+                                        );
                                         let _ = event_tx_clone.send(HidDeviceEvent::Error {
                                             device_id: Some(device_id),
                                             error: format!("Auto-reconnect failed: {}", e),
                                         });
                                     }
                                     Err(e) => {
-                                        tracing::error!("Auto-reconnect task failed for {}: {}", device_name, e);
+                                        tracing::error!(
+                                            "Auto-reconnect task failed for {}: {}",
+                                            device_name,
+                                            e
+                                        );
                                         let _ = event_tx_clone.send(HidDeviceEvent::Error {
                                             device_id: Some(device_id),
                                             error: format!("Auto-reconnect task failed: {}", e),
@@ -622,8 +636,12 @@ impl HidDeviceManager for DefaultHidDeviceManager {
             )
         };
 
-        tracing::info!("Opening HID device: {} (VID:{:04X} PID:{:04X})",
-            device_name, vendor_id, product_id);
+        tracing::info!(
+            "Opening HID device: {} (VID:{:04X} PID:{:04X})",
+            device_name,
+            vendor_id,
+            product_id
+        );
 
         // Open the device using hidapi
         let device_id_copy = *device_id;
@@ -637,9 +655,8 @@ impl HidDeviceManager for DefaultHidDeviceManager {
 
             // Try to open by path first (more specific), fall back to VID/PID
             let handle = if let Some(path) = device_path {
-                let c_path = CString::new(path.clone()).map_err(|e| {
-                    HidError::OpenFailed(format!("Invalid device path: {}", e))
-                })?;
+                let c_path = CString::new(path.clone())
+                    .map_err(|e| HidError::OpenFailed(format!("Invalid device path: {}", e)))?;
                 api.open_path(&c_path).map_err(|e| {
                     HidError::OpenFailed(format!(
                         "Failed to open device by path '{}': {}. \

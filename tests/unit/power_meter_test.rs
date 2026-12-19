@@ -3,11 +3,11 @@
 //! Tests the detection of expected power meters and the generation of
 //! wake-up hints when power meters are not found during discovery.
 
-use rust_ride::sensors::power_meter::{
-    ExpectedPowerMeter, PowerMeterWakeUpConfig, PowerMeterWakeUpDetector, WakeUpHint,
-    WakeUpHintType, is_power_protocol, provides_power_data,
+use rustride::sensors::power_meter::{
+    is_power_protocol, provides_power_data, ExpectedPowerMeter, PowerMeterWakeUpConfig,
+    PowerMeterWakeUpDetector, WakeUpHint, WakeUpHintType,
 };
-use rust_ride::sensors::types::{DiscoveredSensor, Protocol, SensorType};
+use rustride::sensors::types::{DiscoveredSensor, Protocol, SensorType};
 use std::time::{Duration, Instant};
 
 // ============================================================================
@@ -98,7 +98,7 @@ fn test_wake_up_hint_messages() {
         Protocol::BleCyclingPower,
         WakeUpHintType::MoveSensor,
     );
-    assert!(hint3.message().to_lowercase().contains("move"));
+    assert!(hint3.message().to_lowercase().contains("moving"));
 
     // ExtendedSearch
     let hint4 = WakeUpHint::new(
@@ -449,11 +449,7 @@ fn test_detector_missing_detection() {
         Protocol::BleCyclingPower,
     );
 
-    detector.register_expected(
-        "pm2".to_string(),
-        "Quarq".to_string(),
-        Protocol::AntPower,
-    );
+    detector.register_expected("pm2".to_string(), "Quarq".to_string(), Protocol::AntPower);
 
     detector.start_discovery();
 
@@ -548,11 +544,7 @@ fn test_detection_result_partial() {
         "Stages".to_string(),
         Protocol::BleCyclingPower,
     );
-    detector.register_expected(
-        "pm2".to_string(),
-        "Quarq".to_string(),
-        Protocol::AntPower,
-    );
+    detector.register_expected("pm2".to_string(), "Quarq".to_string(), Protocol::AntPower);
 
     detector.start_discovery();
     detector.record_discovered(&make_power_meter("Stages", "pm1"));

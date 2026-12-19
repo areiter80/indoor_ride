@@ -330,16 +330,14 @@ fn test_multiple_device_mappings() {
 mod action_integration_tests {
     use super::*;
     use rustride::audio::{AudioEngine, AudioError, AudioEvent, AudioItem};
-    use rustride::hid::actions::{ActionContext, ActionError, ActionExecutor, ActionResult};
-    use rustride::hid::executor::{
-        AppContext, DefaultActionExecutor, ExecutorEvent, LapMarker, NavigationTarget,
-    };
+    use rustride::hid::actions::{ActionError, ActionExecutor};
+    use rustride::hid::executor::{DefaultActionExecutor, ExecutorEvent, NavigationTarget};
     use rustride::integrations::mqtt::{FanController, FanProfile, FanState, MqttError};
     use rustride::recording::recorder::RideRecorder;
-    use rustride::recording::types::RecorderConfig;
+
     use rustride::workouts::engine::WorkoutEngine;
     use rustride::workouts::types::{
-        PowerTarget, SegmentType, Workout, WorkoutSegment, WorkoutStatus,
+        CadenceTarget, PowerTarget, SegmentType, Workout, WorkoutSegment, WorkoutStatus,
     };
     use std::collections::HashMap;
     use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -378,6 +376,105 @@ mod action_integration_tests {
     }
 
     impl AudioEngine for MockAudioEngine {
+        async fn play_sound_with_category(
+            &self,
+            name: &str,
+            _category: rustride::audio::AudioCategory,
+        ) -> Result<(), AudioError> {
+            self.play_sound(name).await
+        }
+
+        async fn play_tone_with_category(
+            &self,
+            frequency_hz: u32,
+            duration_ms: u32,
+            _category: rustride::audio::AudioCategory,
+        ) -> Result<(), AudioError> {
+            self.play_tone(frequency_hz, duration_ms).await
+        }
+
+        fn set_category_volume(&self, _category: rustride::audio::AudioCategory, _volume: u8) {}
+
+        fn get_category_volume(&self, _category: rustride::audio::AudioCategory) -> u8 {
+            self.get_volume()
+        }
+
+        fn mute(&self) {}
+
+        fn unmute(&self) {}
+
+        fn toggle_mute(&self) -> bool {
+            false
+        }
+
+        fn is_muted(&self) -> bool {
+            false
+        }
+
+        fn mute_category(&self, _category: rustride::audio::AudioCategory) {}
+
+        fn unmute_category(&self, _category: rustride::audio::AudioCategory) {}
+
+        fn toggle_category_mute(&self, _category: rustride::audio::AudioCategory) -> bool {
+            false
+        }
+
+        fn is_category_muted(&self, _category: rustride::audio::AudioCategory) -> bool {
+            false
+        }
+
+        fn get_mute_state(&self) -> rustride::audio::MuteState {
+            rustride::audio::MuteState::default()
+        }
+
+        fn get_device_status(&self) -> rustride::audio::AudioDeviceStatus {
+            rustride::audio::AudioDeviceStatus::default()
+        }
+
+        fn get_platform(&self) -> rustride::audio::Platform {
+            rustride::audio::Platform::detect()
+        }
+
+        fn is_device_available(&self) -> bool {
+            true
+        }
+
+        fn try_device_recovery(&self) -> bool {
+            true
+        }
+
+        fn reset_device_recovery(&self) {}
+
+        fn get_hot_plug_config(&self) -> rustride::audio::HotPlugConfig {
+            rustride::audio::HotPlugConfig::default()
+        }
+
+        fn set_hot_plug_config(&self, _config: rustride::audio::HotPlugConfig) {}
+
+        fn get_troubleshooting_hints(&self) -> Vec<&'static str> {
+            Vec::new()
+        }
+
+        fn get_timing_config(&self) -> rustride::audio::AudioTimingConfig {
+            rustride::audio::AudioTimingConfig::default()
+        }
+
+        fn set_timing_config(&self, _config: rustride::audio::AudioTimingConfig) {}
+
+        fn get_queue_stats(&self) -> rustride::audio::QueueStats {
+            rustride::audio::QueueStats::default()
+        }
+
+        fn reset_queue_stats(&self) {}
+
+        fn cleanup_expired(&self) -> usize {
+            0
+        }
+
+        fn queue_size(&self) -> usize {
+            0
+        }
+
         fn initialize(&self) -> Result<(), AudioError> {
             self.initialized.store(true, Ordering::SeqCst);
             Ok(())
@@ -509,21 +606,30 @@ mod action_integration_tests {
                     segment_type: SegmentType::Warmup,
                     duration_seconds: 60,
                     power_target: PowerTarget::percent_ftp(50),
-                    cadence_target: Some(85),
+                    cadence_target: Some(CadenceTarget {
+                        min_rpm: 85,
+                        max_rpm: 85,
+                    }),
                     text_event: Some("Warmup".to_string()),
                 },
                 WorkoutSegment {
                     segment_type: SegmentType::SteadyState,
                     duration_seconds: 120,
                     power_target: PowerTarget::percent_ftp(75),
-                    cadence_target: Some(90),
+                    cadence_target: Some(CadenceTarget {
+                        min_rpm: 90,
+                        max_rpm: 90,
+                    }),
                     text_event: Some("Steady".to_string()),
                 },
                 WorkoutSegment {
-                    segment_type: SegmentType::Interval,
+                    segment_type: SegmentType::Intervals,
                     duration_seconds: 30,
                     power_target: PowerTarget::percent_ftp(120),
-                    cadence_target: Some(100),
+                    cadence_target: Some(CadenceTarget {
+                        min_rpm: 100,
+                        max_rpm: 100,
+                    }),
                     text_event: Some("Sprint!".to_string()),
                 },
             ],
@@ -705,29 +811,23 @@ mod action_integration_tests {
         executor.set_ride_paused(false);
 
         // Initial state: not paused
-        assert!(!executor.context.read().unwrap().ride_paused);
+        assert!(!executor.context().ride_paused);
 
         // Pause the ride
         let result = executor.execute(&ButtonAction::PauseResume).await;
         assert!(result.is_ok(), "Pause action should succeed");
-        assert!(
-            executor.context.read().unwrap().ride_paused,
-            "Ride should be paused"
-        );
+        assert!(executor.context().ride_paused, "Ride should be paused");
 
         // Resume the ride
         let result = executor.execute(&ButtonAction::PauseResume).await;
         assert!(result.is_ok(), "Resume action should succeed");
-        assert!(
-            !executor.context.read().unwrap().ride_paused,
-            "Ride should be resumed"
-        );
+        assert!(!executor.context().ride_paused, "Ride should be resumed");
     }
 
     /// Test that PauseResume also pauses/resumes the workout engine
     #[tokio::test]
     async fn test_pause_resume_affects_workout_engine() {
-        let (executor, audio, _fan, recorder, engine, _profile_id) = create_fully_wired_executor();
+        let (executor, _audio, _fan, recorder, engine, _profile_id) = create_fully_wired_executor();
 
         // Start a ride
         {
@@ -1026,7 +1126,7 @@ mod action_integration_tests {
     /// Test that volume actions clamp at boundaries
     #[tokio::test]
     async fn test_volume_clamped_at_boundaries() {
-        let (executor, audio) = create_executor_with_audio();
+        let (executor, _audio) = create_executor_with_audio();
 
         // Set volume near max
         for _ in 0..15 {
@@ -1057,6 +1157,7 @@ mod action_integration_tests {
     #[tokio::test]
     async fn test_fan_speed_up_calls_controller() {
         let (executor, fan, profile_id) = create_executor_with_fan();
+        executor.set_ride_active(true); // Fan speed actions are ride-only
 
         // Get initial speed
         let initial_speed = executor.get_fan_speed();
@@ -1079,7 +1180,7 @@ mod action_integration_tests {
     /// Test that FanToggle action toggles fan on/off
     #[tokio::test]
     async fn test_fan_toggle_calls_controller() {
-        let (executor, fan, profile_id) = create_executor_with_fan();
+        let (executor, fan, _profile_id) = create_executor_with_fan();
 
         // Initially fan is off
         assert!(!executor.is_fan_on(), "Fan should be off initially");
@@ -1114,6 +1215,7 @@ mod action_integration_tests {
     #[tokio::test]
     async fn test_fan_action_graceful_failure_on_mqtt_error() {
         let (executor, fan, _profile_id) = create_executor_with_fan();
+        executor.set_ride_active(true); // Fan speed actions are ride-only
 
         // Configure mock to fail
         fan.set_should_fail(true);
@@ -1236,7 +1338,7 @@ mod action_integration_tests {
     /// Test that executor works correctly with all mock subsystems
     #[tokio::test]
     async fn test_fully_mocked_executor_integration() {
-        let (executor, audio, fan, recorder, engine, profile_id) = create_fully_wired_executor();
+        let (executor, audio, fan, recorder, engine, _profile_id) = create_fully_wired_executor();
 
         // Start a ride
         {
@@ -1277,10 +1379,13 @@ mod action_integration_tests {
 
         // Verify all subsystems were called
         assert!(
-            audio.get_set_volume_calls().len() >= 1,
+            !audio.get_set_volume_calls().is_empty(),
             "Audio should be called"
         );
-        assert!(fan.get_set_speed_calls().len() >= 1, "Fan should be called");
+        assert!(
+            !fan.get_set_speed_calls().is_empty(),
+            "Fan should be called"
+        );
         {
             let rec = recorder.read().unwrap();
             assert!(rec.has_laps(), "Recorder should have laps");
@@ -1320,7 +1425,7 @@ mod action_integration_tests {
     /// Test end-to-end button press to action execution flow
     #[tokio::test]
     async fn test_end_to_end_button_to_action_flow() {
-        use rustride::hid::mapping::{ButtonActionEvent, RawButtonEvent};
+        use rustride::hid::mapping::RawButtonEvent;
         use std::time::Instant;
 
         // Create button input handler
@@ -1455,7 +1560,7 @@ mod reconnection_stress_tests {
     use super::*;
     use rustride::hid::{
         get_default_mappings, DefaultHidDeviceManager, HidConfig, HidDevice, HidDeviceEvent,
-        HidDeviceManager, HidDeviceStatus,
+        HidDeviceStatus,
     };
     use tokio::sync::broadcast;
 

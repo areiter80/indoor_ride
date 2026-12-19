@@ -313,7 +313,8 @@ async fn execute_quality(sensor_id: Option<String>) -> i32 {
                         print_sensor_quality(quality);
                     }
                     // Multiple sensor qualities
-                    else if let Some(qualities) = result.get("sensors").and_then(|v| v.as_array()) {
+                    else if let Some(qualities) = result.get("sensors").and_then(|v| v.as_array())
+                    {
                         println!("Sensor Connection Quality:");
                         println!("===========================");
                         if qualities.is_empty() {
@@ -331,10 +332,7 @@ async fn execute_quality(sensor_id: Option<String>) -> i32 {
                             println!("--------");
                             if let Some(poor) = summary.get("poor_count").and_then(|v| v.as_u64()) {
                                 if poor > 0 {
-                                    println!(
-                                        "  ⚠ {} sensor(s) with poor connection quality",
-                                        poor
-                                    );
+                                    println!("  ⚠ {} sensor(s) with poor connection quality", poor);
                                 }
                             }
                             if let Some(degraded) =
@@ -377,11 +375,20 @@ async fn execute_quality(sensor_id: Option<String>) -> i32 {
 
 /// Helper to print connection quality in human-readable format
 fn print_sensor_quality(quality: &serde_json::Value) {
-    let device_id = quality.get("device_id").and_then(|v| v.as_str()).unwrap_or("?");
-    let name = quality.get("name").and_then(|v| v.as_str()).unwrap_or("Unknown");
+    let device_id = quality
+        .get("device_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("?");
+    let name = quality
+        .get("name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("Unknown");
     let level = quality.get("level").and_then(|v| v.as_str()).unwrap_or("?");
     let score = quality.get("score").and_then(|v| v.as_u64()).unwrap_or(0);
-    let signal_bars = quality.get("signal_bars").and_then(|v| v.as_u64()).unwrap_or(0);
+    let signal_bars = quality
+        .get("signal_bars")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0);
 
     // Signal bars visualization
     let bars_display = match signal_bars {
@@ -401,7 +408,10 @@ fn print_sensor_quality(quality: &serde_json::Value) {
         _ => "?",
     };
 
-    println!("  {} {} [{}] - {} ({}%)", level_icon, name, device_id, level, score);
+    println!(
+        "  {} {} [{}] - {} ({}%)",
+        level_icon, name, device_id, level, score
+    );
     println!("    Signal: {} ({} bars)", bars_display, signal_bars);
 
     // Metrics
@@ -424,10 +434,22 @@ fn print_sensor_quality(quality: &serde_json::Value) {
 
     // Component scores
     if let Some(metrics) = quality.get("metrics") {
-        let rssi_score = metrics.get("rssi_score").and_then(|v| v.as_u64()).unwrap_or(0);
-        let rate_score = metrics.get("data_rate_score").and_then(|v| v.as_u64()).unwrap_or(0);
-        let loss_score = metrics.get("packet_loss_score").and_then(|v| v.as_u64()).unwrap_or(0);
-        let latency_score = metrics.get("latency_score").and_then(|v| v.as_u64()).unwrap_or(0);
+        let rssi_score = metrics
+            .get("rssi_score")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
+        let rate_score = metrics
+            .get("data_rate_score")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
+        let loss_score = metrics
+            .get("packet_loss_score")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
+        let latency_score = metrics
+            .get("latency_score")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
 
         println!(
             "    Scores: RSSI={}% Rate={}% Loss={}% Latency={}%",
@@ -459,12 +481,17 @@ async fn execute_reconnect(sensor_id: String, reset_backoff: bool) -> i32 {
                         );
                     }
                 } else if let Some(result) = &response.result {
-                    let status = result.get("status").and_then(|v| v.as_str()).unwrap_or("unknown");
+                    let status = result
+                        .get("status")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("unknown");
 
                     match status {
                         "reconnecting" => {
                             println!("Reconnecting to sensor: {}", sensor_id);
-                            if let Some(delay) = result.get("next_delay_secs").and_then(|v| v.as_f64()) {
+                            if let Some(delay) =
+                                result.get("next_delay_secs").and_then(|v| v.as_f64())
+                            {
                                 println!("  Next attempt delay: {:.1}s", delay);
                             }
                             if let Some(attempt) = result.get("attempt").and_then(|v| v.as_u64()) {
@@ -567,7 +594,12 @@ async fn execute_diagnostics(
                 } else if let Some(result) = &response.result {
                     // Single sensor diagnostics
                     if let Some(diag) = result.get("diagnostics") {
-                        print_sensor_diagnostics(diag, include_health, include_state, include_backoff);
+                        print_sensor_diagnostics(
+                            diag,
+                            include_health,
+                            include_state,
+                            include_backoff,
+                        );
                     }
                     // Multiple sensor diagnostics
                     else if let Some(sensors) = result.get("sensors").and_then(|v| v.as_array()) {
@@ -591,21 +623,34 @@ async fn execute_diagnostics(
                         if let Some(summary) = result.get("system") {
                             println!("System Summary:");
                             println!("---------------");
-                            if let Some(connected) = summary.get("connected_count").and_then(|v| v.as_u64()) {
+                            if let Some(connected) =
+                                summary.get("connected_count").and_then(|v| v.as_u64())
+                            {
                                 println!("  Connected sensors: {}", connected);
                             }
-                            if let Some(health_monitored) = summary.get("health_monitored_count").and_then(|v| v.as_u64()) {
+                            if let Some(health_monitored) = summary
+                                .get("health_monitored_count")
+                                .and_then(|v| v.as_u64())
+                            {
                                 println!("  Health monitored: {}", health_monitored);
                             }
-                            if let Some(quality_monitored) = summary.get("quality_monitored_count").and_then(|v| v.as_u64()) {
+                            if let Some(quality_monitored) = summary
+                                .get("quality_monitored_count")
+                                .and_then(|v| v.as_u64())
+                            {
                                 println!("  Quality monitored: {}", quality_monitored);
                             }
-                            if let Some(stale) = summary.get("stale_connections").and_then(|v| v.as_u64()) {
+                            if let Some(stale) =
+                                summary.get("stale_connections").and_then(|v| v.as_u64())
+                            {
                                 if stale > 0 {
                                     println!("  ⚠ Stale connections: {}", stale);
                                 }
                             }
-                            if let Some(exhausted) = summary.get("reconnection_exhausted").and_then(|v| v.as_u64()) {
+                            if let Some(exhausted) = summary
+                                .get("reconnection_exhausted")
+                                .and_then(|v| v.as_u64())
+                            {
                                 if exhausted > 0 {
                                     println!("  ⚠ Reconnection exhausted: {}", exhausted);
                                 }
@@ -645,11 +690,23 @@ fn print_sensor_diagnostics(
     include_state: bool,
     include_backoff: bool,
 ) {
-    let device_id = diag.get("device_id").and_then(|v| v.as_str()).unwrap_or("?");
-    let name = diag.get("name").and_then(|v| v.as_str()).unwrap_or("Unknown");
-    let sensor_type = diag.get("sensor_type").and_then(|v| v.as_str()).unwrap_or("?");
+    let device_id = diag
+        .get("device_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("?");
+    let name = diag
+        .get("name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("Unknown");
+    let sensor_type = diag
+        .get("sensor_type")
+        .and_then(|v| v.as_str())
+        .unwrap_or("?");
     let protocol = diag.get("protocol").and_then(|v| v.as_str()).unwrap_or("?");
-    let connection_status = diag.get("connection_status").and_then(|v| v.as_str()).unwrap_or("?");
+    let connection_status = diag
+        .get("connection_status")
+        .and_then(|v| v.as_str())
+        .unwrap_or("?");
 
     // Header
     println!("┌─ {} ({}) ─────────────────────", name, sensor_type);
@@ -663,7 +720,10 @@ fn print_sensor_diagnostics(
             println!("│");
             println!("│  Health Monitoring:");
 
-            let status = health.get("status").and_then(|v| v.as_str()).unwrap_or("Unknown");
+            let status = health
+                .get("status")
+                .and_then(|v| v.as_str())
+                .unwrap_or("Unknown");
             let status_icon = match status {
                 "Healthy" => "✓",
                 "Degraded" => "⚡",
@@ -675,7 +735,10 @@ fn print_sensor_diagnostics(
             if let Some(rate) = health.get("data_rate").and_then(|v| v.as_f64()) {
                 println!("│    Data Rate: {:.2} pkt/s", rate);
             }
-            if let Some(since_data) = health.get("time_since_last_data_secs").and_then(|v| v.as_f64()) {
+            if let Some(since_data) = health
+                .get("time_since_last_data_secs")
+                .and_then(|v| v.as_f64())
+            {
                 if since_data > 0.0 {
                     println!("│    Last Data: {:.1}s ago", since_data);
                 }
@@ -694,7 +757,8 @@ fn print_sensor_diagnostics(
                     println!("│    Healthy Streak: {} checks", streak);
                 }
             }
-            if let Some(unhealthy_streak) = health.get("unhealthy_streak").and_then(|v| v.as_u64()) {
+            if let Some(unhealthy_streak) = health.get("unhealthy_streak").and_then(|v| v.as_u64())
+            {
                 if unhealthy_streak > 0 {
                     println!("│    Unhealthy Streak: {} checks", unhealthy_streak);
                 }
@@ -711,13 +775,18 @@ fn print_sensor_diagnostics(
             println!("│");
             println!("│  Connection State Machine:");
 
-            let current_state = state.get("current_state").and_then(|v| v.as_str()).unwrap_or("?");
+            let current_state = state
+                .get("current_state")
+                .and_then(|v| v.as_str())
+                .unwrap_or("?");
             println!("│    Current: {}", current_state);
 
             if let Some(in_state_secs) = state.get("time_in_state_secs").and_then(|v| v.as_f64()) {
                 println!("│    Time in State: {:.1}s", in_state_secs);
             }
-            if let Some(reconnect_attempts) = state.get("reconnection_attempts").and_then(|v| v.as_u64()) {
+            if let Some(reconnect_attempts) =
+                state.get("reconnection_attempts").and_then(|v| v.as_u64())
+            {
                 if reconnect_attempts > 0 {
                     println!("│    Reconnection Attempts: {}", reconnect_attempts);
                 }
@@ -740,7 +809,8 @@ fn print_sensor_diagnostics(
                         println!("│    Total Disconnects: {}", disconnects);
                     }
                 }
-                if let Some(reconnects) = stats.get("total_reconnections").and_then(|v| v.as_u64()) {
+                if let Some(reconnects) = stats.get("total_reconnections").and_then(|v| v.as_u64())
+                {
                     if reconnects > 0 {
                         println!("│    Total Reconnections: {}", reconnects);
                     }
@@ -758,7 +828,10 @@ fn print_sensor_diagnostics(
             println!("│");
             println!("│  Reconnection Backoff:");
 
-            let attempt = backoff.get("current_attempt").and_then(|v| v.as_u64()).unwrap_or(0);
+            let attempt = backoff
+                .get("current_attempt")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0);
             println!("│    Current Attempt: {}", attempt);
 
             if let Some(next_delay) = backoff.get("next_delay_secs").and_then(|v| v.as_f64()) {

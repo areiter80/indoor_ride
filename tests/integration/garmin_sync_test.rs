@@ -10,7 +10,7 @@ use rustride::integrations::sync::oauth::{
 use rustride::integrations::sync::service::{SyncService, SyncServiceHandle};
 use rustride::integrations::sync::{
     ErrorCategory, GarminClient, GarminUserProfile, PlatformConfig, SyncConfig, SyncError,
-    SyncErrorExt, SyncEvent, SyncPlatform, SyncRecordStatus,
+    SyncErrorExt, SyncPlatform, SyncRecordStatus,
 };
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -1054,7 +1054,7 @@ async fn test_garmin_fit_validation_missing_signature() {
     ];
     let result = GarminClient::validate_fit_file(&bad_signature);
     assert!(
-        matches!(result, Err(SyncError::InvalidFitFile(msg)) if msg.contains("signature")),
+        matches!(result, Err(SyncError::InvalidFitFile(ref msg)) if msg.contains("signature")),
         "Missing signature should fail: {:?}",
         result
     );
@@ -1069,7 +1069,7 @@ async fn test_garmin_fit_validation_invalid_header() {
     ];
     let result = GarminClient::validate_fit_file(&bad_header);
     assert!(
-        matches!(result, Err(SyncError::InvalidFitFile(msg)) if msg.contains("header")),
+        matches!(result, Err(SyncError::InvalidFitFile(ref msg)) if msg.contains("header")),
         "Invalid header size should fail: {:?}",
         result
     );

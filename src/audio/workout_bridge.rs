@@ -241,6 +241,28 @@ impl<A: AlertManager, E: AudioEngine> WorkoutAudioBridge<A, E> {
                 }
             }
 
+            WorkoutEvent::IntervalRestarted {
+                interval_name,
+                target_power,
+                duration_secs,
+                ..
+            } => {
+                // Announce the restarted interval like an interval change
+                if self.config.announce_interval_changes {
+                    tracing::debug!("Announcing interval restart: {}", interval_name);
+                    self.alert_manager
+                        .trigger(
+                            AlertType::IntervalChange,
+                            AlertContext::interval_change(
+                                interval_name.clone(),
+                                *target_power,
+                                *duration_secs,
+                            ),
+                        )
+                        .await;
+                }
+            }
+
             WorkoutEvent::IntervalCountdown { seconds_remaining } => {
                 if self.config.announce_countdowns {
                     self.handle_countdown(*seconds_remaining).await;
@@ -340,7 +362,10 @@ impl<A: AlertManager, E: AudioEngine> WorkoutAudioBridge<A, E> {
         tracing::debug!("Handling countdown: {} seconds", seconds_remaining);
 
         // Check if this second is in our configured thresholds
-        let is_countdown_threshold = self.config.countdown_thresholds.contains(&seconds_remaining);
+        let is_countdown_threshold = self
+            .config
+            .countdown_thresholds
+            .contains(&seconds_remaining);
         if !is_countdown_threshold {
             tracing::trace!(
                 "Countdown {} seconds - no audio (not a configured threshold)",
@@ -350,7 +375,10 @@ impl<A: AlertManager, E: AudioEngine> WorkoutAudioBridge<A, E> {
         }
 
         // Check if this second should get voice announcement
-        let is_voice_threshold = self.config.countdown_voice_thresholds.contains(&seconds_remaining);
+        let is_voice_threshold = self
+            .config
+            .countdown_voice_thresholds
+            .contains(&seconds_remaining);
 
         // Get the appropriate countdown pattern for this second
         let pattern = CuePattern::for_countdown_seconds(seconds_remaining);
@@ -363,7 +391,8 @@ impl<A: AlertManager, E: AudioEngine> WorkoutAudioBridge<A, E> {
                     self.queue_countdown_tones(cue_pattern, event_time).await;
                 } else {
                     // Legacy direct approach: play tones immediately
-                    self.play_countdown_tone_direct(cue_pattern, event_time).await;
+                    self.play_countdown_tone_direct(cue_pattern, event_time)
+                        .await;
                 }
             }
         }
@@ -555,6 +584,105 @@ mod tests {
     }
 
     impl AudioEngine for MockAudioEngine {
+        async fn play_sound_with_category(
+            &self,
+            name: &str,
+            _category: crate::audio::AudioCategory,
+        ) -> Result<(), AudioError> {
+            self.play_sound(name).await
+        }
+
+        async fn play_tone_with_category(
+            &self,
+            frequency_hz: u32,
+            duration_ms: u32,
+            _category: crate::audio::AudioCategory,
+        ) -> Result<(), AudioError> {
+            self.play_tone(frequency_hz, duration_ms).await
+        }
+
+        fn set_category_volume(&self, _category: crate::audio::AudioCategory, _volume: u8) {}
+
+        fn get_category_volume(&self, _category: crate::audio::AudioCategory) -> u8 {
+            self.get_volume()
+        }
+
+        fn mute(&self) {}
+
+        fn unmute(&self) {}
+
+        fn toggle_mute(&self) -> bool {
+            false
+        }
+
+        fn is_muted(&self) -> bool {
+            false
+        }
+
+        fn mute_category(&self, _category: crate::audio::AudioCategory) {}
+
+        fn unmute_category(&self, _category: crate::audio::AudioCategory) {}
+
+        fn toggle_category_mute(&self, _category: crate::audio::AudioCategory) -> bool {
+            false
+        }
+
+        fn is_category_muted(&self, _category: crate::audio::AudioCategory) -> bool {
+            false
+        }
+
+        fn get_mute_state(&self) -> crate::audio::MuteState {
+            crate::audio::MuteState::default()
+        }
+
+        fn get_device_status(&self) -> crate::audio::AudioDeviceStatus {
+            crate::audio::AudioDeviceStatus::default()
+        }
+
+        fn get_platform(&self) -> crate::audio::Platform {
+            crate::audio::Platform::detect()
+        }
+
+        fn is_device_available(&self) -> bool {
+            true
+        }
+
+        fn try_device_recovery(&self) -> bool {
+            true
+        }
+
+        fn reset_device_recovery(&self) {}
+
+        fn get_hot_plug_config(&self) -> crate::audio::HotPlugConfig {
+            crate::audio::HotPlugConfig::default()
+        }
+
+        fn set_hot_plug_config(&self, _config: crate::audio::HotPlugConfig) {}
+
+        fn get_troubleshooting_hints(&self) -> Vec<&'static str> {
+            Vec::new()
+        }
+
+        fn get_timing_config(&self) -> crate::audio::AudioTimingConfig {
+            crate::audio::AudioTimingConfig::default()
+        }
+
+        fn set_timing_config(&self, _config: crate::audio::AudioTimingConfig) {}
+
+        fn get_queue_stats(&self) -> crate::audio::QueueStats {
+            crate::audio::QueueStats::default()
+        }
+
+        fn reset_queue_stats(&self) {}
+
+        fn cleanup_expired(&self) -> usize {
+            0
+        }
+
+        fn queue_size(&self) -> usize {
+            0
+        }
+
         fn initialize(&self) -> Result<(), AudioError> {
             Ok(())
         }
@@ -684,7 +812,8 @@ mod tests {
         let audio_engine = Arc::new(MockAudioEngine::new());
         // Use direct countdown mode for backward-compatible test
         let config = direct_countdown_config();
-        let bridge = WorkoutAudioBridge::with_config(alert_manager.clone(), audio_engine.clone(), config);
+        let bridge =
+            WorkoutAudioBridge::with_config(alert_manager.clone(), audio_engine.clone(), config);
 
         // Test 10 and 5 seconds - should trigger both voice and tone
         let events = vec![
@@ -699,7 +828,11 @@ mod tests {
 
         // Voice announcements should be triggered for 10s and 5s
         let triggered = alert_manager.get_triggered_alerts();
-        assert_eq!(triggered.len(), 2, "Should have 2 voice announcements for 10s and 5s");
+        assert_eq!(
+            triggered.len(),
+            2,
+            "Should have 2 voice announcements for 10s and 5s"
+        );
 
         for (i, (alert_type, context)) in triggered.iter().enumerate() {
             assert_eq!(*alert_type, AlertType::IntervalCountdown);
@@ -714,7 +847,10 @@ mod tests {
 
         // Tones should also be played for 10s and 5s (direct mode)
         let tones = audio_engine.get_played_tones();
-        assert!(!tones.is_empty(), "Should have played countdown tones for 10s and 5s");
+        assert!(
+            !tones.is_empty(),
+            "Should have played countdown tones for 10s and 5s"
+        );
     }
 
     #[tokio::test]
@@ -723,7 +859,8 @@ mod tests {
         let audio_engine = Arc::new(MockAudioEngine::new());
         // Use direct countdown mode for backward-compatible test
         let config = direct_countdown_config();
-        let bridge = WorkoutAudioBridge::with_config(alert_manager.clone(), audio_engine.clone(), config);
+        let bridge =
+            WorkoutAudioBridge::with_config(alert_manager.clone(), audio_engine.clone(), config);
 
         // Test 3, 2, 1 seconds - should trigger tones only (no voice)
         let events = vec![
@@ -741,11 +878,18 @@ mod tests {
 
         // No voice announcements for final countdown (3, 2, 1)
         let triggered = alert_manager.get_triggered_alerts();
-        assert_eq!(triggered.len(), 0, "Final countdown (3, 2, 1) should not trigger voice announcements");
+        assert_eq!(
+            triggered.len(),
+            0,
+            "Final countdown (3, 2, 1) should not trigger voice announcements"
+        );
 
         // But tones should be played (direct mode)
         let tones = audio_engine.get_played_tones();
-        assert!(!tones.is_empty(), "Should have played countdown tones for 3, 2, 1 seconds");
+        assert!(
+            !tones.is_empty(),
+            "Should have played countdown tones for 3, 2, 1 seconds"
+        );
     }
 
     #[tokio::test]
@@ -754,15 +898,26 @@ mod tests {
         let audio_engine = Arc::new(MockAudioEngine::new());
         // Use direct countdown mode for backward-compatible test
         let config = direct_countdown_config();
-        let bridge = WorkoutAudioBridge::with_config(alert_manager.clone(), audio_engine.clone(), config);
+        let bridge =
+            WorkoutAudioBridge::with_config(alert_manager.clone(), audio_engine.clone(), config);
 
         // Test full countdown sequence
         let events = vec![
-            WorkoutEvent::IntervalCountdown { seconds_remaining: 10 },
-            WorkoutEvent::IntervalCountdown { seconds_remaining: 5 },
-            WorkoutEvent::IntervalCountdown { seconds_remaining: 3 },
-            WorkoutEvent::IntervalCountdown { seconds_remaining: 2 },
-            WorkoutEvent::IntervalCountdown { seconds_remaining: 1 },
+            WorkoutEvent::IntervalCountdown {
+                seconds_remaining: 10,
+            },
+            WorkoutEvent::IntervalCountdown {
+                seconds_remaining: 5,
+            },
+            WorkoutEvent::IntervalCountdown {
+                seconds_remaining: 3,
+            },
+            WorkoutEvent::IntervalCountdown {
+                seconds_remaining: 2,
+            },
+            WorkoutEvent::IntervalCountdown {
+                seconds_remaining: 1,
+            },
         ];
         bridge.process_events(&events).await;
 
@@ -772,7 +927,10 @@ mod tests {
 
         // All 5 should trigger tones (direct mode)
         let tones = audio_engine.get_played_tones();
-        assert!(!tones.is_empty(), "Should have played tones for all countdown seconds");
+        assert!(
+            !tones.is_empty(),
+            "Should have played tones for all countdown seconds"
+        );
     }
 
     #[tokio::test]
@@ -790,7 +948,10 @@ mod tests {
 
         // In queued mode, tones should be queued not played directly
         let direct_tones = audio_engine.get_played_tones();
-        assert!(direct_tones.is_empty(), "In queued mode, tones should not be played directly");
+        assert!(
+            direct_tones.is_empty(),
+            "In queued mode, tones should not be played directly"
+        );
 
         // Items should be queued
         let queued = audio_engine.get_queued_items();
@@ -798,7 +959,10 @@ mod tests {
 
         // All queued items should have countdown category
         for item in &queued {
-            assert!(item.is_time_critical(), "Countdown items should be time-critical");
+            assert!(
+                item.is_time_critical(),
+                "Countdown items should be time-critical"
+            );
         }
     }
 
@@ -812,7 +976,8 @@ mod tests {
             use_queued_countdown: true,
             ..Default::default()
         };
-        let bridge = WorkoutAudioBridge::with_config(alert_manager.clone(), audio_engine.clone(), config);
+        let bridge =
+            WorkoutAudioBridge::with_config(alert_manager.clone(), audio_engine.clone(), config);
 
         let events = vec![WorkoutEvent::IntervalCountdown {
             seconds_remaining: 5,
@@ -898,7 +1063,8 @@ mod tests {
             announce_motivational_messages: false,
             ..Default::default()
         };
-        let bridge = WorkoutAudioBridge::with_config(alert_manager.clone(), audio_engine.clone(), config);
+        let bridge =
+            WorkoutAudioBridge::with_config(alert_manager.clone(), audio_engine.clone(), config);
 
         let events = vec![
             WorkoutEvent::Started {
@@ -919,12 +1085,19 @@ mod tests {
         bridge.process_events(&events).await;
 
         let triggered = alert_manager.get_triggered_alerts();
-        assert_eq!(triggered.len(), 0, "No alerts should be triggered when all announcements are disabled");
+        assert_eq!(
+            triggered.len(),
+            0,
+            "No alerts should be triggered when all announcements are disabled"
+        );
 
         // No tones should be played either when countdowns are disabled
         let tones = audio_engine.get_played_tones();
         let queued = audio_engine.get_queued_items();
-        assert!(tones.is_empty() && queued.is_empty(), "No countdown tones when announce_countdowns is false");
+        assert!(
+            tones.is_empty() && queued.is_empty(),
+            "No countdown tones when announce_countdowns is false"
+        );
     }
 
     #[tokio::test]
@@ -959,7 +1132,11 @@ mod tests {
         bridge.process_events(&events).await;
 
         let triggered = alert_manager.get_triggered_alerts();
-        assert_eq!(triggered.len(), 1, "Only interval change should be triggered");
+        assert_eq!(
+            triggered.len(),
+            1,
+            "Only interval change should be triggered"
+        );
         assert_eq!(triggered[0].0, AlertType::IntervalChange);
     }
 
@@ -1098,8 +1275,10 @@ mod tests {
         assert_eq!(triggered[1].0, AlertType::RecoveryStart);
         // No motivational messages
         assert!(
-            !triggered.iter().any(|(t, _)| *t == AlertType::MotivationalHighIntensity
-                || *t == AlertType::MotivationalRecovery),
+            !triggered
+                .iter()
+                .any(|(t, _)| *t == AlertType::MotivationalHighIntensity
+                    || *t == AlertType::MotivationalRecovery),
             "No motivational messages should be triggered when disabled"
         );
     }
@@ -1112,23 +1291,37 @@ mod tests {
             countdown_sounds_enabled: false, // Disable countdown sounds
             ..Default::default()
         };
-        let bridge = WorkoutAudioBridge::with_config(alert_manager.clone(), audio_engine.clone(), config);
+        let bridge =
+            WorkoutAudioBridge::with_config(alert_manager.clone(), audio_engine.clone(), config);
 
         let events = vec![
-            WorkoutEvent::IntervalCountdown { seconds_remaining: 10 },
-            WorkoutEvent::IntervalCountdown { seconds_remaining: 5 },
-            WorkoutEvent::IntervalCountdown { seconds_remaining: 3 },
+            WorkoutEvent::IntervalCountdown {
+                seconds_remaining: 10,
+            },
+            WorkoutEvent::IntervalCountdown {
+                seconds_remaining: 5,
+            },
+            WorkoutEvent::IntervalCountdown {
+                seconds_remaining: 3,
+            },
         ];
         bridge.process_events(&events).await;
 
         // Voice should still be triggered for 10 and 5
         let triggered = alert_manager.get_triggered_alerts();
-        assert_eq!(triggered.len(), 2, "Voice should be triggered for 10s and 5s");
+        assert_eq!(
+            triggered.len(),
+            2,
+            "Voice should be triggered for 10s and 5s"
+        );
 
         // But no tones should be played or queued
         let tones = audio_engine.get_played_tones();
         let queued = audio_engine.get_queued_items();
-        assert!(tones.is_empty() && queued.is_empty(), "No tones when countdown_sounds_enabled is false");
+        assert!(
+            tones.is_empty() && queued.is_empty(),
+            "No tones when countdown_sounds_enabled is false"
+        );
     }
 
     #[tokio::test]
@@ -1140,22 +1333,35 @@ mod tests {
             use_queued_countdown: false,    // Use direct mode so we can check played_tones
             ..Default::default()
         };
-        let bridge = WorkoutAudioBridge::with_config(alert_manager.clone(), audio_engine.clone(), config);
+        let bridge =
+            WorkoutAudioBridge::with_config(alert_manager.clone(), audio_engine.clone(), config);
 
         let events = vec![
-            WorkoutEvent::IntervalCountdown { seconds_remaining: 10 },
-            WorkoutEvent::IntervalCountdown { seconds_remaining: 5 },
-            WorkoutEvent::IntervalCountdown { seconds_remaining: 3 },
+            WorkoutEvent::IntervalCountdown {
+                seconds_remaining: 10,
+            },
+            WorkoutEvent::IntervalCountdown {
+                seconds_remaining: 5,
+            },
+            WorkoutEvent::IntervalCountdown {
+                seconds_remaining: 3,
+            },
         ];
         bridge.process_events(&events).await;
 
         // No voice should be triggered
         let triggered = alert_manager.get_triggered_alerts();
-        assert!(triggered.is_empty(), "No voice when countdown_voice_enabled is false");
+        assert!(
+            triggered.is_empty(),
+            "No voice when countdown_voice_enabled is false"
+        );
 
         // But tones should still be played (direct mode)
         let tones = audio_engine.get_played_tones();
-        assert!(!tones.is_empty(), "Tones should still play when only voice is disabled");
+        assert!(
+            !tones.is_empty(),
+            "Tones should still play when only voice is disabled"
+        );
     }
 
     #[tokio::test]
@@ -1164,18 +1370,27 @@ mod tests {
         let audio_engine = Arc::new(MockAudioEngine::new());
         // Custom thresholds: only 5 and 3 second countdown
         let config = WorkoutAudioBridgeConfig {
-            countdown_thresholds: vec![5, 3], // Only 5 and 3 seconds
+            countdown_thresholds: vec![5, 3],    // Only 5 and 3 seconds
             countdown_voice_thresholds: vec![5], // Only 5 seconds gets voice
-            use_queued_countdown: false, // Use direct mode for checking played_tones
+            use_queued_countdown: false,         // Use direct mode for checking played_tones
             ..Default::default()
         };
-        let bridge = WorkoutAudioBridge::with_config(alert_manager.clone(), audio_engine.clone(), config);
+        let bridge =
+            WorkoutAudioBridge::with_config(alert_manager.clone(), audio_engine.clone(), config);
 
         let events = vec![
-            WorkoutEvent::IntervalCountdown { seconds_remaining: 10 }, // Not in thresholds
-            WorkoutEvent::IntervalCountdown { seconds_remaining: 5 },  // In thresholds, voice
-            WorkoutEvent::IntervalCountdown { seconds_remaining: 3 },  // In thresholds, no voice
-            WorkoutEvent::IntervalCountdown { seconds_remaining: 1 },  // Not in thresholds
+            WorkoutEvent::IntervalCountdown {
+                seconds_remaining: 10,
+            }, // Not in thresholds
+            WorkoutEvent::IntervalCountdown {
+                seconds_remaining: 5,
+            }, // In thresholds, voice
+            WorkoutEvent::IntervalCountdown {
+                seconds_remaining: 3,
+            }, // In thresholds, no voice
+            WorkoutEvent::IntervalCountdown {
+                seconds_remaining: 1,
+            }, // Not in thresholds
         ];
         bridge.process_events(&events).await;
 
@@ -1191,7 +1406,10 @@ mod tests {
 
         // Tones should be played for 5 and 3 (both in thresholds)
         let tones = audio_engine.get_played_tones();
-        assert!(!tones.is_empty(), "Should have played tones for 5 and 3 seconds");
+        assert!(
+            !tones.is_empty(),
+            "Should have played tones for 5 and 3 seconds"
+        );
     }
 
     #[tokio::test]
@@ -1205,23 +1423,34 @@ mod tests {
             use_queued_countdown: false, // Use direct mode for checking played_tones
             ..Default::default()
         };
-        let bridge = WorkoutAudioBridge::with_config(alert_manager.clone(), audio_engine.clone(), config);
+        let bridge =
+            WorkoutAudioBridge::with_config(alert_manager.clone(), audio_engine.clone(), config);
 
         // Send countdown for 10 and 5 which are NOT in thresholds
         let events = vec![
-            WorkoutEvent::IntervalCountdown { seconds_remaining: 10 },
-            WorkoutEvent::IntervalCountdown { seconds_remaining: 5 },
+            WorkoutEvent::IntervalCountdown {
+                seconds_remaining: 10,
+            },
+            WorkoutEvent::IntervalCountdown {
+                seconds_remaining: 5,
+            },
         ];
         bridge.process_events(&events).await;
 
         // No alerts should be triggered (10 and 5 are not in thresholds)
         let triggered = alert_manager.get_triggered_alerts();
-        assert!(triggered.is_empty(), "10 and 5 are not in thresholds, should have no alerts");
+        assert!(
+            triggered.is_empty(),
+            "10 and 5 are not in thresholds, should have no alerts"
+        );
 
         // No tones either
         let tones = audio_engine.get_played_tones();
         let queued = audio_engine.get_queued_items();
-        assert!(tones.is_empty() && queued.is_empty(), "No tones for out-of-threshold seconds");
+        assert!(
+            tones.is_empty() && queued.is_empty(),
+            "No tones for out-of-threshold seconds"
+        );
     }
 
     #[tokio::test]
@@ -1231,17 +1460,28 @@ mod tests {
         // Voice thresholds is a subset of countdown thresholds
         let config = WorkoutAudioBridgeConfig {
             countdown_voice_thresholds: vec![10], // Only 10 gets voice
-            use_queued_countdown: false, // Use direct mode for checking played_tones
+            use_queued_countdown: false,          // Use direct mode for checking played_tones
             ..Default::default()
         };
-        let bridge = WorkoutAudioBridge::with_config(alert_manager.clone(), audio_engine.clone(), config);
+        let bridge =
+            WorkoutAudioBridge::with_config(alert_manager.clone(), audio_engine.clone(), config);
 
         let events = vec![
-            WorkoutEvent::IntervalCountdown { seconds_remaining: 10 },
-            WorkoutEvent::IntervalCountdown { seconds_remaining: 5 },
-            WorkoutEvent::IntervalCountdown { seconds_remaining: 3 },
-            WorkoutEvent::IntervalCountdown { seconds_remaining: 2 },
-            WorkoutEvent::IntervalCountdown { seconds_remaining: 1 },
+            WorkoutEvent::IntervalCountdown {
+                seconds_remaining: 10,
+            },
+            WorkoutEvent::IntervalCountdown {
+                seconds_remaining: 5,
+            },
+            WorkoutEvent::IntervalCountdown {
+                seconds_remaining: 3,
+            },
+            WorkoutEvent::IntervalCountdown {
+                seconds_remaining: 2,
+            },
+            WorkoutEvent::IntervalCountdown {
+                seconds_remaining: 1,
+            },
         ];
         bridge.process_events(&events).await;
 

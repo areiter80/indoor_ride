@@ -61,58 +61,49 @@
 //! - macOS: `~/Library/Application Support/RustRide/vosk-model`
 //! - Linux: `~/.local/share/RustRide/vosk-model`
 
-pub mod model_manager;
-pub mod download;
 pub mod audio_input;
-pub mod recognizer;
-pub mod engine;
 pub mod command_parser;
-pub mod wake_word;
-pub mod push_to_talk;
-pub mod feedback;
-pub mod executor;
+pub mod download;
+pub mod engine;
 pub mod error;
+pub mod executor;
+pub mod feedback;
+pub mod model_manager;
+pub mod push_to_talk;
+pub mod recognizer;
+pub mod wake_word;
 
 // Re-export main types
-pub use model_manager::{
-    ModelState, VoskModelManager, VoskModelError,
-    ModelLifecycleEvent, ModelLifecycleStateMachine, PartialDownloadInfo,
-    LifecycleEventCallback,
-};
-pub use download::{DownloadError, DownloadProgress, ModelDownloader, format_bytes};
 pub use audio_input::{
-    AudioInputCapture, AudioInputConfig, AudioInputError,
-    AudioInputDeviceInfo, AudioRingBuffer, CaptureState,
-    VOSK_SAMPLE_RATE, VOSK_CHANNELS, DEFAULT_BUFFER_SIZE,
+    AudioInputCapture, AudioInputConfig, AudioInputDeviceInfo, AudioInputError, AudioRingBuffer,
+    CaptureState, DEFAULT_BUFFER_SIZE, VOSK_CHANNELS, VOSK_SAMPLE_RATE,
+};
+pub use download::{format_bytes, DownloadError, DownloadProgress, ModelDownloader};
+pub use engine::{
+    ActivationMode, CommandCooldown, VoiceEngine, VoiceEngineConfig, VoiceEngineError,
+    VoiceEngineEvent, VoiceEngineState,
+};
+pub use model_manager::{
+    LifecycleEventCallback, ModelLifecycleEvent, ModelLifecycleStateMachine, ModelState,
+    PartialDownloadInfo, VoskModelError, VoskModelManager,
 };
 pub use recognizer::{
-    ThreadSafeRecognizer, RecognizerConfig, RecognizerError, RecognitionResult,
-    RECOGNIZER_SAMPLE_RATE, DEFAULT_RECOGNITION_TIMEOUT_MS,
-};
-pub use engine::{
-    VoiceEngine, VoiceEngineConfig, VoiceEngineError, VoiceEngineEvent, VoiceEngineState,
-    CommandCooldown, ActivationMode,
+    RecognitionResult, RecognizerConfig, RecognizerError, ThreadSafeRecognizer,
+    DEFAULT_RECOGNITION_TIMEOUT_MS, RECOGNIZER_SAMPLE_RATE,
 };
 // Re-export VoiceActivation from config for convenience
 pub use crate::storage::config::VoiceActivation;
 pub use command_parser::{
-    CommandParser, ParseResult, levenshtein_distance, string_similarity,
-    DEFAULT_MIN_CONFIDENCE,
+    levenshtein_distance, string_similarity, CommandParser, ParseResult, DEFAULT_MIN_CONFIDENCE,
+};
+pub use error::{RetryConfig, RetryState, VoiceControlError, VoiceErrorCategory};
+pub use executor::{ExecutorContext, MappingResult, VoiceCommandExecutor, VoiceExecutorError};
+pub use feedback::{VoiceFeedback, VoiceFeedbackConfig, VoiceFeedbackError, VoiceFeedbackEvent};
+pub use push_to_talk::{
+    PushToTalkConfig, PushToTalkEvent, PushToTalkHandler, PushToTalkKey, PushToTalkState,
+    DEFAULT_MAX_HOLD_DURATION_MS, DEFAULT_MIN_HOLD_DURATION_MS, DEFAULT_PUSH_TO_TALK_KEY,
 };
 pub use wake_word::{
-    WakeWordDetector, WakeWordConfig, WakeWordEvent, WakeWordState,
-    DEFAULT_ACTIVE_LISTENING_DURATION_MS, WAKE_PHRASES, wake_word_grammar,
-};
-pub use push_to_talk::{
-    PushToTalkHandler, PushToTalkConfig, PushToTalkEvent, PushToTalkKey, PushToTalkState,
-    DEFAULT_PUSH_TO_TALK_KEY, DEFAULT_MIN_HOLD_DURATION_MS, DEFAULT_MAX_HOLD_DURATION_MS,
-};
-pub use feedback::{
-    VoiceFeedback, VoiceFeedbackConfig, VoiceFeedbackEvent, VoiceFeedbackError,
-};
-pub use executor::{
-    VoiceCommandExecutor, VoiceExecutorError, ExecutorContext, MappingResult,
-};
-pub use error::{
-    VoiceControlError, VoiceErrorCategory, RetryConfig, RetryState,
+    wake_word_grammar, WakeWordConfig, WakeWordDetector, WakeWordEvent, WakeWordState,
+    DEFAULT_ACTIVE_LISTENING_DURATION_MS, WAKE_PHRASES,
 };

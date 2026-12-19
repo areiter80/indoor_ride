@@ -132,28 +132,19 @@ async fn handle_get_session_status(
                 session_id: session.session_id,
                 session_type,
                 workout_name: session.workout_info.as_ref().map(|w| w.name.clone()),
-                workout_path: session
-                    .workout_info
-                    .as_ref()
-                    .map(|w| w.file_path.clone()),
+                workout_path: session.workout_info.as_ref().map(|w| w.file_path.clone()),
                 is_paused: session.is_paused,
                 elapsed_secs: session.elapsed_seconds() as u32,
                 current_interval_index: session
                     .workout_info
                     .as_ref()
                     .map(|w| w.current_interval_index),
-                total_intervals: session
-                    .workout_info
-                    .as_ref()
-                    .map(|w| w.total_intervals),
+                total_intervals: session.workout_info.as_ref().map(|w| w.total_intervals),
                 current_interval_name: session
                     .workout_info
                     .as_ref()
                     .map(|w| w.current_interval_name.clone()),
-                target_power_watts: session
-                    .workout_info
-                    .as_ref()
-                    .map(|w| w.target_power_watts),
+                target_power_watts: session.workout_info.as_ref().map(|w| w.target_power_watts),
                 interval_remaining_secs: session
                     .workout_info
                     .as_ref()
@@ -191,9 +182,7 @@ async fn handle_unsubscribe_metrics(session_id: Uuid) -> CompanionResponse {
 /// Handle workout pause request.
 ///
 /// Pauses the active workout session. Requires an active workout (not free ride).
-async fn handle_workout_pause(
-    daemon_state: Option<Arc<RwLock<DaemonState>>>,
-) -> CompanionResponse {
+async fn handle_workout_pause(daemon_state: Option<Arc<RwLock<DaemonState>>>) -> CompanionResponse {
     debug!("Workout pause request");
 
     // Get daemon state or return error if not available
@@ -237,7 +226,10 @@ async fn handle_workout_pause(
     }
 
     session.is_paused = true;
-    info!("Paused workout session: {} (via companion)", session.session_id);
+    info!(
+        "Paused workout session: {} (via companion)",
+        session.session_id
+    );
 
     CompanionResponse::CommandOk {
         command: "workout_pause".to_string(),
@@ -293,7 +285,10 @@ async fn handle_workout_resume(
     }
 
     session.is_paused = false;
-    info!("Resumed workout session: {} (via companion)", session.session_id);
+    info!(
+        "Resumed workout session: {} (via companion)",
+        session.session_id
+    );
 
     CompanionResponse::CommandOk {
         command: "workout_resume".to_string(),
@@ -303,9 +298,7 @@ async fn handle_workout_resume(
 /// Handle workout skip request.
 ///
 /// Skips to the next interval in the workout.
-async fn handle_workout_skip(
-    daemon_state: Option<Arc<RwLock<DaemonState>>>,
-) -> CompanionResponse {
+async fn handle_workout_skip(daemon_state: Option<Arc<RwLock<DaemonState>>>) -> CompanionResponse {
     debug!("Workout skip request");
 
     // Get daemon state or return error if not available
@@ -357,9 +350,7 @@ async fn handle_workout_skip(
 
     info!(
         "Skipped to interval {} (from {}) in session {} (via companion)",
-        workout_info.current_interval_index,
-        previous_index,
-        session.session_id
+        workout_info.current_interval_index, previous_index, session.session_id
     );
 
     CompanionResponse::CommandOk {
@@ -370,9 +361,7 @@ async fn handle_workout_skip(
 /// Handle workout stop request.
 ///
 /// Stops the active session (workout or free ride).
-async fn handle_workout_stop(
-    daemon_state: Option<Arc<RwLock<DaemonState>>>,
-) -> CompanionResponse {
+async fn handle_workout_stop(daemon_state: Option<Arc<RwLock<DaemonState>>>) -> CompanionResponse {
     debug!("Workout stop request");
 
     // Get daemon state or return error if not available
@@ -407,9 +396,7 @@ async fn handle_workout_stop(
 
     info!(
         "Stopped {} session: {} ({}s) (via companion)",
-        session_type,
-        session.session_id,
-        elapsed
+        session_type, session.session_id, elapsed
     );
 
     CompanionResponse::CommandOk {
@@ -442,8 +429,7 @@ async fn handle_get_ride_history(
     );
 
     // Validate parameters
-    let limit = limit.min(100).max(1); // Clamp to 1-100
-    let offset = offset;
+    let limit = limit.clamp(1, 100);
 
     // Get database or return empty list if not available
     let db = match database {
@@ -740,6 +726,13 @@ mod tests {
     fn create_test_database_with_rides(user_id: Uuid) -> Arc<Mutex<Database>> {
         let db = Database::open_in_memory().expect("Failed to create test database");
 
+        // Rides reference a user, so the user must exist first
+        let user = crate::storage::config::UserProfile {
+            id: user_id,
+            ..Default::default()
+        };
+        db.insert_user(&user).expect("Failed to insert user");
+
         // Insert some test rides
         for i in 0..5 {
             let mut ride = Ride::new(user_id, 200);
@@ -748,7 +741,8 @@ mod tests {
             ride.avg_power = Some(180 + (i as u16 * 10));
             ride.max_power = Some(300 + (i as u16 * 20));
             ride.calories = 500 + (i * 100);
-            ride.ended_at = Some(ride.started_at + chrono::Duration::seconds(ride.duration_seconds as i64));
+            ride.ended_at =
+                Some(ride.started_at + chrono::Duration::seconds(ride.duration_seconds as i64));
             db.insert_ride(&ride).expect("Failed to insert ride");
         }
 
@@ -757,8 +751,15 @@ mod tests {
 
     #[tokio::test]
     async fn test_ping_handler() {
-        let response =
-            handle_request(CompanionRequest::Ping, Uuid::new_v4(), false, None, None, None).await;
+        let response = handle_request(
+            CompanionRequest::Ping,
+            Uuid::new_v4(),
+            false,
+            None,
+            None,
+            None,
+        )
+        .await;
         assert!(matches!(response, CompanionResponse::Pong));
     }
 
@@ -1002,7 +1003,10 @@ mod tests {
 
         assert!(matches!(
             response,
-            CompanionResponse::Error { code: CompanionErrorCode::NoSession, .. }
+            CompanionResponse::Error {
+                code: CompanionErrorCode::NoSession,
+                ..
+            }
         ));
     }
 
@@ -1075,7 +1079,8 @@ mod tests {
 
     #[test]
     fn test_create_metrics_event() {
-        let event = create_metrics_event(Some(200), Some(140), Some(90), Some(30.0), 10.5, 1800, 350);
+        let event =
+            create_metrics_event(Some(200), Some(140), Some(90), Some(30.0), 10.5, 1800, 350);
 
         match event {
             CompanionEvent::Metrics {
@@ -1205,6 +1210,11 @@ mod tests {
     async fn test_get_ride_details_success() {
         let user_id = Uuid::new_v4();
         let db = Database::open_in_memory().expect("Failed to create test database");
+        let user = crate::storage::config::UserProfile {
+            id: user_id,
+            ..Default::default()
+        };
+        db.insert_user(&user).expect("Failed to insert user");
 
         // Create a test ride
         let mut ride = Ride::new(user_id, 200);
@@ -1226,7 +1236,9 @@ mod tests {
         let database = Arc::new(Mutex::new(db));
 
         let response = handle_request(
-            CompanionRequest::GetRideDetails { ride_id: ride_id.clone() },
+            CompanionRequest::GetRideDetails {
+                ride_id: ride_id.clone(),
+            },
             Uuid::new_v4(),
             true,
             None,
@@ -1261,7 +1273,9 @@ mod tests {
         let fake_ride_id = Uuid::new_v4().to_string();
 
         let response = handle_request(
-            CompanionRequest::GetRideDetails { ride_id: fake_ride_id.clone() },
+            CompanionRequest::GetRideDetails {
+                ride_id: fake_ride_id.clone(),
+            },
             Uuid::new_v4(),
             true,
             None,
@@ -1286,7 +1300,9 @@ mod tests {
         let database = Arc::new(Mutex::new(db));
 
         let response = handle_request(
-            CompanionRequest::GetRideDetails { ride_id: "not-a-uuid".to_string() },
+            CompanionRequest::GetRideDetails {
+                ride_id: "not-a-uuid".to_string(),
+            },
             Uuid::new_v4(),
             true,
             None,
@@ -1307,7 +1323,9 @@ mod tests {
     #[tokio::test]
     async fn test_get_ride_details_no_database() {
         let response = handle_request(
-            CompanionRequest::GetRideDetails { ride_id: Uuid::new_v4().to_string() },
+            CompanionRequest::GetRideDetails {
+                ride_id: Uuid::new_v4().to_string(),
+            },
             Uuid::new_v4(),
             true,
             None,
@@ -1479,7 +1497,10 @@ mod tests {
     #[tokio::test]
     async fn test_auth_required_for_get_ride_history() {
         let response = handle_request(
-            CompanionRequest::GetRideHistory { limit: 10, offset: 0 },
+            CompanionRequest::GetRideHistory {
+                limit: 10,
+                offset: 0,
+            },
             Uuid::new_v4(),
             false, // Not authenticated
             None,
@@ -1499,7 +1520,9 @@ mod tests {
     #[tokio::test]
     async fn test_auth_required_for_get_ride_details() {
         let response = handle_request(
-            CompanionRequest::GetRideDetails { ride_id: "abc".to_string() },
+            CompanionRequest::GetRideDetails {
+                ride_id: "abc".to_string(),
+            },
             Uuid::new_v4(),
             false, // Not authenticated
             None,
@@ -1831,13 +1854,7 @@ mod tests {
 
     #[test]
     fn test_create_interval_changed_event() {
-        let event = create_interval_changed_event(
-            3,
-            10,
-            "Threshold".to_string(),
-            280,
-            300,
-        );
+        let event = create_interval_changed_event(3, 10, "Threshold".to_string(), 280, 300);
 
         match event {
             CompanionEvent::IntervalChanged {
@@ -1859,15 +1876,8 @@ mod tests {
 
     #[test]
     fn test_create_metrics_event_all_values() {
-        let event = create_metrics_event(
-            Some(250),
-            Some(150),
-            Some(95),
-            Some(35.5),
-            42.5,
-            5400,
-            750,
-        );
+        let event =
+            create_metrics_event(Some(250), Some(150), Some(95), Some(35.5), 42.5, 5400, 750);
 
         match event {
             CompanionEvent::Metrics {

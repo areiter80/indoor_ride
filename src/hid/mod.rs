@@ -16,24 +16,23 @@ use thiserror::Error;
 use uuid::Uuid;
 
 // Re-export main types
-pub use actions::{ActionContext, ActionError, ActionExecutor, ActionInfo, ActionResult, ButtonAction};
-pub use device::{DefaultHidDeviceManager, HidDevice, HidDeviceManager, HidDeviceStatus};
-pub use executor::{
-    AppContext, DefaultActionExecutor, ExecutorEvent, LapMarker, NavigationTarget,
+pub use actions::{
+    ActionContext, ActionError, ActionExecutor, ActionInfo, ActionResult, ButtonAction,
 };
+pub use device::{DefaultHidDeviceManager, HidDevice, HidDeviceManager, HidDeviceStatus};
+pub use executor::{AppContext, DefaultActionExecutor, ExecutorEvent, LapMarker, NavigationTarget};
 pub use generic::{
     detect_report_format, find_generic_device_profile, GenericDeviceConfig, GenericDeviceProfile,
     GenericHidParser, GenericReportFormat, KNOWN_GENERIC_DEVICES,
 };
 pub use input::{HidDeviceType, HidInputReader, OpenDeviceInfo};
 pub use mapping::{
-    ButtonActionEvent, ButtonInputHandler, ButtonMapping, DefaultButtonInputHandler,
-    RawButtonEvent,
+    ButtonActionEvent, ButtonInputHandler, ButtonMapping, DefaultButtonInputHandler, RawButtonEvent,
 };
 pub use persistence::{
-    config_to_stored_device, config_to_stored_mapping, load_hid_config_from_db,
-    new_device_config, new_device_config_without_defaults, save_hid_config_to_db,
-    stored_device_to_config, stored_mapping_to_config,
+    config_to_stored_device, config_to_stored_mapping, load_hid_config_from_db, new_device_config,
+    new_device_config_without_defaults, save_hid_config_to_db, stored_device_to_config,
+    stored_mapping_to_config,
 };
 pub use streamdeck::{StreamDeckModel, StreamDeckParser};
 
@@ -163,62 +162,62 @@ pub struct KnownDevice {
 /// Layout optimized for cycling workout control
 const STREAM_DECK_15_DEFAULTS: &[(u8, ButtonAction)] = &[
     // Top row - Primary ride controls
-    (0, ButtonAction::PauseResume),      // Pause/Resume ride
-    (1, ButtonAction::AddLapMarker),     // Mark a lap
-    (2, ButtonAction::SkipInterval),     // Skip to next interval
+    (0, ButtonAction::PauseResume),  // Pause/Resume ride
+    (1, ButtonAction::AddLapMarker), // Mark a lap
+    (2, ButtonAction::SkipInterval), // Skip to next interval
     // Row 2 - Workout controls
-    (5, ButtonAction::RestartInterval),  // Restart current interval
+    (5, ButtonAction::RestartInterval), // Restart current interval
     // Row 3 - Audio controls
-    (10, ButtonAction::VolumeUp),        // Volume up
-    (11, ButtonAction::VolumeDown),      // Volume down
-    (12, ButtonAction::MuteToggle),      // Mute/unmute
+    (10, ButtonAction::VolumeUp),   // Volume up
+    (11, ButtonAction::VolumeDown), // Volume down
+    (12, ButtonAction::MuteToggle), // Mute/unmute
     // Row 4 - Fan controls
-    (13, ButtonAction::FanSpeedUp),      // Increase fan speed
-    (14, ButtonAction::FanSpeedDown),    // Decrease fan speed
+    (13, ButtonAction::FanSpeedUp),   // Increase fan speed
+    (14, ButtonAction::FanSpeedDown), // Decrease fan speed
 ];
 
 /// Default mappings for Stream Deck Mini (6 buttons, 2x3 grid)
 /// Compact layout with most essential controls
 const STREAM_DECK_MINI_DEFAULTS: &[(u8, ButtonAction)] = &[
     // Top row
-    (0, ButtonAction::PauseResume),      // Pause/Resume ride
-    (1, ButtonAction::AddLapMarker),     // Mark a lap
-    (2, ButtonAction::SkipInterval),     // Skip to next interval
+    (0, ButtonAction::PauseResume),  // Pause/Resume ride
+    (1, ButtonAction::AddLapMarker), // Mark a lap
+    (2, ButtonAction::SkipInterval), // Skip to next interval
     // Bottom row
-    (3, ButtonAction::VolumeUp),         // Volume up
-    (4, ButtonAction::VolumeDown),       // Volume down
-    (5, ButtonAction::FanToggle),        // Toggle fan on/off
+    (3, ButtonAction::VolumeUp),   // Volume up
+    (4, ButtonAction::VolumeDown), // Volume down
+    (5, ButtonAction::FanToggle),  // Toggle fan on/off
 ];
 
 /// Default mappings for Stream Deck XL (32 buttons, 4x8 grid)
 /// Extended layout with full control suite
 const STREAM_DECK_XL_DEFAULTS: &[(u8, ButtonAction)] = &[
     // Top row - Primary ride controls
-    (0, ButtonAction::PauseResume),      // Pause/Resume ride
-    (1, ButtonAction::AddLapMarker),     // Mark a lap
-    (2, ButtonAction::SkipInterval),     // Skip to next interval
-    (3, ButtonAction::RestartInterval),  // Restart current interval
+    (0, ButtonAction::PauseResume),     // Pause/Resume ride
+    (1, ButtonAction::AddLapMarker),    // Mark a lap
+    (2, ButtonAction::SkipInterval),    // Skip to next interval
+    (3, ButtonAction::RestartInterval), // Restart current interval
     // Row 2 - Navigation
-    (8, ButtonAction::ShowMetrics),      // Show metrics view
-    (9, ButtonAction::ShowMap),          // Show map view
-    (10, ButtonAction::ShowWorkout),     // Show workout view
-    (11, ButtonAction::ToggleFullscreen),// Toggle fullscreen
+    (8, ButtonAction::ShowMetrics),       // Show metrics view
+    (9, ButtonAction::ShowMap),           // Show map view
+    (10, ButtonAction::ShowWorkout),      // Show workout view
+    (11, ButtonAction::ToggleFullscreen), // Toggle fullscreen
     // Row 3 - Audio controls
-    (16, ButtonAction::VolumeUp),        // Volume up
-    (17, ButtonAction::VolumeDown),      // Volume down
-    (18, ButtonAction::MuteToggle),      // Mute/unmute
+    (16, ButtonAction::VolumeUp),   // Volume up
+    (17, ButtonAction::VolumeDown), // Volume down
+    (18, ButtonAction::MuteToggle), // Mute/unmute
     // Row 4 - Fan controls
-    (24, ButtonAction::FanSpeedUp),      // Increase fan speed
-    (25, ButtonAction::FanSpeedDown),    // Decrease fan speed
-    (26, ButtonAction::FanToggle),       // Toggle fan on/off
+    (24, ButtonAction::FanSpeedUp),   // Increase fan speed
+    (25, ButtonAction::FanSpeedDown), // Decrease fan speed
+    (26, ButtonAction::FanToggle),    // Toggle fan on/off
 ];
 
 /// Default mappings for Stream Deck Pedal (3 buttons - foot pedal)
 /// Hands-free controls for intense workout moments
 const STREAM_DECK_PEDAL_DEFAULTS: &[(u8, ButtonAction)] = &[
-    (0, ButtonAction::AddLapMarker),     // Left pedal - Mark a lap
-    (1, ButtonAction::PauseResume),      // Center pedal - Pause/Resume
-    (2, ButtonAction::SkipInterval),     // Right pedal - Skip interval
+    (0, ButtonAction::AddLapMarker), // Left pedal - Mark a lap
+    (1, ButtonAction::PauseResume),  // Center pedal - Pause/Resume
+    (2, ButtonAction::SkipInterval), // Right pedal - Skip interval
 ];
 
 /// Known devices for automatic detection
@@ -348,7 +347,7 @@ mod tests {
 
         // Verify foot pedal mapping makes sense (hands-free controls)
         assert_eq!(device.default_mappings[0].1, ButtonAction::AddLapMarker); // Left
-        assert_eq!(device.default_mappings[1].1, ButtonAction::PauseResume);  // Center
+        assert_eq!(device.default_mappings[1].1, ButtonAction::PauseResume); // Center
         assert_eq!(device.default_mappings[2].1, ButtonAction::SkipInterval); // Right
     }
 

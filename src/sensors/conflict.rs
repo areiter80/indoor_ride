@@ -9,11 +9,11 @@
 //! - Multiple heart rate monitors are connected
 //! - Multiple cadence sources are available
 
-use crate::sensors::types::{DiscoveredSensor, Protocol, SensorProtocol, SensorState, SensorType};
+use crate::sensors::types::{DiscoveredSensor, SensorProtocol, SensorState, SensorType};
 use crate::storage::config::get_data_dir;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use thiserror::Error;
 
@@ -41,7 +41,12 @@ impl DataType {
     pub fn from_sensor_type(sensor_type: SensorType) -> Vec<DataType> {
         match sensor_type {
             SensorType::Trainer | SensorType::SmartTrainer => {
-                vec![DataType::Power, DataType::Cadence, DataType::Speed, DataType::TrainerControl]
+                vec![
+                    DataType::Power,
+                    DataType::Cadence,
+                    DataType::Speed,
+                    DataType::TrainerControl,
+                ]
             }
             SensorType::PowerMeter => vec![DataType::Power, DataType::Cadence],
             SensorType::HeartRate => vec![DataType::HeartRate],
@@ -57,7 +62,10 @@ impl DataType {
     ///
     /// Critical data types should always have a primary source selected.
     pub fn is_critical(&self) -> bool {
-        matches!(self, DataType::Power | DataType::HeartRate | DataType::TrainerControl)
+        matches!(
+            self,
+            DataType::Power | DataType::HeartRate | DataType::TrainerControl
+        )
     }
 
     /// Get a human-readable name for the data type.
@@ -179,9 +187,9 @@ impl SensorConflict {
 
     /// Get the primary source if set.
     pub fn primary_source(&self) -> Option<&DataSource> {
-        self.primary_device_id.as_ref().and_then(|id| {
-            self.sources.iter().find(|s| &s.device_id == id)
-        })
+        self.primary_device_id
+            .as_ref()
+            .and_then(|id| self.sources.iter().find(|s| &s.device_id == id))
     }
 
     /// Get the non-primary sources.
@@ -271,8 +279,10 @@ impl SensorConflict {
 /// Resolution strategy for conflicts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[derive(Default)]
 pub enum ResolutionStrategy {
     /// User manually selects the primary sensor.
+    #[default]
     UserSelection,
     /// Automatically select based on sensor type priority.
     AutoPriority,
@@ -280,12 +290,6 @@ pub enum ResolutionStrategy {
     FirstConnected,
     /// Use the most recently connected sensor.
     MostRecent,
-}
-
-impl Default for ResolutionStrategy {
-    fn default() -> Self {
-        Self::UserSelection
-    }
 }
 
 /// Priority order for automatic conflict resolution.
@@ -391,10 +395,11 @@ impl ConflictDetector {
 
     /// Create a conflict detector with custom configuration.
     pub fn with_config(config: ConflictDetectorConfig) -> Self {
-        let preferences = if config.persist_resolutions {
+        // Unit tests never touch the rider's saved preferences on disk.
+        let preferences = if config.persist_resolutions && !cfg!(test) {
             ConflictPreferenceManager::load()
         } else {
-            ConflictPreferenceManager::new()
+            ConflictPreferenceManager::in_memory()
         };
 
         Self {
@@ -420,7 +425,8 @@ impl ConflictDetector {
         }
 
         // Track which data types this device provides
-        self.sources_by_device.insert(sensor.device_id.clone(), data_types);
+        self.sources_by_device
+            .insert(sensor.device_id.clone(), data_types);
 
         new_conflicts
     }
@@ -440,7 +446,8 @@ impl ConflictDetector {
         }
 
         // Track which data types this device provides
-        self.sources_by_device.insert(state.device_id.clone(), data_types);
+        self.sources_by_device
+            .insert(state.device_id.clone(), data_types);
 
         new_conflicts
     }
@@ -495,7 +502,7 @@ impl ConflictDetector {
         }
 
         // Clean up empty conflicts
-        self.conflicts.retain(|_, c| c.sources.len() > 0);
+        self.conflicts.retain(|_, c| !c.sources.is_empty());
 
         resolved
     }
@@ -507,7 +514,9 @@ impl ConflictDetector {
 
     /// Check if a specific data type has a conflict.
     pub fn has_conflict(&self, data_type: DataType) -> bool {
-        self.conflicts.get(&data_type).map_or(false, |c| c.is_active())
+        self.conflicts
+            .get(&data_type)
+            .is_some_and(|c| c.is_active())
     }
 
     /// Get all active conflicts.
@@ -595,10 +604,13 @@ impl ConflictDetector {
         let mut resolved = Vec::new();
 
         // Collect conflicts to resolve (to avoid borrow issues)
-        let to_resolve: Vec<_> = self.conflicts
+        let to_resolve: Vec<_> = self
+            .conflicts
             .iter()
             .filter(|(_, c)| c.is_active() && !c.is_resolved)
-            .filter(|(dt, _)| !dt.is_critical() || self.config.strategy != ResolutionStrategy::UserSelection)
+            .filter(|(dt, _)| {
+                !dt.is_critical() || self.config.strategy != ResolutionStrategy::UserSelection
+            })
             .map(|(dt, _)| *dt)
             .collect();
 
@@ -607,14 +619,16 @@ impl ConflictDetector {
                 let device_id = match self.config.strategy {
                     ResolutionStrategy::AutoPriority => {
                         // Select by sensor type priority
-                        conflict.sources
+                        conflict
+                            .sources
                             .iter()
                             .min_by_key(|s| sensor_type_priority(s.sensor_type))
                             .map(|s| s.device_id.clone())
                     }
                     ResolutionStrategy::FirstConnected => {
                         // Select first connected or first in list
-                        conflict.sources
+                        conflict
+                            .sources
                             .iter()
                             .find(|s| s.is_connected)
                             .or_else(|| conflict.sources.first())
@@ -644,7 +658,11 @@ impl ConflictDetector {
             if !conflict.is_resolved {
                 if let Some(pref) = self.preferences.get_preference(*data_type) {
                     // Check if the saved primary is still in our sources
-                    if conflict.sources.iter().any(|s| s.device_id == pref.primary_device_id) {
+                    if conflict
+                        .sources
+                        .iter()
+                        .any(|s| s.device_id == pref.primary_device_id)
+                    {
                         conflict.set_primary(&pref.primary_device_id);
                     }
                 }
@@ -752,7 +770,11 @@ impl ConflictDetector {
     /// Try to perform a failover for a specific data type.
     ///
     /// Looks for connected secondary sensors that can be promoted to primary.
-    fn try_failover(&mut self, data_type: DataType, from_device_id: &str) -> Option<FailoverResult> {
+    fn try_failover(
+        &mut self,
+        data_type: DataType,
+        from_device_id: &str,
+    ) -> Option<FailoverResult> {
         let conflict = self.conflicts.get_mut(&data_type)?;
 
         // Get info about the disconnected primary before we clear it
@@ -826,9 +848,7 @@ impl ConflictDetector {
             let mut targets: Vec<_> = conflict
                 .sources
                 .iter()
-                .filter(|s| {
-                    s.is_connected && Some(s.device_id.as_str()) != current_primary
-                })
+                .filter(|s| s.is_connected && Some(s.device_id.as_str()) != current_primary)
                 .collect();
 
             // Sort by priority (lower = higher priority)
@@ -868,9 +888,11 @@ impl ConflictDetector {
             .iter()
             .filter_map(|(data_type, conflict)| {
                 // Has a connected primary but no failover targets
-                let has_primary = conflict.primary_device_id.as_ref()
+                let has_primary = conflict
+                    .primary_device_id
+                    .as_ref()
                     .and_then(|id| conflict.sources.iter().find(|s| &s.device_id == id))
-                    .map_or(false, |s| s.is_connected);
+                    .is_some_and(|s| s.is_connected);
 
                 if has_primary && !self.has_failover_available(*data_type) {
                     Some(*data_type)
@@ -883,14 +905,16 @@ impl ConflictDetector {
 
     /// Get conflict summary for display.
     pub fn summary(&self) -> ConflictSummary {
-        let active: Vec<_> = self.active_conflicts().iter().map(|c| {
-            ConflictInfo {
+        let active: Vec<_> = self
+            .active_conflicts()
+            .iter()
+            .map(|c| ConflictInfo {
                 data_type: c.data_type,
                 sensor_count: c.sensor_count(),
                 is_resolved: c.is_resolved,
                 primary_name: c.primary_source().map(|s| s.name.clone()),
-            }
-        }).collect();
+            })
+            .collect();
 
         ConflictSummary {
             total_conflicts: active.len(),
@@ -1003,6 +1027,14 @@ impl ConflictPreferenceManager {
         }
     }
 
+    /// Create a preference manager that never writes to disk.
+    pub fn in_memory() -> Self {
+        Self {
+            auto_save: false,
+            ..Self::new()
+        }
+    }
+
     /// Load preferences from disk.
     pub fn load() -> Self {
         Self::load_from_path(get_conflict_preference_path())
@@ -1011,7 +1043,10 @@ impl ConflictPreferenceManager {
     /// Load preferences from a specific path.
     pub fn load_from_path(path: PathBuf) -> Self {
         if !path.exists() {
-            tracing::debug!("No conflict preference file found at {:?}, starting fresh", path);
+            tracing::debug!(
+                "No conflict preference file found at {:?}, starting fresh",
+                path
+            );
             return Self::with_path(path);
         }
 
@@ -1050,8 +1085,7 @@ impl ConflictPreferenceManager {
 
         // Ensure parent directory exists
         if let Some(parent) = self.file_path.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| ConflictError::IoError(e.to_string()))?;
+            std::fs::create_dir_all(parent).map_err(|e| ConflictError::IoError(e.to_string()))?;
         }
 
         self.data.last_saved_at = Some(Utc::now());
@@ -1194,7 +1228,11 @@ mod tests {
     fn test_conflict_detector_no_conflict_single_sensor() {
         let mut detector = ConflictDetector::new();
 
-        let power_meter = make_sensor("Stages Power", SensorType::PowerMeter, Protocol::BleCyclingPower);
+        let power_meter = make_sensor(
+            "Stages Power",
+            SensorType::PowerMeter,
+            Protocol::BleCyclingPower,
+        );
         detector.register_sensor(&power_meter);
 
         assert!(!detector.has_conflicts());
@@ -1205,7 +1243,11 @@ mod tests {
     fn test_conflict_detector_power_conflict() {
         let mut detector = ConflictDetector::new();
 
-        let power_meter = make_sensor("Stages Power", SensorType::PowerMeter, Protocol::BleCyclingPower);
+        let power_meter = make_sensor(
+            "Stages Power",
+            SensorType::PowerMeter,
+            Protocol::BleCyclingPower,
+        );
         let trainer = make_sensor("KICKR Core", SensorType::Trainer, Protocol::BleFtms);
 
         detector.register_sensor(&power_meter);
@@ -1222,7 +1264,11 @@ mod tests {
     fn test_conflict_detector_set_primary() {
         let mut detector = ConflictDetector::new();
 
-        let power_meter = make_sensor("Stages Power", SensorType::PowerMeter, Protocol::BleCyclingPower);
+        let power_meter = make_sensor(
+            "Stages Power",
+            SensorType::PowerMeter,
+            Protocol::BleCyclingPower,
+        );
         let trainer = make_sensor("KICKR Core", SensorType::Trainer, Protocol::BleFtms);
 
         detector.register_sensor(&power_meter);
@@ -1234,14 +1280,21 @@ mod tests {
 
         let conflict = detector.get_conflict(DataType::Power).unwrap();
         assert!(conflict.is_resolved);
-        assert_eq!(conflict.primary_device_id, Some(power_meter.device_id.clone()));
+        assert_eq!(
+            conflict.primary_device_id,
+            Some(power_meter.device_id.clone())
+        );
     }
 
     #[test]
     fn test_conflict_detector_unregister_sensor() {
         let mut detector = ConflictDetector::new();
 
-        let power_meter = make_sensor("Stages Power", SensorType::PowerMeter, Protocol::BleCyclingPower);
+        let power_meter = make_sensor(
+            "Stages Power",
+            SensorType::PowerMeter,
+            Protocol::BleCyclingPower,
+        );
         let trainer = make_sensor("KICKR Core", SensorType::Trainer, Protocol::BleFtms);
 
         detector.register_sensor(&power_meter);
@@ -1260,7 +1313,11 @@ mod tests {
     fn test_conflict_no_conflict_different_data_types() {
         let mut detector = ConflictDetector::new();
 
-        let power_meter = make_sensor("Stages Power", SensorType::PowerMeter, Protocol::BleCyclingPower);
+        let power_meter = make_sensor(
+            "Stages Power",
+            SensorType::PowerMeter,
+            Protocol::BleCyclingPower,
+        );
         let hr_monitor = make_sensor("Polar H10", SensorType::HeartRate, Protocol::BleHeartRate);
 
         detector.register_sensor(&power_meter);
@@ -1290,7 +1347,11 @@ mod tests {
     fn test_conflict_summary() {
         let mut detector = ConflictDetector::new();
 
-        let power_meter = make_sensor("Stages Power", SensorType::PowerMeter, Protocol::BleCyclingPower);
+        let power_meter = make_sensor(
+            "Stages Power",
+            SensorType::PowerMeter,
+            Protocol::BleCyclingPower,
+        );
         let trainer = make_sensor("KICKR Core", SensorType::Trainer, Protocol::BleFtms);
 
         detector.register_sensor(&power_meter);
@@ -1309,7 +1370,11 @@ mod tests {
             persist_resolutions: false,
         });
 
-        let power_meter = make_sensor("Stages Power", SensorType::PowerMeter, Protocol::BleCyclingPower);
+        let power_meter = make_sensor(
+            "Stages Power",
+            SensorType::PowerMeter,
+            Protocol::BleCyclingPower,
+        );
         let trainer = make_sensor("KICKR Core", SensorType::Trainer, Protocol::BleFtms);
 
         detector.register_sensor(&power_meter);
@@ -1322,7 +1387,10 @@ mod tests {
 
         let conflict = detector.get_conflict(DataType::Power).unwrap();
         assert!(conflict.is_resolved);
-        assert_eq!(conflict.primary_device_id, Some(power_meter.device_id.clone()));
+        assert_eq!(
+            conflict.primary_device_id,
+            Some(power_meter.device_id.clone())
+        );
     }
 
     #[test]
@@ -1345,7 +1413,11 @@ mod tests {
     fn test_is_primary() {
         let mut detector = ConflictDetector::new();
 
-        let power_meter = make_sensor("Stages Power", SensorType::PowerMeter, Protocol::BleCyclingPower);
+        let power_meter = make_sensor(
+            "Stages Power",
+            SensorType::PowerMeter,
+            Protocol::BleCyclingPower,
+        );
         let trainer = make_sensor("KICKR Core", SensorType::Trainer, Protocol::BleFtms);
 
         detector.register_sensor(&power_meter);
@@ -1361,7 +1433,11 @@ mod tests {
     fn test_primary_for() {
         let mut detector = ConflictDetector::new();
 
-        let power_meter = make_sensor("Stages Power", SensorType::PowerMeter, Protocol::BleCyclingPower);
+        let power_meter = make_sensor(
+            "Stages Power",
+            SensorType::PowerMeter,
+            Protocol::BleCyclingPower,
+        );
         let trainer = make_sensor("KICKR Core", SensorType::Trainer, Protocol::BleFtms);
 
         detector.register_sensor(&power_meter);
@@ -1379,7 +1455,11 @@ mod tests {
     fn test_conflict_clear_primary() {
         let mut detector = ConflictDetector::new();
 
-        let power_meter = make_sensor("Stages Power", SensorType::PowerMeter, Protocol::BleCyclingPower);
+        let power_meter = make_sensor(
+            "Stages Power",
+            SensorType::PowerMeter,
+            Protocol::BleCyclingPower,
+        );
         let trainer = make_sensor("KICKR Core", SensorType::Trainer, Protocol::BleFtms);
 
         detector.register_sensor(&power_meter);
@@ -1399,8 +1479,16 @@ mod tests {
     fn test_three_way_conflict() {
         let mut detector = ConflictDetector::new();
 
-        let power_meter1 = make_sensor("Stages Left", SensorType::PowerMeter, Protocol::BleCyclingPower);
-        let power_meter2 = make_sensor("Stages Right", SensorType::PowerMeter, Protocol::BleCyclingPower);
+        let power_meter1 = make_sensor(
+            "Stages Left",
+            SensorType::PowerMeter,
+            Protocol::BleCyclingPower,
+        );
+        let power_meter2 = make_sensor(
+            "Stages Right",
+            SensorType::PowerMeter,
+            Protocol::BleCyclingPower,
+        );
         let trainer = make_sensor("KICKR Core", SensorType::Trainer, Protocol::BleFtms);
 
         detector.register_sensor(&power_meter1);

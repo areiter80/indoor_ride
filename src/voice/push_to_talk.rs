@@ -157,9 +157,10 @@ impl PushToTalkConfig {
 }
 
 /// State of the push-to-talk key.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PushToTalkState {
     /// Key is not pressed, not listening.
+    #[default]
     Idle,
     /// Key is pressed but minimum hold duration not yet reached.
     Pending,
@@ -167,12 +168,6 @@ pub enum PushToTalkState {
     Active,
     /// Key was released, processing final result.
     Releasing,
-}
-
-impl Default for PushToTalkState {
-    fn default() -> Self {
-        Self::Idle
-    }
 }
 
 impl std::fmt::Display for PushToTalkState {
@@ -356,7 +351,7 @@ impl PushToTalkHandler {
             return None;
         }
 
-        let press_time = self.press_time.read().unwrap().take();
+        let press_time = self.press_time.write().unwrap().take();
         let hold_duration_ms = press_time
             .map(|t| t.elapsed().as_millis() as u64)
             .unwrap_or(0);
@@ -392,9 +387,7 @@ impl PushToTalkHandler {
         let config = self.config.read().unwrap();
         let press_time = *self.press_time.read().unwrap();
 
-        let Some(press_time) = press_time else {
-            return None;
-        };
+        let press_time = press_time?;
 
         let hold_duration_ms = press_time.elapsed().as_millis() as u64;
         let current_state = *self.state.read().unwrap();
@@ -407,16 +400,15 @@ impl PushToTalkHandler {
                     return Some(PushToTalkEvent::Activated);
                 }
             }
-            PushToTalkState::Active => {
+            PushToTalkState::Active
                 // Check for timeout
-                if hold_duration_ms >= config.max_hold_duration_ms {
+                if hold_duration_ms >= config.max_hold_duration_ms => {
                     // Force release
                     *self.state.write().unwrap() = PushToTalkState::Idle;
                     *self.press_time.write().unwrap() = None;
                     self.key_pressed.store(false, Ordering::Release);
                     return Some(PushToTalkEvent::TimedOut { hold_duration_ms });
                 }
-            }
             _ => {}
         }
 
@@ -832,9 +824,15 @@ mod tests {
     #[test]
     fn test_event_variants() {
         let _e1 = PushToTalkEvent::Activated;
-        let _e2 = PushToTalkEvent::Deactivated { hold_duration_ms: 500 };
+        let _e2 = PushToTalkEvent::Deactivated {
+            hold_duration_ms: 500,
+        };
         let _e3 = PushToTalkEvent::Cancelled;
-        let _e4 = PushToTalkEvent::TimedOut { hold_duration_ms: 30000 };
-        let _e5 = PushToTalkEvent::KeyBindingChanged { key: PushToTalkKey::default() };
+        let _e4 = PushToTalkEvent::TimedOut {
+            hold_duration_ms: 30000,
+        };
+        let _e5 = PushToTalkEvent::KeyBindingChanged {
+            key: PushToTalkKey::default(),
+        };
     }
 }

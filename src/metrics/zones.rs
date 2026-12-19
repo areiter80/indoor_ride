@@ -1226,11 +1226,17 @@ mod tests {
         // After update, zone name should be available
         tracker.update_cadence(80); // Zone 2 (Economy)
         assert_eq!(tracker.current_cadence_zone(), 2);
-        assert_eq!(tracker.current_cadence_zone_name(), Some("Economy".to_string()));
+        assert_eq!(
+            tracker.current_cadence_zone_name(),
+            Some("Economy".to_string())
+        );
 
         // Zone change updates name
         tracker.update_cadence(110); // Zone 5 (Sprint)
-        assert_eq!(tracker.current_cadence_zone_name(), Some("Sprint".to_string()));
+        assert_eq!(
+            tracker.current_cadence_zone_name(),
+            Some("Sprint".to_string())
+        );
     }
 
     #[test]

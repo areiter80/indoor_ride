@@ -8,26 +8,19 @@
 use rustride::sensors::conflict::{
     ConflictDetector, ConflictDetectorConfig, DataType, ResolutionStrategy,
 };
-use rustride::sensors::connection_queue::{ConnectionQueue, ConnectionQueueEntry, SensorPriority};
-use rustride::sensors::connection_state::{
-    ConnectionLifecycleState, ConnectionStateMachine, ConnectionStateMachineConfig,
-    ConnectionStateManager, StateTransition,
-};
-use rustride::sensors::health::{ConnectionHealthConfig, ConnectionHealthMonitor, HealthStatus};
+use rustride::sensors::connection_queue::ConnectionQueue;
+use rustride::sensors::connection_state::{ConnectionStateManager, StateTransition};
+use rustride::sensors::health::{ConnectionHealthConfig, ConnectionHealthMonitor};
 use rustride::sensors::persistence::{ConnectionSessionManager, SessionSensor};
-use rustride::sensors::quality::{ConnectionQualityConfig, ConnectionQualityMonitor, QualityLevel};
+use rustride::sensors::quality::{ConnectionQualityConfig, ConnectionQualityMonitor};
 use rustride::sensors::reconnection::{
-    ExponentialBackoff, ExponentialBackoffConfig, ReconnectionManager, ReconnectionStats,
+    ExponentialBackoff, ExponentialBackoffConfig, ReconnectionManager,
 };
 use rustride::sensors::types::{
-    ConnectionState, DiscoveredSensor, Protocol, SensorError, SensorEvent, SensorReading,
-    SensorType,
+    ConnectionState, DiscoveredSensor, Protocol, SensorError, SensorEvent, SensorType,
 };
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
 use std::time::{Duration, Instant};
-use uuid::Uuid;
 
 // ============================================================================
 // Test constants
@@ -266,7 +259,7 @@ impl StressTestCoordinator {
             _ => ConnectionHealthConfig::default(),
         };
         self.health_monitor
-            .start_monitoring(device_id, health_config);
+            .start_monitoring_with_config(device_id, health_config);
 
         // Start quality monitoring
         let quality_config = match sensor.sensor_type {
@@ -276,7 +269,7 @@ impl StressTestCoordinator {
             _ => ConnectionQualityConfig::relaxed(),
         };
         self.quality_monitor
-            .start_monitoring(device_id, quality_config);
+            .start_monitoring_with_config(device_id, quality_config);
 
         // Save to session
         let session_sensor = SessionSensor::new(
@@ -285,7 +278,9 @@ impl StressTestCoordinator {
             sensor.sensor_type,
             sensor.protocol,
         );
-        self.session_manager.add_sensor(session_sensor);
+        self.session_manager
+            .session_mut()
+            .add_sensor(session_sensor);
 
         // Reset reconnection backoff on successful connect
         self.reconnection_manager.reset(device_id);
@@ -328,7 +323,7 @@ impl StressTestCoordinator {
         self.quality_monitor.stop_monitoring(device_id);
 
         // Remove from session
-        self.session_manager.remove_sensor(device_id);
+        self.session_manager.session_mut().remove_sensor(device_id);
 
         self.stats.successful_disconnects += 1;
 
@@ -457,12 +452,12 @@ impl StressTestCoordinator {
 
     /// Get the health monitor count.
     fn health_monitoring_count(&self) -> usize {
-        self.health_monitor.monitored_devices().len()
+        self.health_monitor.len()
     }
 
     /// Get the quality monitor count.
     fn quality_monitoring_count(&self) -> usize {
-        self.quality_monitor.monitored_devices().len()
+        self.quality_monitor.len()
     }
 
     /// Get the session sensor count.
@@ -797,10 +792,7 @@ fn test_quality_monitor_stability() {
         // Simulate some RSSI updates
         coordinator
             .quality_monitor
-            .update_rssi(&trainer.device_id, Some(-55));
-        coordinator
-            .quality_monitor
-            .record_data(&trainer.device_id, 10);
+            .record_data(&trainer.device_id, Some(-55), Some(20), None);
 
         // Disconnect - stops quality monitoring
         assert!(coordinator.disconnect(&trainer.device_id).is_ok());
@@ -873,7 +865,7 @@ fn test_backoff_state_isolation() {
     let mut coordinator = StressTestCoordinator::new();
 
     // Add multiple sensors
-    let sensors: Vec<_> = (0..5).map(|i| make_numbered_sensor(i)).collect();
+    let sensors: Vec<_> = (0..5).map(make_numbered_sensor).collect();
     for sensor in &sensors {
         coordinator.add_sensor(sensor.clone());
     }
@@ -1018,7 +1010,7 @@ fn test_mixed_connect_reconnect_disconnect() {
     assert_eq!(stats.successful_connects, cycles);
     assert_eq!(stats.successful_disconnects, cycles);
     // Reconnections: every 3rd cycle (cycle 0, 3, 6, ...) = (cycles + 2) / 3 = 10
-    assert_eq!(stats.successful_reconnections, (cycles + 2) / 3);
+    assert_eq!(stats.successful_reconnections, cycles.div_ceil(3));
 }
 
 #[test]

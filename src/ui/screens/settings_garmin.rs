@@ -17,9 +17,10 @@ use super::Screen;
 const GARMIN_BLUE: Color32 = Color32::from_rgb(0, 118, 206);
 
 /// Connection state for Garmin Connect
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum GarminConnectionState {
     /// Not connected - show connect button
+    #[default]
     Disconnected,
     /// OAuth flow in progress
     Connecting,
@@ -29,12 +30,6 @@ pub enum GarminConnectionState {
     Disconnecting,
     /// Connection error
     Error(String),
-}
-
-impl Default for GarminConnectionState {
-    fn default() -> Self {
-        GarminConnectionState::Disconnected
-    }
 }
 
 /// Actions that can result from the Garmin settings screen.
@@ -260,10 +255,7 @@ impl GarminSettingsScreen {
                     ui.add_space(16.0);
                     ui.label(RichText::new("Connecting to Garmin Connect...").size(16.0));
                     ui.add_space(8.0);
-                    ui.label(
-                        RichText::new("Complete authorization in your browser")
-                            .weak(),
-                    );
+                    ui.label(RichText::new("Complete authorization in your browser").weak());
                 });
             });
     }
@@ -297,16 +289,10 @@ impl GarminSettingsScreen {
                                         .collect::<String>()
                                         .to_uppercase();
                                     ui.label(
-                                        RichText::new(initials)
-                                            .size(18.0)
-                                            .color(Color32::WHITE),
+                                        RichText::new(initials).size(18.0).color(Color32::WHITE),
                                     );
                                 } else {
-                                    ui.label(
-                                        RichText::new("?")
-                                            .size(18.0)
-                                            .color(Color32::WHITE),
-                                    );
+                                    ui.label(RichText::new("?").size(18.0).color(Color32::WHITE));
                                 }
                             });
                         });
@@ -316,11 +302,7 @@ impl GarminSettingsScreen {
                     ui.vertical(|ui| {
                         if let Some(ref profile) = self.user_profile {
                             // User display name
-                            ui.label(
-                                RichText::new(profile.readable_name())
-                                    .size(18.0)
-                                    .strong(),
-                            );
+                            ui.label(RichText::new(profile.readable_name()).size(18.0).strong());
 
                             // Display name/username
                             ui.label(
@@ -333,10 +315,7 @@ impl GarminSettingsScreen {
 
                         // Connection status
                         ui.horizontal(|ui| {
-                            ui.label(
-                                RichText::new("*")
-                                    .color(Color32::from_rgb(52, 168, 83)),
-                            );
+                            ui.label(RichText::new("*").color(Color32::from_rgb(52, 168, 83)));
                             ui.label(
                                 RichText::new("Connected to Garmin Connect")
                                     .color(Color32::from_rgb(52, 168, 83)),
@@ -552,7 +531,10 @@ mod tests {
         screen.set_user_profile(Some(profile.clone()));
 
         assert!(screen.user_profile.is_some());
-        assert_eq!(screen.user_profile.as_ref().unwrap().readable_name(), "John Doe");
+        assert_eq!(
+            screen.user_profile.as_ref().unwrap().readable_name(),
+            "John Doe"
+        );
     }
 
     #[test]
@@ -612,7 +594,10 @@ mod tests {
     fn test_settings_action_equality() {
         assert_eq!(GarminSettingsAction::None, GarminSettingsAction::None);
         assert_eq!(GarminSettingsAction::Connect, GarminSettingsAction::Connect);
-        assert_eq!(GarminSettingsAction::Disconnect, GarminSettingsAction::Disconnect);
+        assert_eq!(
+            GarminSettingsAction::Disconnect,
+            GarminSettingsAction::Disconnect
+        );
         assert_eq!(
             GarminSettingsAction::ToggleAutoSync(true),
             GarminSettingsAction::ToggleAutoSync(true)
@@ -922,7 +907,10 @@ mod tests {
         assert!(!screen.is_connected());
 
         // Verify state is Disconnecting
-        assert_eq!(screen.connection_state, GarminConnectionState::Disconnecting);
+        assert_eq!(
+            screen.connection_state,
+            GarminConnectionState::Disconnecting
+        );
 
         // The render_disconnecting_state method renders:
         // 1. ui.spinner() - animated loading indicator
@@ -989,7 +977,10 @@ mod tests {
 
         // User clicks disconnect - enter disconnecting state
         screen.set_connection_state(GarminConnectionState::Disconnecting);
-        assert_eq!(screen.connection_state, GarminConnectionState::Disconnecting);
+        assert_eq!(
+            screen.connection_state,
+            GarminConnectionState::Disconnecting
+        );
         assert!(!screen.is_connected());
 
         // Disconnect completes - back to disconnected state
@@ -1018,7 +1009,10 @@ mod tests {
         // Disconnecting state doesn't return any action from render_disconnecting_state
         // The method signature is `fn render_disconnecting_state(&self, ui: &mut Ui)`
         // with no return value, meaning no user action is possible during disconnect
-        assert_eq!(screen.connection_state, GarminConnectionState::Disconnecting);
+        assert_eq!(
+            screen.connection_state,
+            GarminConnectionState::Disconnecting
+        );
     }
 
     #[test]
@@ -1197,7 +1191,7 @@ mod tests {
             "Garmin Connect API returned error: 401 Unauthorized",
             "Request timeout after 30 seconds",
             "Invalid OAuth state - possible CSRF attack",
-            "",  // Empty error message
+            "", // Empty error message
             "Error with special chars: !@#$%^&*()",
         ];
 
@@ -1292,7 +1286,9 @@ mod tests {
         assert!(screen.user_profile.is_none());
 
         // Connection fails
-        screen.set_connection_state(GarminConnectionState::Error("Connection failed".to_string()));
+        screen.set_connection_state(GarminConnectionState::Error(
+            "Connection failed".to_string(),
+        ));
 
         // Profile should still be None
         assert!(screen.user_profile.is_none());
@@ -1419,7 +1415,10 @@ mod tests {
 
         // Connected -> Disconnecting (user clicks disconnect)
         screen.set_connection_state(GarminConnectionState::Disconnecting);
-        assert_eq!(screen.connection_state, GarminConnectionState::Disconnecting);
+        assert_eq!(
+            screen.connection_state,
+            GarminConnectionState::Disconnecting
+        );
 
         // Disconnecting -> Disconnected (disconnect complete)
         screen.set_connection_state(GarminConnectionState::Disconnected);
@@ -1428,7 +1427,10 @@ mod tests {
         // Connecting -> Error (OAuth failure)
         screen.set_connection_state(GarminConnectionState::Connecting);
         screen.set_connection_state(GarminConnectionState::Error("OAuth failed".to_string()));
-        assert!(matches!(screen.connection_state, GarminConnectionState::Error(_)));
+        assert!(matches!(
+            screen.connection_state,
+            GarminConnectionState::Error(_)
+        ));
 
         // Error -> Connecting (user retries)
         screen.set_connection_state(GarminConnectionState::Connecting);
@@ -1442,8 +1444,13 @@ mod tests {
         // Disconnecting -> Error (disconnect fails)
         screen.set_connection_state(GarminConnectionState::Connected);
         screen.set_connection_state(GarminConnectionState::Disconnecting);
-        screen.set_connection_state(GarminConnectionState::Error("Disconnect failed".to_string()));
-        assert!(matches!(screen.connection_state, GarminConnectionState::Error(_)));
+        screen.set_connection_state(GarminConnectionState::Error(
+            "Disconnect failed".to_string(),
+        ));
+        assert!(matches!(
+            screen.connection_state,
+            GarminConnectionState::Error(_)
+        ));
     }
 
     #[test]
@@ -1791,14 +1798,17 @@ mod tests {
     fn test_screen_isolation() {
         // Verify that two screens are independent
         let mut screen1 = GarminSettingsScreen::new();
-        let mut screen2 = GarminSettingsScreen::new();
+        let screen2 = GarminSettingsScreen::new();
 
         // Modify screen1
         screen1.set_connection_state(GarminConnectionState::Connected);
         screen1.set_pending_uploads(5);
 
         // screen2 should be unaffected
-        assert_eq!(screen2.connection_state, GarminConnectionState::Disconnected);
+        assert_eq!(
+            screen2.connection_state,
+            GarminConnectionState::Disconnected
+        );
         assert_eq!(screen2.pending_uploads, 0);
     }
 
