@@ -223,18 +223,20 @@ impl DarkTheme {
     pub const TEXT_PRIMARY: Color32 = Color32::from_rgb(240, 240, 245);
     /// Secondary text
     pub const TEXT_SECONDARY: Color32 = Color32::from_rgb(160, 160, 170);
-    /// Muted text
-    pub const TEXT_MUTED: Color32 = Color32::from_rgb(100, 100, 110);
+    /// Muted text: at least 4.5:1 on the panel.
+    pub const TEXT_MUTED: Color32 = Color32::from_rgb(0x9a, 0x9a, 0xa6);
     /// Accent color (blue)
     pub const ACCENT: Color32 = Color32::from_rgb(66, 133, 244);
-    /// Success color (green)
-    pub const SUCCESS: Color32 = Color32::from_rgb(52, 168, 83);
-    /// Warning color (yellow/orange)
+    /// Success color (green): at least 4.5:1 on the panel.
+    pub const SUCCESS: Color32 = Color32::from_rgb(0x4c, 0xc3, 0x8a);
+    /// Warning color (amber): at least 4.5:1 on the panel.
     pub const WARNING: Color32 = Color32::from_rgb(251, 188, 4);
-    /// Error color (red)
-    pub const ERROR: Color32 = Color32::from_rgb(234, 67, 53);
-    /// Border color
+    /// Error color (red): at least 4.5:1 on the panel.
+    pub const ERROR: Color32 = Color32::from_rgb(0xf2, 0x76, 0x6b);
+    /// Separators and lines.
     pub const BORDER: Color32 = Color32::from_rgb(60, 60, 70);
+    /// The edge of a control (text field, checkbox, button): at least 3:1 on the panel.
+    pub const CONTROL_BORDER: Color32 = Color32::from_rgb(110, 110, 122);
 }
 
 /// Light theme colors.
@@ -251,18 +253,57 @@ impl LightTheme {
     pub const TEXT_PRIMARY: Color32 = Color32::from_rgb(32, 32, 40);
     /// Secondary text
     pub const TEXT_SECONDARY: Color32 = Color32::from_rgb(96, 96, 104);
-    /// Muted text
-    pub const TEXT_MUTED: Color32 = Color32::from_rgb(144, 144, 152);
+    /// Muted text: at least 4.5:1 on the panel.
+    pub const TEXT_MUTED: Color32 = Color32::from_rgb(0x6b, 0x6b, 0x76);
     /// Accent color (blue)
     pub const ACCENT: Color32 = Color32::from_rgb(26, 115, 232);
-    /// Success color (green)
+    /// Success color (green): at least 4.5:1 on the panel.
     pub const SUCCESS: Color32 = Color32::from_rgb(24, 128, 56);
-    /// Warning color (yellow/orange)
-    pub const WARNING: Color32 = Color32::from_rgb(234, 160, 0);
-    /// Error color (red)
-    pub const ERROR: Color32 = Color32::from_rgb(200, 50, 40);
-    /// Border color
+    /// Warning color (dark amber, since yellow can't be read on white): at least 4.5:1.
+    pub const WARNING: Color32 = Color32::from_rgb(0x8a, 0x5a, 0x00);
+    /// Error color (red): at least 4.5:1 on the panel.
+    pub const ERROR: Color32 = Color32::from_rgb(0xb3, 0x26, 0x1e);
+    /// Separators and lines.
     pub const BORDER: Color32 = Color32::from_rgb(218, 218, 224);
+    /// The edge of a control (text field, checkbox, button): at least 3:1 on the panel.
+    pub const CONTROL_BORDER: Color32 = Color32::from_rgb(118, 118, 126);
+}
+
+/// The colours one theme gives the parts of egui's visuals that both themes set alike.
+struct Tokens {
+    text_secondary: Color32,
+    warning: Color32,
+    error: Color32,
+    control_border: Color32,
+}
+
+/// Sets what both themes share: status colours, the colours buttons actually paint
+/// (`weak_bg_fill`), visible control edges, a 2-point focus ring and readable disabled
+/// text.
+fn finish(visuals: &mut Visuals, tokens: &Tokens) {
+    visuals.error_fg_color = tokens.error;
+    visuals.warn_fg_color = tokens.warning;
+    visuals.weak_text_color = Some(tokens.text_secondary);
+
+    // Buttons paint `weak_bg_fill`; checkboxes and others paint `bg_fill`.
+    let widgets = &mut visuals.widgets;
+    for state in [
+        &mut widgets.noninteractive,
+        &mut widgets.inactive,
+        &mut widgets.hovered,
+        &mut widgets.active,
+        &mut widgets.open,
+    ] {
+        state.weak_bg_fill = state.bg_fill;
+    }
+    // egui leaves resting controls without an edge, which hides text fields and
+    // checkboxes on the panel.
+    widgets.inactive.bg_stroke = egui::Stroke::new(1.0_f32, tokens.control_border);
+    // A focused control is drawn in the pressed style; a thicker edge shows from the bike.
+    widgets.active.bg_stroke.width = 2.0;
+    visuals.selection.stroke.width = 2.0;
+    // egui's 0.5 leaves disabled text near 2:1; 0.7 keeps it readable but weaker.
+    visuals.disabled_alpha = 0.7;
 }
 
 /// Create dark theme visuals.
@@ -288,8 +329,16 @@ fn dark_visuals() -> Visuals {
     visuals.widgets.active.fg_stroke.color = DarkTheme::TEXT_PRIMARY;
 
     visuals.widgets.noninteractive.bg_stroke.color = DarkTheme::BORDER;
-    visuals.widgets.inactive.bg_stroke.color = DarkTheme::BORDER;
 
+    finish(
+        &mut visuals,
+        &Tokens {
+            text_secondary: DarkTheme::TEXT_SECONDARY,
+            warning: DarkTheme::WARNING,
+            error: DarkTheme::ERROR,
+            control_border: DarkTheme::CONTROL_BORDER,
+        },
+    );
     visuals
 }
 
@@ -319,8 +368,16 @@ fn light_visuals() -> Visuals {
     visuals.widgets.active.fg_stroke.color = LightTheme::TEXT_PRIMARY;
 
     visuals.widgets.noninteractive.bg_stroke.color = LightTheme::BORDER;
-    visuals.widgets.inactive.bg_stroke.color = LightTheme::BORDER;
 
+    finish(
+        &mut visuals,
+        &Tokens {
+            text_secondary: LightTheme::TEXT_SECONDARY,
+            warning: LightTheme::WARNING,
+            error: LightTheme::ERROR,
+            control_border: LightTheme::CONTROL_BORDER,
+        },
+    );
     visuals
 }
 
@@ -396,7 +453,7 @@ mod tests {
                 (
                     "button text",
                     visuals.widgets.inactive.text_color(),
-                    visuals.widgets.inactive.bg_fill,
+                    visuals.widgets.inactive.weak_bg_fill,
                 ),
                 (
                     "pressed button text",
@@ -411,6 +468,93 @@ mod tests {
                     "{name} theme: {what} has contrast {ratio:.1}, below 3"
                 );
             }
+        }
+    }
+
+    /// Blends `fg` drawn at `alpha` over `bg`, as a disabled widget's text is.
+    fn faded(fg: Color32, alpha: f32, bg: Color32) -> Color32 {
+        let mix =
+            |f: u8, b: u8| (f32::from(f) * alpha + f32::from(b) * (1.0 - alpha)).round() as u8;
+        Color32::from_rgb(
+            mix(fg.r(), bg.r()),
+            mix(fg.g(), bg.g()),
+            mix(fg.b(), bg.b()),
+        )
+    }
+
+    /// WCAG 2.1 AA: text below 18 pt needs 4.5:1. Status and hint text is body size.
+    #[test]
+    fn status_and_hint_text_meet_wcag_aa() {
+        let themes = [
+            (
+                "light",
+                light_visuals(),
+                LightTheme::TEXT_MUTED,
+                LightTheme::SUCCESS,
+            ),
+            (
+                "dark",
+                dark_visuals(),
+                DarkTheme::TEXT_MUTED,
+                DarkTheme::SUCCESS,
+            ),
+        ];
+        for (name, visuals, muted, success) in themes {
+            let panel = visuals.panel_fill;
+            let checks = [
+                ("error text", visuals.error_fg_color),
+                ("warning text", visuals.warn_fg_color),
+                ("weak text", visuals.weak_text_color()),
+                ("muted text", muted),
+                ("success text", success),
+                ("normal text", visuals.text_color()),
+            ];
+            for (what, fg) in checks {
+                let ratio = contrast(fg, panel);
+                assert!(
+                    ratio >= 4.5,
+                    "{name} theme: {what} has contrast {ratio:.2}, below 4.5"
+                );
+            }
+        }
+    }
+
+    /// WCAG 2.1 AA 1.4.11: a control's edge needs 3:1 against what's around it, and
+    /// disabled text stays readable.
+    #[test]
+    fn controls_are_visible_in_both_themes() {
+        for (name, visuals) in [("light", light_visuals()), ("dark", dark_visuals())] {
+            let panel = visuals.panel_fill;
+            let edge = visuals.widgets.inactive.bg_stroke;
+            assert!(
+                edge.width >= 1.0,
+                "{name} theme: resting controls have no edge"
+            );
+            let ratio = contrast(edge.color, panel);
+            assert!(
+                ratio >= 3.0,
+                "{name} theme: control edge {ratio:.2}, below 3"
+            );
+
+            assert!(
+                visuals.selection.stroke.width >= 2.0,
+                "{name}: focus ring thin"
+            );
+            let ratio = contrast(visuals.selection.stroke.color, panel);
+            assert!(ratio >= 3.0, "{name} theme: focus ring {ratio:.2}, below 3");
+
+            let button = visuals.widgets.inactive;
+            assert_eq!(button.weak_bg_fill, button.bg_fill, "{name}: button fill");
+            let disabled = faded(
+                button.text_color(),
+                visuals.disabled_alpha(),
+                button.weak_bg_fill,
+            );
+            let ratio = contrast(disabled, button.weak_bg_fill);
+            assert!(
+                ratio >= 3.0,
+                "{name} theme: disabled text {ratio:.2}, below 3"
+            );
         }
     }
 }
