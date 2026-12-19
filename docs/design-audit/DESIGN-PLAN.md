@@ -1,0 +1,144 @@
+# Design improvement plan: Indoor Ride
+
+**Date:** 2026-12-19
+**Based on:** `DESIGN-AUDIT.md` (finding IDs F1, F2, … refer to it) and `UI-REVIEW.md`
+**Status:** proposal; nothing here is implemented. Waiting for approval.
+
+## Ground rules for every step
+
+- **Behaviour stays the same.** Each step changes only colours, type, spacing, layout, copy, icons or accessibility attributes. No change to ride control, data, storage, sync, AI, routing, screen actions, or what any test asserts.
+- **Copy that a test asserts doesn't change** in this plan. Before editing any string, grep `src/` for it in tests; if a test asserts it, the change moves to "Needs approval". Strings already known to be asserted are listed there.
+- **The repo's tokens are improved, not replaced**: `src/ui/theme.rs` (`DarkTheme`, `LightTheme`, `zone_colors`) stays the single place for colour, and gains type and spacing values beside it. CLAUDE.md asks for tunable values in `settings.toml`; visual tokens aren't rider-tunable, so they stay in code, in one file, as today.
+- **Every step ships alone**: its own commit, all checks green (`cargo fmt --check`, `clippy -D warnings` for Linux and `x86_64-pc-windows-gnu`, `cargo test --workspace --all-features`, `cargo deny check licenses`, `cargo machete`), before/after screenshots.
+- **Verification kit, used by every step** (no code change needed): launch the app on Xvfb (`DISPLAY=:99 XDG_DATA_HOME=<scratch> target/debug/rustride`) with the scratch data folder used for this audit, capture the 18 screens in `.ui-review/` at 1280x800 in both themes, plus Home, Workouts and Settings at the 800x600 minimum window; compare side by side. On the Mac, a check with VoiceOver on (Cmd+F5) for steps that touch accessibility, and one short ride for steps that touch the ride screen.
+
+---
+
+## Phase 1: Tokens and foundations (`src/ui/theme.rs`, one call site in `src/app.rs`)
+
+### 1.1 Semantic status colours that pass AA in both themes
+- **What:** add `error`, `warning`, `success` and `text_muted` per theme, at 4.5:1 or better on the panel. Dark: error #F2766B (6.1:1), warning #FBBC04 (9.9:1), success #4CC38A (7.6:1), muted #9A9AA6 (6.1:1). Light: error #B3261E (6.5:1), warning #8A5A00 (5.9:1), success #1B7F3B (5.1:1), muted #6B6B76 (5.3:1). Set egui's `visuals.error_fg_color`, `visuals.warn_fg_color` and `visuals.weak_text_color` from them (egui's defaults fail: red 4.0-4.2:1, light orange 2.97:1, light weak text 4.33:1), so the screens that already use `error_fg_color` pick them up with no screen edit. Add a small read accessor (for example `theme::status(ui.visuals())`) for screens to use in Phase 2.
+- **Fixes:** F1, F4 (part), F13 (part).
+- **Files:** `src/ui/theme.rs`.
+- **Why behaviour is unchanged:** colour values only; the accessor is a new read-only function.
+- **Risk:** low.
+- **Verify:** a new unit test in `theme.rs` asserting each status colour is ≥ 4.5:1 on the panel in both themes (additive; the existing 3:1 test stays as is); light-theme screenshots of Workouts (flagged workout), Uploads and Settings errors.
+
+### 1.2 Make the theme reach buttons and inputs
+- **What:** set `weak_bg_fill` for inactive, hovered and active widgets from the tokens (today only `bg_fill` is set, and egui 0.33 buttons paint `weak_bg_fill`). Give inactive inputs and checkboxes a visible 1-px `bg_stroke` at ≥ 3:1 against the panel (egui's default width is 0), for example (118,118,126) light and (110,110,122) dark; raise the `BORDER` token to 3:1; make the focus ring 2 px (`selection.stroke.width`, `widgets.active.bg_stroke.width`). Raise the disabled text colour to about 3:1 while keeping it visibly weaker than enabled text.
+- **Fixes:** F2, F6 (part), F12.
+- **Files:** `src/ui/theme.rs`.
+- **Why behaviour is unchanged:** paint values only.
+- **Risk:** low.
+- **Verify:** sampled pixels on Home buttons match `CARD_BG`; screenshots in both themes; the existing `text_is_readable_in_both_themes` test passes.
+
+### 1.3 Type scale
+- **What:** set `style.text_styles`: Small 11, Body 14, Button 14, Monospace 13, Heading 22, plus two named styles for section titles (16, strong) and the Home title (32). Keep Ubuntu (egui's bundled font) for now; see open question 2 on fonts.
+- **Fixes:** F5, F9 (part).
+- **Files:** `src/ui/theme.rs` (a `style()` or `apply(ctx)` next to `visuals()`), `src/app.rs` (call it where `set_visuals` is called today: lines 186, 457, 1289).
+- **Why behaviour is unchanged:** sizes only. The render tests (`ui::render_check`) check that text is painted inside 1280x800; bigger text can push text off-screen and fail a test, which is a layout regression to fix in the same step, not a reason to change the test.
+- **Risk:** medium (layout overflow at 800x600, render tests).
+- **Verify:** all screens at 1280x800 and 800x600; `cargo test`; Settings and Workouts scroll correctly.
+
+### 1.4 Spacing and control size
+- **What:** set `style.spacing`: `interact_size.y` 26 (macOS minimum is 20, default 28), `button_padding` (10, 4), `item_spacing` (8, 6), and a 16-pt `CentralPanel` margin. Keep `add_space` values on the 4-pt scale (4, 8, 12, 16, 24, 32, 40).
+- **Fixes:** F3, F10.
+- **Files:** `src/ui/theme.rs`, `src/app.rs` (panel frame at the call site).
+- **Why behaviour is unchanged:** geometry only.
+- **Risk:** medium (tables in Workouts and History compute column widths from `interact_size`, at `workout_library.rs:467-470` and `ride_history.rs:67-70`; they read the value rather than hard-coding it, so they should follow).
+- **Verify:** as 1.3, plus clicking through every button on every screen in the screenshot run.
+
+### 1.5 One zone palette
+- **What:** move the ride screen's zone backgrounds (`ride.rs:74-86`) next to `zone_colors` in `theme.rs`, as a `background` shade per zone beside the chart's `fill` shade, and name `NEUTRAL`, `TEXT`, `ERROR_TEXT`, `WARNING_TEXT` as ride tokens. Values unchanged in this step.
+- **Fixes:** F8 (part), F4 (part).
+- **Files:** `src/ui/theme.rs`, `src/ui/screens/ride.rs`, `src/ui/chart.rs`.
+- **Why behaviour is unchanged:** a move of constants; the same colours paint.
+- **Risk:** low.
+- **Verify:** pixel-identical screenshots of the workout chart and builder; `cargo test` (ride tests assert the background colour, and must still pass unchanged).
+
+### 1.6 Chart zone colours tuned for neighbours (optional, after 1.5)
+- **What:** adjust the chart `fill` shades so adjacent zones differ in lightness as well as hue (zone 3 vs 4 is 1.43:1 today), keeping each zone's hue family.
+- **Fixes:** F8.
+- **Files:** `src/ui/theme.rs`.
+- **Risk:** low. **Verify:** chart screenshots, plus a greyscale screenshot to check zones stay distinguishable.
+
+---
+
+## Phase 2: Shared components (`src/ui/`, new crate-private helpers)
+
+### 2.1 Button roles
+- **What:** a `pub(crate)` helper module (for example `src/ui/widgets.rs`) with `primary_button(text)` (accent fill, on-accent text at ≥ 4.5:1: #1A73E8 with white is 4.5:1 in light, #2563EB is 5.2:1) and the default for everything else. Screens opt in one at a time in Phase 3.
+- **Fixes:** enables F7.
+- **Files:** new `src/ui/widgets.rs`, `src/ui/mod.rs`.
+- **Why behaviour is unchanged:** a helper returning an `egui::Button`; the click handling at each call site doesn't change.
+- **Risk:** low. **Verify:** unit test for the contrast of the accent pair; screenshots.
+
+### 2.2 Status text and section titles
+- **What:** helpers `error_text`, `warning_text`, `success_text` (from 1.1) and `section_title` (from 1.3). Replace the hard-coded colours: `workout_library.rs:89-90`, `ride_setup.rs:20`, `data_folder.rs:59`, `sensor_setup.rs:257-260`, `upload_status.rs:131`.
+- **Fixes:** F4, F1 (rest), F9.
+- **Files:** `src/ui/widgets.rs` and the six files above.
+- **Why behaviour is unchanged:** the same strings in the same places, with token colours.
+- **Risk:** low. **Verify:** `grep -rn "Color32::from_rgb" src/ui` lists only `theme.rs`; screenshots in both themes.
+
+### 2.3 Accessible names for fields, values and charts
+- **What:** link each of the 18 text fields and the DragValues to its visible label with `labelled_by` (or `widget_info` where the label is the hint); give each chart an accessible label summarising it ("Workout chart: 8 steps, 1 h 20 min, peak 90% FTP"), built from text the screen already shows. Give the optional heart-rate checkboxes an accessible name ("Set max heart rate").
+  Also: give `ui.heading()` calls the Heading role through `ctx.accesskit_node_builder` (`settings.rs:104, :258, :358, :390`, `builder.rs:345`, `app.rs:1678`); mark status text as live regions (Polite; Assertive for "CONNECTION LOST"): upload progress, sensor status, ride banners and messages, settings key status; label each library number cell with its column and workout name.
+- **Fixes:** F11.
+- **Files:** `settings.rs`, `uploads.rs`, `workout_library.rs`, `builder.rs`, `planner.rs`, `ride_setup.rs`, `ride.rs`, `chart.rs`, `sensor_setup.rs`, `upload_status.rs`, `app.rs` (render code only). `optional_bpm` in `settings.rs` is private, so passing it a label id isn't an interface change.
+- **Why behaviour is unchanged:** AccessKit metadata only; nothing painted changes except where noted.
+- **Risk:** low. **Verify:** VoiceOver on the Mac reads each field's label; `cargo test`.
+
+### 2.4 Say why an action is disabled
+- **What:** `on_disabled_hover_text` with the reason the screen already knows (it's the same condition that disables the button) for: Uploads Save, Remove key/secret, Connect Strava; planner "Send to intervals.icu"; builder "Write it" and "Save"; ride setup's mode buttons.
+- **Fixes:** F12.
+- **Files:** `uploads.rs`, `planner.rs`, `builder.rs`, `ride_setup.rs`.
+- **Why behaviour is unchanged:** hover text only; the enabled condition isn't touched. The new strings are new, so no test asserts them.
+- **Risk:** low. **Verify:** hover each disabled button in the screenshot run.
+
+---
+
+## Phase 3: Screen by screen
+
+Each item is its own commit and uses Phases 1-2.
+
+| # | Screen | Change | Fixes | Files | Risk |
+|---|---|---|---|---|---|
+| 3.1 | Home | "Start a ride" as the one primary button; "Workouts" and "Plan a week" default; title 32 pt (the window bar already says "Indoor Ride"); tagline replaced with the rider's next step or removed (copy not asserted by tests) | F7, F14 | `home.rs` | low |
+| 3.2 | Ride setup | Section titles ("Fixed power", "Gears", …) as `section_title`; "No trainer is connected…" in warning colour, not error (copy unchanged; it's asserted); mode rows aligned in a grid | F9, F4 | `ride_setup.rs` | low |
+| 3.3 | Workouts | Toolbar: "New workout" primary, the file actions grouped right; flagged and broken rows keep colour and gain a short text marker in the row ("can't be used", "above steady max"; new strings, after checking the library tests don't assert row text); detail pane zone table in the body font with a `Grid` | F1, F9, F15 | `workout_library.rs` | low |
+| 3.4 | Builder | Editor hint text dimmer so the example reads as an example; a line under the editor: "Esc, then Tab, to leave the editor"; a gutter glyph on problem and too-hard lines so they aren't colour-only | F16 | `builder.rs` | low |
+| 3.5 | Ride | Big numbers in the same family as the labels (see open question 2); colour constants from 1.5; buttons get a 2-px white outline (≥ 4.9:1 on every zone); the end-ride confirmation drawn strong or in the black message frame (3.49:1 today on zone 4); no layout change | F17 | `ride.rs` | low (ride on the KICKR to verify) |
+| 3.6 | Ride summary, History | File path in `weak`/small style with a copy-on-hover tooltip of the full path; History header alignment matches columns | F18 | `ride_summary.rs`, `ride_history.rs` | low |
+| 3.7 | Uploads | Group "Save" with the two service switches it saves (layout only); section titles | F12, F9 | `uploads.rs` | low |
+| 3.8 | Settings | Section hierarchy (page title 22, sections 16); Save/Cancel moved to a bottom bar that stays visible, with the hint "Esc: back without saving"; optional heart-rate checkbox gets a visible "Set" label (new string) | F9, F19 | `settings.rs` | medium (Settings render test checks what is visible in 800 px) |
+| 3.9 | Planner | Selected week also marked with "✓ " in its label (not colour alone); disabled send explained (2.4) | F12 | `planner.rs` | low |
+| 3.10 | Shell | Top bar title at Body size (it duplicates the window title); status bar data-folder path shortened in the middle with the full path on hover | F18 | `app.rs` (render code only) | low |
+| 3.11 | Window icon | An app icon for the Dock and window (see open question 3) | F20 | `src/main.rs` (`with_icon`), new asset under `assets/` | low |
+
+**Verify each:** before/after screenshots of that screen in both themes and at 800x600; `cargo test`; for 3.5, one short ride.
+
+---
+
+## Needs approval (touches logic, interfaces, routing or test assertions)
+
+0. **Ride keys versus a focused button (F0, safety).** Space (pause) also clicks whichever ride button has keyboard focus, so a focused "Skip step" would pause and skip on one press; arrows also move focus. I'd check it on the Mac first: click "Skip step" with the mouse, then press Space. A fix (make ride buttons unfocusable, or stop egui's focus keys on the ride screen) changes input handling. I recommend doing this before any design work.
+1. **A Back control on Settings** (F19). It would trigger the existing Cancel action, but it adds a navigation path, so it's routing.
+2. **A "System" appearance option** that follows macOS Light/Dark (HIG `dark-mode`; `theme.rs` already has `detect_system_theme`). Needs a new `Theme` variant in `settings.toml`: a data-model change.
+3. **Remove unused upstream theme code** in `theme.rs` (`ThemeMonitor`, `blend_visuals`, `lerp_color`, the T05x/T06x comments, `DarkTheme`/`LightTheme` structs if folded into the new tokens). They're public items of the `rustride` library crate.
+4. **Copy that tests assert:** the duplicated "What the keychain holds couldn't be read." on Uploads (`uploads.rs:365`, asserted at `:660`); "Upload" on the summary (`upload_status.rs:118`, asserted at `:195`, `:201`); "No trainer is connected, so only a free ride is possible." (asserted in ride-setup tests). Any rewording changes a test.
+5. **"?" date and raw parser text for a broken ride in History** (F18): the text comes from the `.fit` reader's error, so a friendlier message needs a change outside `src/ui/`.
+6. **Keyboard shortcuts for navigation** (Cmd+, for Settings, Cmd+[ for Back) and **menu-bar items** (HIG `the-menu-bar`): new input handling.
+7. **Sidebar navigation** instead of the Home hub (suggested by the macOS skill): a routing change. My recommendation is to keep the hub (see the audit's "where skills disagree").
+8. **Full screen for rides** (HIG `going-full-screen`): new window behaviour.
+9. **A clearer keychain-refused message** with a recovery step (F13): the text is built in `src/secrets.rs`.
+10. **Escape on Settings** silently drops an unsaved draft (`app.rs:1653-1658`); asking first, or saving, is a behaviour change.
+11. **One focusable row per workout** in Library and History instead of per-cell buttons inside `show_rows`, so Tab and VoiceOver move by workout.
+12. **Keyboard-reachable chart detail** (step selection), since the hover tooltip is mouse-only.
+
+## Open questions
+
+1. **Light theme:** do you use it? If not, Phase 1.1's light values still matter (it's selectable), but I'd test it less.
+2. **Fonts:** keep egui's bundled Ubuntu + Hack, or bundle one family (Fira Sans + Fira Mono, or IBM Plex Sans + Plex Mono, both SIL OFL) so the ride numbers match the labels? Bundling adds about 1 MB and a font licence file to the repo.
+3. **App icon:** do you want one designed (a simple mark in the accent blue), or skip it?
+4. **Body size:** 14 pt is my pick for reading from the bike; 15 if you ride further from the screen. Which?
+5. **Order:** Phase 1 and 2 first, then screens in the order you use them most, or Home and ride screen first?
