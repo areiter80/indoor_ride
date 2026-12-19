@@ -74,7 +74,7 @@ pub struct StoredSyncRecord {
     pub ride_id: Uuid,
     /// External activity ID from the platform (e.g., Strava activity ID)
     pub external_activity_id: Option<String>,
-    /// External activity URL (e.g., https://strava.com/activities/123456)
+    /// External activity URL (e.g., <https://strava.com/activities/123456>)
     pub external_activity_url: Option<String>,
     /// Current status of the sync
     pub status: SyncRecordStatus,

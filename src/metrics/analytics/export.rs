@@ -922,7 +922,7 @@ impl AnalyticsExporter {
 
     /// Build an analytics export with configurable options.
     ///
-    /// Similar to [`build_export`], but allows filtering which data types
+    /// Similar to [`Self::build_export`], but allows filtering which data types
     /// to include and specifying a date range for training load data.
     ///
     /// # Arguments

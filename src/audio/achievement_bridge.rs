@@ -8,7 +8,7 @@
 //!
 //! - **Achievement unlocks**: Plays tier-appropriate chime (Bronze → simple, Platinum → epic)
 //! - **Level-ups**: Plays distinct level-up fanfare
-//! - **Voice announcements**: Optional TTS for "Achievement unlocked: [name]"
+//! - **Voice announcements**: Optional TTS for "Achievement unlocked: \[name\]"
 //!
 //! # Concurrent Achievements
 //!
@@ -29,11 +29,11 @@ use std::sync::Arc;
 pub struct AchievementAudioBridgeConfig {
     /// Enable achievement chime sounds
     pub chimes_enabled: bool,
-    /// Enable voice announcements for achievements ("Achievement unlocked: [name]")
+    /// Enable voice announcements for achievements ("Achievement unlocked: \[name\]")
     pub voice_enabled: bool,
     /// Enable level-up celebration sounds
     pub level_up_sounds_enabled: bool,
-    /// Enable voice announcements for level-ups ("Level up! You are now level [n]")
+    /// Enable voice announcements for level-ups ("Level up! You are now level \[n\]")
     pub level_up_voice_enabled: bool,
     /// Maximum number of queued achievement sounds before dropping low-priority ones
     #[serde(default = "default_max_queued_sounds")]
@@ -181,7 +181,7 @@ impl<A: AlertManager, E: AudioEngine> AchievementAudioBridge<A, E> {
     /// # Audio Triggered
     ///
     /// 1. **Celebration**: Level-up fanfare sound (if enabled)
-    /// 2. **Voice**: "Level up! You are now level [n]" (if enabled)
+    /// 2. **Voice**: "Level up! You are now level \[n\]" (if enabled)
     pub async fn handle_level_up(&self, notification: &LevelUpNotification) {
         tracing::debug!(
             "Handling level-up notification: {} -> {}",
