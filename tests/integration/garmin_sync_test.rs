@@ -10,7 +10,7 @@ use rustride::integrations::sync::oauth::{
 use rustride::integrations::sync::service::{SyncService, SyncServiceHandle};
 use rustride::integrations::sync::{
     ErrorCategory, GarminClient, GarminUserProfile, PlatformConfig, SyncConfig, SyncError,
-    SyncErrorExt, SyncEvent, SyncPlatform, SyncRecordStatus,
+    SyncErrorExt, SyncPlatform, SyncRecordStatus,
 };
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};

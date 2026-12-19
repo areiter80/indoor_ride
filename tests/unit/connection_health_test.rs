@@ -8,7 +8,7 @@
 //! - Configuration presets work correctly
 
 use rustride::sensors::health::{
-    ConnectionHealth, ConnectionHealthConfig, ConnectionHealthMonitor, HealthStats, HealthStatus,
+    ConnectionHealth, ConnectionHealthConfig, ConnectionHealthMonitor, HealthStatus,
     DEFAULT_DEGRADED_TIMEOUT_MS, DEFAULT_STALE_TIMEOUT_SECS,
 };
 use std::thread::sleep;
@@ -667,7 +667,7 @@ fn test_multiple_sensors_monitored_independently() {
 
     // Trainer and power meter should still be healthy (recent data)
     let trainer_status = monitor.get_status("trainer");
-    let power_status = monitor.get_status("power_meter");
+    let _power_status = monitor.get_status("power_meter");
 
     // Note: They might be degraded if 80ms > degraded_timeout
     // But they shouldn't need reconnection since they have recent data

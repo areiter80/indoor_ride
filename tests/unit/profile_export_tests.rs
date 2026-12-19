@@ -795,7 +795,7 @@ fn test_parse_invalid_json_array_root() {
     assert!(
         error.to_string().contains("invalid type") || error.to_string().contains("expected"),
         "Error should indicate type mismatch: {}",
-        error.to_string()
+        error
     );
 }
 
@@ -950,7 +950,7 @@ fn test_parse_missing_export_version() {
     assert!(
         error.to_string().contains("missing field") && error.to_string().contains("export_version"),
         "Error should mention missing export_version: {}",
-        error.to_string()
+        error
     );
 }
 
@@ -979,7 +979,7 @@ fn test_parse_missing_exported_at() {
     assert!(
         error.to_string().contains("missing field"),
         "Error should indicate missing field: {}",
-        error.to_string()
+        error
     );
 }
 
@@ -1008,7 +1008,7 @@ fn test_parse_missing_rider_id() {
     assert!(
         error.to_string().contains("missing field") && error.to_string().contains("rider_id"),
         "Error should mention missing rider_id: {}",
-        error.to_string()
+        error
     );
 }
 
@@ -1030,7 +1030,7 @@ fn test_parse_missing_profile() {
     assert!(
         error.to_string().contains("missing field") && error.to_string().contains("profile"),
         "Error should mention missing profile: {}",
-        error.to_string()
+        error
     );
 }
 
@@ -1059,7 +1059,7 @@ fn test_parse_missing_ftp_history() {
     assert!(
         error.to_string().contains("missing field"),
         "Error should indicate missing field: {}",
-        error.to_string()
+        error
     );
 }
 
@@ -1088,7 +1088,7 @@ fn test_parse_missing_profile_display_name() {
     assert!(
         error.to_string().contains("missing field") && error.to_string().contains("display_name"),
         "Error should mention missing display_name: {}",
-        error.to_string()
+        error
     );
 }
 
@@ -1120,7 +1120,7 @@ fn test_parse_missing_profile_sharing_enabled() {
     assert!(
         error.to_string().contains("missing field"),
         "Error should indicate missing field: {}",
-        error.to_string()
+        error
     );
 }
 
@@ -1157,7 +1157,7 @@ fn test_parse_missing_avatar_jersey_color() {
     assert!(
         error.to_string().contains("missing field"),
         "Error should indicate missing field: {}",
-        error.to_string()
+        error
     );
 }
 
@@ -1195,7 +1195,7 @@ fn test_parse_missing_ftp_history_fields() {
     assert!(
         error.to_string().contains("missing field"),
         "Error should indicate missing field: {}",
-        error.to_string()
+        error
     );
 }
 
@@ -1229,7 +1229,7 @@ fn test_parse_wrong_type_ftp_watts() {
     assert!(
         error.to_string().contains("invalid type") || error.to_string().contains("integer"),
         "Error should indicate type mismatch: {}",
-        error.to_string()
+        error
     );
 }
 
@@ -1262,7 +1262,7 @@ fn test_parse_wrong_type_sharing_enabled() {
     assert!(
         error.to_string().contains("invalid type") || error.to_string().contains("boolean"),
         "Error should indicate type mismatch: {}",
-        error.to_string()
+        error
     );
 }
 
@@ -1295,7 +1295,7 @@ fn test_parse_wrong_type_ftp_history() {
     assert!(
         error.to_string().contains("invalid type") || error.to_string().contains("sequence"),
         "Error should indicate type mismatch: {}",
-        error.to_string()
+        error
     );
 }
 
@@ -1325,7 +1325,7 @@ fn test_parse_wrong_type_rider_id() {
     assert!(
         error.to_string().contains("UUID") || error.to_string().contains("invalid"),
         "Error should indicate UUID format error: {}",
-        error.to_string()
+        error
     );
 }
 
@@ -1510,6 +1510,6 @@ fn test_parse_null_for_required_field() {
     assert!(
         error.to_string().contains("invalid type") || error.to_string().contains("null"),
         "Error should indicate null is not allowed: {}",
-        error.to_string()
+        error
     );
 }

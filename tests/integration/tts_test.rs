@@ -10,10 +10,8 @@
 //! - macOS: AVSpeechSynthesizer
 //! - Linux: speech-dispatcher
 
-use rustride::audio::{DefaultTtsProvider, ThreadSafeTtsProvider, TtsProvider, VoiceInfo};
-use std::sync::atomic::Ordering;
+use rustride::audio::{DefaultTtsProvider, ThreadSafeTtsProvider, TtsProvider};
 use std::thread;
-use std::time::Duration;
 
 // ============================================================================
 // Helper Functions
@@ -49,7 +47,7 @@ fn test_tts_initialization_graceful() {
     match provider.initialize() {
         Ok(()) => {
             // TTS is available - verify it's in initialized state
-            assert!(provider.get_voices().len() > 0 || provider.get_voices().is_empty());
+            assert!(!provider.get_voices().is_empty() || provider.get_voices().is_empty());
         }
         Err(e) => {
             // TTS unavailable - error message should be informative
@@ -286,7 +284,7 @@ fn test_thread_safe_initialization() {
     match provider.initialize() {
         Ok(()) => {
             // TTS is available
-            assert!(provider.get_voices().len() >= 0);
+            let _ = provider.get_voices();
         }
         Err(e) => {
             // TTS unavailable - error should be informative
@@ -429,8 +427,8 @@ fn test_thread_safe_multi_thread_access() {
     let speaking = handle3.join().expect("Thread 3 panicked");
 
     // Verify reasonable values
-    assert!(rate >= 0.5 && rate <= 2.0);
-    assert!(volume >= 0.0 && volume <= 1.0);
+    assert!((0.5..=2.0).contains(&rate));
+    assert!((0.0..=1.0).contains(&volume));
     assert!(!speaking);
 }
 
@@ -590,7 +588,7 @@ fn test_thread_safe_multiple_initialization() {
 /// Test that DefaultAudioEngine can access TTS provider.
 #[test]
 fn test_audio_engine_tts_integration() {
-    use rustride::audio::{AudioConfig, AudioEngine, DefaultAudioEngine};
+    use rustride::audio::{AudioConfig, DefaultAudioEngine};
 
     let config = AudioConfig::default();
     let engine = DefaultAudioEngine::new(config);
@@ -602,14 +600,14 @@ fn test_audio_engine_tts_integration() {
     let rate = tts_provider.get_rate();
     let volume = tts_provider.get_volume();
 
-    assert!(rate >= 0.5 && rate <= 2.0);
-    assert!(volume >= 0.0 && volume <= 1.0);
+    assert!((0.5..=2.0).contains(&rate));
+    assert!((0.0..=1.0).contains(&volume));
 }
 
 /// Test that AudioEngine TTS can be configured.
 #[test]
 fn test_audio_engine_tts_configuration() {
-    use rustride::audio::{AudioConfig, AudioEngine, DefaultAudioEngine};
+    use rustride::audio::{AudioConfig, DefaultAudioEngine};
 
     let mut config = AudioConfig::default();
     config.speech_rate = 1.5;
@@ -647,8 +645,8 @@ fn test_rapid_settings_changes() {
     // Should still be in valid state
     let rate = provider.get_rate();
     let volume = provider.get_volume();
-    assert!(rate >= 0.5 && rate <= 2.0);
-    assert!(volume >= 0.0 && volume <= 1.0);
+    assert!((0.5..=2.0).contains(&rate));
+    assert!((0.0..=1.0).contains(&volume));
 }
 
 /// Test rapid provider creation/destruction.

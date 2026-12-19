@@ -9,7 +9,7 @@
 
 use rustride::sensors::quality::{
     ConnectionQuality, ConnectionQualityConfig, ConnectionQualityMonitor, QualityLevel,
-    QualityMetrics, QualityStats, DEFAULT_RSSI_EXCELLENT, DEFAULT_RSSI_GOOD,
+    DEFAULT_RSSI_EXCELLENT, DEFAULT_RSSI_GOOD,
 };
 use std::time::Duration;
 
@@ -868,7 +868,7 @@ fn test_multiple_sensors_monitored_independently() {
 
     // Verify independent tracking
     let trainer_level = monitor.get_level("trainer").unwrap();
-    let hr_level = monitor.get_level("hr_monitor").unwrap();
+    let _hr_level = monitor.get_level("hr_monitor").unwrap();
 
     // Trainer should be excellent
     assert!(trainer_level >= QualityLevel::Good);

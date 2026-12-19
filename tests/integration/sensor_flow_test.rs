@@ -5,15 +5,12 @@
 //! This test validates the complete sensor lifecycle without requiring actual hardware.
 //! It uses mock sensor infrastructure to simulate realistic sensor interactions.
 
-use rustride::sensors::cache::{CachedSensor, SensorCache};
+use rustride::sensors::cache::CachedSensor;
 use rustride::sensors::conflict::{
     ConflictDetector, ConflictDetectorConfig, DataType, ResolutionStrategy,
 };
-use rustride::sensors::connection_queue::{ConnectionQueue, ConnectionQueueEntry, SensorPriority};
-use rustride::sensors::connection_state::{
-    ConnectionLifecycleState, ConnectionStateMachine, ConnectionStateMachineConfig,
-    ConnectionStateManager, StateTransition,
-};
+use rustride::sensors::connection_queue::{ConnectionQueue, SensorPriority};
+use rustride::sensors::connection_state::{ConnectionStateManager, StateTransition};
 use rustride::sensors::ftms::{
     parse_cycling_power_measurement, parse_heart_rate_measurement, parse_indoor_bike_data,
 };
@@ -22,9 +19,9 @@ use rustride::sensors::persistence::{ConnectionSessionManager, SessionSensor};
 use rustride::sensors::quality::{ConnectionQualityConfig, ConnectionQualityMonitor, QualityLevel};
 use rustride::sensors::reconnection::{ExponentialBackoff, ExponentialBackoffConfig};
 use rustride::sensors::types::{
-    ConnectionState, DiscoveredSensor, DiscoveryPhase, DiscoveryProgress, ParallelDiscoveryResult,
-    ProgressiveTimeoutConfig, ProgressiveTimeoutState, Protocol, SensorConfig, SensorError,
-    SensorEvent, SensorReading, SensorState, SensorType, StopReason, TimeoutDecision,
+    ConnectionState, DiscoveredSensor, DiscoveryPhase, DiscoveryProgress, ProgressiveTimeoutConfig,
+    ProgressiveTimeoutState, Protocol, SensorError, SensorEvent, SensorReading, SensorType,
+    TimeoutDecision,
 };
 use std::collections::HashMap;
 use std::time::{Duration, Instant};

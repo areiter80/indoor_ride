@@ -6,9 +6,7 @@
 
 use chrono::{TimeZone, Utc};
 use rusqlite::params;
-use rustride::social::{
-    ConflictResolution, ProfileConflict, ProfileData, ProfileExport, ProfileExporter,
-};
+use rustride::social::{ConflictResolution, ProfileConflict, ProfileExport, ProfileExporter};
 use rustride::storage::database::Database;
 use rustride::storage::social_store::{Rider, SocialStore};
 use rustride::world::avatar::{AvatarConfig, BikeStyle};

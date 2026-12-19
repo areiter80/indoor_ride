@@ -165,7 +165,7 @@ fn test_good_rssi_gives_good_score() {
     }
 
     let score = quality.metrics().rssi_score;
-    assert!(score >= 75 && score <= 100);
+    assert!((75..=100).contains(&score));
 }
 
 #[test]
@@ -178,7 +178,7 @@ fn test_fair_rssi_gives_fair_score() {
     }
 
     let score = quality.metrics().rssi_score;
-    assert!(score >= 40 && score < 75);
+    assert!((40..75).contains(&score));
 }
 
 #[test]

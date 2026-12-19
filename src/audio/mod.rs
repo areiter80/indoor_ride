@@ -17,6 +17,7 @@
 //! ```rust,no_run
 //! use rustride::audio::{AudioConfig, AudioEngine, DefaultAudioEngine};
 //!
+//! # async fn run() -> Result<(), rustride::audio::AudioError> {
 //! // Create and configure the audio engine
 //! let config = AudioConfig::default();
 //! let engine = DefaultAudioEngine::new(config);
@@ -28,7 +29,8 @@
 //! engine.play_tone(440, 200).await?;     // Play a 440Hz tone for 200ms
 //! engine.speak("Interval starting").await?;  // TTS announcement
 //! engine.play_sound("countdown_tick").await?; // Play sound effect
-//! # Ok::<(), rustride::audio::AudioError>(())
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! ## Architecture
@@ -115,15 +117,19 @@
 //! ```rust,no_run
 //! use std::sync::Arc;
 //! use rustride::audio::{
-//!     DefaultAudioEngine, AudioConfig,
+//!     AudioConfig, AudioEngine, DefaultAlertManager, DefaultAudioEngine,
 //!     WorkoutAudioBridge, WorkoutAudioBridgeConfig,
 //! };
 //!
 //! let engine = Arc::new(DefaultAudioEngine::new(AudioConfig::default()));
 //! engine.initialize().ok();
 //!
-//! let bridge_config = WorkoutAudioBridgeConfig::default();
-//! let bridge = WorkoutAudioBridge::new(bridge_config, engine);
+//! let alert_manager = Arc::new(DefaultAlertManager::new(Arc::clone(&engine)));
+//! let bridge = WorkoutAudioBridge::with_config(
+//!     alert_manager,
+//!     engine,
+//!     WorkoutAudioBridgeConfig::default(),
+//! );
 //!
 //! // Bridge handles workout events and produces appropriate audio
 //! ```

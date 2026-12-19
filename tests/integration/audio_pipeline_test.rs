@@ -19,8 +19,8 @@ use rustride::achievements::{
 use rustride::audio::{
     AchievementAudioBridge, AchievementAudioBridgeConfig, AlertConfig, AlertContext, AlertManager,
     AlertType, AudioCategory, AudioConfig, AudioEngine, AudioError, AudioEvent, AudioItem,
-    AudioPriority, CuePattern, MilestoneAudioBridge, MilestoneAudioBridgeConfig, MilestoneData,
-    MilestoneType, MuteState, WorkoutAudioBridge, WorkoutAudioBridgeConfig,
+    AudioPriority, CuePattern, MilestoneAudioBridge, MilestoneAudioBridgeConfig, MuteState,
+    WorkoutAudioBridge, WorkoutAudioBridgeConfig,
 };
 use rustride::workouts::types::WorkoutEvent;
 use std::collections::HashMap;
@@ -661,7 +661,7 @@ async fn test_mock_backend_event_subscription() {
 
 #[tokio::test]
 async fn test_workout_start_triggers_audio() {
-    let (bridge, alert_manager, audio_backend) = create_workout_bridge();
+    let (bridge, alert_manager, _audio_backend) = create_workout_bridge();
 
     let event = WorkoutEvent::Started {
         workout_name: "Test Workout".to_string(),
@@ -1151,7 +1151,7 @@ async fn test_milestone_voice_enabled() {
 
 #[tokio::test]
 async fn test_all_milestone_types() {
-    let (bridge, alert_manager, audio_backend) = create_milestone_bridge();
+    let (_bridge, alert_manager, audio_backend) = create_milestone_bridge();
 
     // Enable all voice announcements for this test
     let mut config = MilestoneAudioBridgeConfig::default();
@@ -1537,7 +1537,7 @@ async fn test_rapid_event_processing() {
     // Should have processed all events
     let alerts = alert_manager.get_triggered_alerts();
     // Only 10 and 5 second countdowns trigger voice (10 occurrences each)
-    assert!(alerts.len() > 0);
+    assert!(!alerts.is_empty());
 
     // Should have played many tones
     let tones = audio_backend.get_played_tones();

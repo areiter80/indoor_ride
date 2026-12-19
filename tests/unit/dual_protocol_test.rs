@@ -4,7 +4,7 @@
 //! and the creation of bindings between dual-protocol instances.
 
 use rustride::sensors::dual_protocol::{
-    DetectionResult, DualProtocolBinding, DualProtocolDetector, MatchConfidence, SensorIdentifier,
+    DualProtocolBinding, DualProtocolDetector, MatchConfidence, SensorIdentifier,
     SensorManufacturer,
 };
 use rustride::sensors::types::{DiscoveredSensor, Protocol, SensorType};

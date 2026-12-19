@@ -330,13 +330,11 @@ fn test_multiple_device_mappings() {
 mod action_integration_tests {
     use super::*;
     use rustride::audio::{AudioEngine, AudioError, AudioEvent, AudioItem};
-    use rustride::hid::actions::{ActionContext, ActionError, ActionExecutor, ActionResult};
-    use rustride::hid::executor::{
-        AppContext, DefaultActionExecutor, ExecutorEvent, LapMarker, NavigationTarget,
-    };
+    use rustride::hid::actions::{ActionError, ActionExecutor};
+    use rustride::hid::executor::{DefaultActionExecutor, ExecutorEvent, NavigationTarget};
     use rustride::integrations::mqtt::{FanController, FanProfile, FanState, MqttError};
     use rustride::recording::recorder::RideRecorder;
-    use rustride::recording::types::RecorderConfig;
+
     use rustride::workouts::engine::WorkoutEngine;
     use rustride::workouts::types::{
         CadenceTarget, PowerTarget, SegmentType, Workout, WorkoutSegment, WorkoutStatus,
@@ -829,7 +827,7 @@ mod action_integration_tests {
     /// Test that PauseResume also pauses/resumes the workout engine
     #[tokio::test]
     async fn test_pause_resume_affects_workout_engine() {
-        let (executor, audio, _fan, recorder, engine, _profile_id) = create_fully_wired_executor();
+        let (executor, _audio, _fan, recorder, engine, _profile_id) = create_fully_wired_executor();
 
         // Start a ride
         {
@@ -1128,7 +1126,7 @@ mod action_integration_tests {
     /// Test that volume actions clamp at boundaries
     #[tokio::test]
     async fn test_volume_clamped_at_boundaries() {
-        let (executor, audio) = create_executor_with_audio();
+        let (executor, _audio) = create_executor_with_audio();
 
         // Set volume near max
         for _ in 0..15 {
@@ -1181,7 +1179,7 @@ mod action_integration_tests {
     /// Test that FanToggle action toggles fan on/off
     #[tokio::test]
     async fn test_fan_toggle_calls_controller() {
-        let (executor, fan, profile_id) = create_executor_with_fan();
+        let (executor, fan, _profile_id) = create_executor_with_fan();
 
         // Initially fan is off
         assert!(!executor.is_fan_on(), "Fan should be off initially");
@@ -1338,7 +1336,7 @@ mod action_integration_tests {
     /// Test that executor works correctly with all mock subsystems
     #[tokio::test]
     async fn test_fully_mocked_executor_integration() {
-        let (executor, audio, fan, recorder, engine, profile_id) = create_fully_wired_executor();
+        let (executor, audio, fan, recorder, engine, _profile_id) = create_fully_wired_executor();
 
         // Start a ride
         {
@@ -1379,10 +1377,13 @@ mod action_integration_tests {
 
         // Verify all subsystems were called
         assert!(
-            audio.get_set_volume_calls().len() >= 1,
+            !audio.get_set_volume_calls().is_empty(),
             "Audio should be called"
         );
-        assert!(fan.get_set_speed_calls().len() >= 1, "Fan should be called");
+        assert!(
+            !fan.get_set_speed_calls().is_empty(),
+            "Fan should be called"
+        );
         {
             let rec = recorder.read().unwrap();
             assert!(rec.has_laps(), "Recorder should have laps");
@@ -1422,7 +1423,7 @@ mod action_integration_tests {
     /// Test end-to-end button press to action execution flow
     #[tokio::test]
     async fn test_end_to_end_button_to_action_flow() {
-        use rustride::hid::mapping::{ButtonActionEvent, RawButtonEvent};
+        use rustride::hid::mapping::RawButtonEvent;
         use std::time::Instant;
 
         // Create button input handler
@@ -1557,7 +1558,7 @@ mod reconnection_stress_tests {
     use super::*;
     use rustride::hid::{
         get_default_mappings, DefaultHidDeviceManager, HidConfig, HidDevice, HidDeviceEvent,
-        HidDeviceManager, HidDeviceStatus,
+        HidDeviceStatus,
     };
     use tokio::sync::broadcast;
 

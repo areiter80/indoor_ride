@@ -8,26 +8,19 @@
 use rustride::sensors::conflict::{
     ConflictDetector, ConflictDetectorConfig, DataType, ResolutionStrategy,
 };
-use rustride::sensors::connection_queue::{ConnectionQueue, ConnectionQueueEntry, SensorPriority};
-use rustride::sensors::connection_state::{
-    ConnectionLifecycleState, ConnectionStateMachine, ConnectionStateMachineConfig,
-    ConnectionStateManager, StateTransition,
-};
-use rustride::sensors::health::{ConnectionHealthConfig, ConnectionHealthMonitor, HealthStatus};
+use rustride::sensors::connection_queue::ConnectionQueue;
+use rustride::sensors::connection_state::{ConnectionStateManager, StateTransition};
+use rustride::sensors::health::{ConnectionHealthConfig, ConnectionHealthMonitor};
 use rustride::sensors::persistence::{ConnectionSessionManager, SessionSensor};
-use rustride::sensors::quality::{ConnectionQualityConfig, ConnectionQualityMonitor, QualityLevel};
+use rustride::sensors::quality::{ConnectionQualityConfig, ConnectionQualityMonitor};
 use rustride::sensors::reconnection::{
-    ExponentialBackoff, ExponentialBackoffConfig, ReconnectionManager, ReconnectionStats,
+    ExponentialBackoff, ExponentialBackoffConfig, ReconnectionManager,
 };
 use rustride::sensors::types::{
-    ConnectionState, DiscoveredSensor, Protocol, SensorError, SensorEvent, SensorReading,
-    SensorType,
+    ConnectionState, DiscoveredSensor, Protocol, SensorError, SensorEvent, SensorType,
 };
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
 use std::time::{Duration, Instant};
-use uuid::Uuid;
 
 // ============================================================================
 // Test constants
@@ -872,7 +865,7 @@ fn test_backoff_state_isolation() {
     let mut coordinator = StressTestCoordinator::new();
 
     // Add multiple sensors
-    let sensors: Vec<_> = (0..5).map(|i| make_numbered_sensor(i)).collect();
+    let sensors: Vec<_> = (0..5).map(make_numbered_sensor).collect();
     for sensor in &sensors {
         coordinator.add_sensor(sensor.clone());
     }
@@ -1017,7 +1010,7 @@ fn test_mixed_connect_reconnect_disconnect() {
     assert_eq!(stats.successful_connects, cycles);
     assert_eq!(stats.successful_disconnects, cycles);
     // Reconnections: every 3rd cycle (cycle 0, 3, 6, ...) = (cycles + 2) / 3 = 10
-    assert_eq!(stats.successful_reconnections, (cycles + 2) / 3);
+    assert_eq!(stats.successful_reconnections, cycles.div_ceil(3));
 }
 
 #[test]

@@ -1145,7 +1145,7 @@ fn test_update_connection_status() {
     detector.update_connection_status(&pm.device_id, true);
 
     // Now should be connected
-    let conflict_after = detector.get_conflict(DataType::Power);
+    let _conflict_after = detector.get_conflict(DataType::Power);
     // Note: This conflict may not be "active" since there's only one sensor
     // but we can verify the update happened via the internal state
 }

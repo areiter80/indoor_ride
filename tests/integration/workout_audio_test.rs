@@ -533,7 +533,7 @@ async fn test_countdown_announcements() {
         // Verify countdown message format
         let message = &alerts[0].2;
         match seconds {
-            1 | 2 | 3 => {
+            1..=3 => {
                 // Short form for urgency
                 assert_eq!(
                     message,

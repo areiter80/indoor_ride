@@ -282,7 +282,7 @@ fn test_discovery_phase_equality() {
 #[test]
 fn test_discovery_phase_clone() {
     let phase = DiscoveryPhase::Extended;
-    let cloned = phase.clone();
+    let cloned = phase;
     assert_eq!(phase, cloned);
 }
 
@@ -468,7 +468,7 @@ mod integration_simulation {
     #[test]
     fn test_typical_discovery_flow_no_sensors() {
         // Simulate discovery with no sensors found
-        let mut state = ProgressiveTimeoutState::new();
+        let state = ProgressiveTimeoutState::new();
         let config = ProgressiveTimeoutConfig {
             initial_scan_secs: 0, // Immediate for test
             extension_period_secs: 0,

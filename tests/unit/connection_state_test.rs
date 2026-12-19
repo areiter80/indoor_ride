@@ -9,7 +9,7 @@
 
 use rustride::sensors::connection_state::{
     ConnectionLifecycleState, ConnectionStateMachine, ConnectionStateMachineConfig,
-    ConnectionStateManager, ConnectionStateStats, InvalidTransitionError, StateTransition,
+    ConnectionStateManager, StateTransition,
 };
 use std::time::Duration;
 
