@@ -661,6 +661,10 @@ on Windows, macOS and Linux.
   `docs/phase10-mac-app.md`. The Windows installer waits until Windows is used.
   **Status (2026-12-20):** done. Every step of `docs/phase10-mac-app.md` passed on the
   Mac: keychain and Bluetooth asked once each, and not again after a rebuild.
+- **Update script (2026-12-20):** `tools/update-mac.sh` pulls (fast-forward only), lists
+  the new commits and runs `tools/package-mac.sh --install`. It stops while the app is
+  running or the repository folder has uncommitted changes, and does nothing when nothing
+  is new (`--force` rebuilds anyway).
 
 The old Phase 9 (desktop shell) is gone: the app is native, so intervals.icu calls
 aren't blocked the way they would be in a browser, and the Headwind replaces the

@@ -87,8 +87,18 @@ tools/package-mac.sh --install
 
 Without `--install` it only builds `target/release/Indoor Ride.app`. It's signed with
 the same certificate as `tools/run-mac.sh`, so the keychain's "Always Allow" carries
-over. The app asks for Bluetooth for itself the first time it scans. Run the script
-again after a `git pull` to update it.
+over. The app asks for Bluetooth for itself the first time it scans.
+
+To update it later, quit Indoor Ride and run:
+
+```bash
+tools/update-mac.sh
+```
+
+It pulls the latest code, lists what's new and rebuilds and reinstalls the app. If
+nothing is new it says so and stops (`--force` rebuilds anyway). It won't run while
+Indoor Ride is open, or when files in the repository folder have uncommitted changes.
+Your settings, workouts and rides are in the data folder, so an update doesn't touch them.
 
 Linux is used only for CI. It needs `libdbus-1-dev` and `pkg-config` to build.
 
