@@ -51,6 +51,6 @@ Note anything that differs, with the text macOS or the app shows.
 
 ## Result (2026-12-20)
 
-Steps 1 to 3 passed on the Mac: the app installs and opens from Applications, and the
-keychain and Bluetooth each asked once, with no repeat prompts. Step 4 (rebuilding over
-the installed app) is still to check.
+Every step passed on the Mac: the app installs and opens from Applications, the keychain
+and Bluetooth each asked once, and after rebuilding over the installed app neither asked
+again.
