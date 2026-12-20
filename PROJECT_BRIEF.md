@@ -644,6 +644,16 @@ on Windows, macOS and Linux.
 - **OpenBikeControl** over Bluetooth instead of BikeControl's keyboard mode.
 - **Packaged builds** (a macOS `.app` with the Bluetooth permission text, a Windows
   installer) if building from source gets tiresome.
+- **Plan (2026-12-20):** both, OpenBikeControl first. BikeControl runs on the rider's
+  iPhone or iPad (a Zwift Click or Play may join it later), so the app is the Bluetooth
+  central and BikeControl the peripheral; the mDNS/TCP transport isn't used.
+- **OpenBikeControl (2026-12-20):** `crates/ftms` reads Button State and writes App
+  Information (written from the protocol spec, MIT, commit `fe4d0be`); the Sensors screen
+  connects a controller like a strap, with the same link supervisor. Each new press (a
+  button going down, not a repeat) reaches the ride screen as the ids it sent together;
+  `[controller]` in `settings.toml` maps ids to the `[keys]` actions plus pause-only and
+  resume-only. When one press sends several ids, gears mode prefers a shift, ERG an
+  intensity change. Buttons act only during a ride. Check: `docs/phase10-openbikecontrol.md`.
 
 The old Phase 9 (desktop shell) is gone: the app is native, so intervals.icu calls
 aren't blocked the way they would be in a browser, and the Headwind replaces the
