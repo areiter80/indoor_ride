@@ -13,7 +13,7 @@ cd "$(dirname "$0")/.."
 cargo build --release
 app=target/release/rustride
 
-if security find-identity -p codesigning | grep -q "\"$IDENTITY\""; then
+if grep -q "\"$IDENTITY\"" < <(security find-identity -p codesigning); then
     codesign --force --sign "$IDENTITY" --identifier org.indoor-ride.app "$app"
 else
     echo "No code-signing certificate named \"$IDENTITY\": running unsigned, so macOS" >&2

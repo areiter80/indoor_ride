@@ -76,6 +76,20 @@ On macOS, the first scan asks for Bluetooth permission for the app you launched 
 (Terminal, iTerm or your editor). If you said no, turn it on in System Settings → Privacy
 & Security → Bluetooth.
 
+### On the Mac: an app in Applications
+
+To start Indoor Ride from the Dock, Launchpad or Spotlight instead of a terminal, build
+it as an app and copy it to Applications:
+
+```bash
+tools/package-mac.sh --install
+```
+
+Without `--install` it only builds `target/release/Indoor Ride.app`. It's signed with
+the same certificate as `tools/run-mac.sh`, so the keychain's "Always Allow" carries
+over. The app asks for Bluetooth for itself the first time it scans. Run the script
+again after a `git pull` to update it.
+
 Linux is used only for CI. It needs `libdbus-1-dev` and `pkg-config` to build.
 
 ## Riding

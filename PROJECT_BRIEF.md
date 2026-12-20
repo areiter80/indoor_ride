@@ -654,6 +654,10 @@ on Windows, macOS and Linux.
   `[controller]` in `settings.toml` maps ids to the `[keys]` actions plus pause-only and
   resume-only. When one press sends several ids, gears mode prefers a shift, ERG an
   intensity change. Buttons act only during a ride. Check: `docs/phase10-openbikecontrol.md`.
+- **Mac app (2026-12-20):** `tools/package-mac.sh [--install]` builds `Indoor Ride.app`
+  (icon, `NSBluetoothAlwaysUsageDescription`, signed like `tools/run-mac.sh` with
+  identifier `org.indoor-ride.app`) and can copy it to `/Applications`. Check:
+  `docs/phase10-mac-app.md`. The Windows installer waits until Windows is used.
 
 The old Phase 9 (desktop shell) is gone: the app is native, so intervals.icu calls
 aren't blocked the way they would be in a browser, and the Headwind replaces the
