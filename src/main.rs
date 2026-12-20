@@ -1,121 +1,80 @@
-//! RustRide - Indoor Cycling Training Application
-//!
-//! Main entry point for the application.
-//!
-//! T115: Enable accesskit for screen reader support
-//! T029: Add --headless flag for daemon mode (Linux only)
+//! Desktop entry point.
 
-use clap::Parser;
+use std::sync::Mutex;
+
 use eframe::egui;
+use rustride::storage::config::get_data_dir;
+use rustride::storage::local::{create_log_file, LOG_FILE};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
 
 mod app;
 
-/// RustRide - Indoor Cycling Training Application
-#[derive(Parser, Debug)]
-#[command(author, version, about, long_about = None)]
-struct Args {
-    /// Run in headless daemon mode (Linux only)
-    #[arg(long)]
-    headless: bool,
-
-    /// Run daemon in foreground (don't daemonize)
-    #[arg(long)]
-    foreground: bool,
-}
-
 fn main() {
-    let args = Args::parse();
-
-    // T024: Configure tracing subscriber
+    // The log goes to the Terminal and to last-run.log in the app-data folder; the run
+    // before's is kept as previous-run.log. The FTMS crate's and btleplug's `log` records
+    // reach it through tracing-subscriber's `tracing-log` feature.
+    let log_file = create_log_file(&get_data_dir());
+    let file_layer = log_file.as_ref().ok().and_then(|file| {
+        let file = file.try_clone().ok()?;
+        Some(
+            tracing_subscriber::fmt::layer()
+                .with_ansi(false)
+                .with_writer(Mutex::new(file)),
+        )
+    });
     tracing_subscriber::registry()
         .with(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
         .with(tracing_subscriber::fmt::layer())
+        .with(file_layer)
         .init();
 
-    tracing::info!("Starting RustRide v{}", env!("CARGO_PKG_VERSION"));
+    tracing::info!("Starting v{}", env!("CARGO_PKG_VERSION"));
+    match &log_file {
+        Ok(_) => tracing::info!("Logging to {}", get_data_dir().join(LOG_FILE).display()),
+        Err(e) => tracing::warn!("No log file: {e}"),
+    }
 
-    // T029: Handle --headless flag for daemon mode
-    if args.headless {
-        #[cfg(target_os = "linux")]
-        {
-            run_headless_daemon(args.foreground);
-        }
-
-        #[cfg(not(target_os = "linux"))]
-        {
-            eprintln!("Error: --headless mode is only supported on Linux.");
-            std::process::exit(1);
-        }
-    } else {
-        // Normal GUI mode
-        run_gui().unwrap_or_else(|e| {
-            eprintln!("Error running GUI: {}", e);
-            std::process::exit(1);
-        });
+    if let Err(e) = run_gui() {
+        eprintln!("Error running the app: {e}");
+        std::process::exit(1);
     }
 }
 
-/// Run the GUI application
+/// The app icon, drawn by `tools/make_icon.py`.
+const ICON: &[u8] = include_bytes!("../assets/icon.png");
+
 fn run_gui() -> eframe::Result<()> {
-    // T115: Enable accesskit for screen reader support (NVDA, VoiceOver, Orca)
-    // AccessKit is enabled by default in eframe 0.33+ when using egui's built-in accessibility
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([800.0, 600.0])
-            .with_title("RustRide"),
-        // T115: AccessKit is automatically enabled in eframe 0.33+
-        // Screen readers can now access the UI through platform accessibility APIs
+            .with_title("Indoor Ride"),
         ..Default::default()
+    };
+    // The Dock and window icon; the app still opens if it can't be read.
+    let options = match eframe::icon_data::from_png_bytes(ICON) {
+        Ok(icon) => eframe::NativeOptions {
+            viewport: options.viewport.with_icon(icon),
+            ..options
+        },
+        Err(e) => {
+            tracing::warn!("The app icon couldn't be read: {e}");
+            options
+        }
     };
 
     eframe::run_native(
-        "RustRide",
+        "Indoor Ride",
         options,
         Box::new(|cc| Ok(Box::new(app::RustRideApp::new(cc)))),
     )
 }
 
-/// Run the headless daemon (Linux only)
-#[cfg(target_os = "linux")]
-fn run_headless_daemon(foreground: bool) {
-    use rustride::daemon::{
-        configure_tracing_from_config, daemonize, is_daemon_running, run_daemon, DaemonConfig,
-    };
-
-    let config = DaemonConfig {
-        foreground,
-        ..Default::default()
-    };
-
-    // T032: Check if daemon is already running
-    if is_daemon_running(&config) {
-        eprintln!(
-            "Error: Daemon is already running. Use --foreground or stop the existing daemon first."
-        );
-        std::process::exit(1);
+#[cfg(test)]
+mod icon_tests {
+    #[test]
+    fn the_app_icon_is_a_square_png() {
+        let icon = eframe::icon_data::from_png_bytes(super::ICON).unwrap();
+        assert_eq!((icon.width, icon.height), (512, 512));
     }
-
-    // T032: Daemonize if not running in foreground
-    if !foreground {
-        if let Err(e) = daemonize(&config) {
-            eprintln!("Failed to daemonize: {}", e);
-            std::process::exit(1);
-        }
-    }
-
-    // T068: Configure tracing from daemon config file
-    // This must be called after daemonize (in the child process)
-    configure_tracing_from_config();
-
-    // Create tokio runtime for async daemon
-    let rt = tokio::runtime::Runtime::new().expect("Failed to create tokio runtime");
-
-    rt.block_on(async {
-        if let Err(e) = run_daemon(config).await {
-            eprintln!("Daemon error: {}", e);
-            std::process::exit(1);
-        }
-    });
 }

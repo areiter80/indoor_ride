@@ -1,0 +1,22 @@
+# A short workout for checking Phase 2 on the KICKR: a band, a repeated block with cues,
+# an open-ended step that waits for Skip step, and a free-ride minute.
+
+Warmup
+- 4m ramp 45-65%
+
+Over-unders 2x
+# cue: Settle in just under threshold
+- 1m 85-90% 90rpm
+# cue: Lift it for a minute
+- 1m 100%
+- 1m 55%
+
+Open-ended
+# cue: Press Skip step when you're ready
+- lap 60%
+
+Spin
+- 1m freeride
+
+Cooldown
+- 2m ramp 55-45%

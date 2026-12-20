@@ -3,17 +3,13 @@
 //! T087: Implement RideRecorder struct
 //! T156: Implement storage-full warning
 //! T031-T038: Autosave and crash recovery
-//! T140: Integrate motion data recording
-//! T115: Integrate SmO2 data recording
-//! T104: Integrate auto-sync on ride completion
 
-use crate::integrations::sync::{PlatformConfig, SyncPlatform, SyncServiceHandle};
-use crate::recording::exporter_fit::export_fit;
+use crate::metrics::smoothing::NormalizedPowerCalculator;
 use crate::recording::types::{
     LiveRideSummary, RecorderConfig, RecorderError, RecordingStatus, Ride, RideSample,
 };
-use crate::sensors::{MotionSample, MuscleLocation, SmO2Reading};
 use crate::storage::database::Database;
+use chrono::{DateTime, Utc};
 #[cfg(target_os = "windows")]
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -63,6 +59,51 @@ pub struct LapMarker {
     pub avg_hr: Option<u8>,
 }
 
+/// A running mean.
+#[derive(Debug, Default)]
+struct Mean {
+    sum: u64,
+    count: u64,
+}
+
+impl Mean {
+    fn add(&mut self, value: u64) {
+        self.sum += value;
+        self.count += 1;
+    }
+
+    /// Rounded to the nearest whole number.
+    fn average(&self) -> Option<u64> {
+        (self.count > 0).then(|| (self.sum + self.count / 2) / self.count)
+    }
+}
+
+/// What the summary's averages are built from. Power counts zeros (coasting is part of
+/// the ride's average, as on Garmin devices); heart rate and cadence don't, since a zero
+/// there means no reading.
+#[derive(Debug, Default)]
+struct Totals {
+    power: Mean,
+    heart_rate: Mean,
+    cadence: Mean,
+    normalized_power: NormalizedPowerCalculator,
+}
+
+impl Totals {
+    fn add(&mut self, sample: &RideSample) {
+        if let Some(power) = sample.power_watts {
+            self.power.add(u64::from(power));
+            self.normalized_power.add(power);
+        }
+        if let Some(hr) = sample.heart_rate_bpm.filter(|&hr| hr > 0) {
+            self.heart_rate.add(u64::from(hr));
+        }
+        if let Some(cadence) = sample.cadence_rpm.filter(|&c| c > 0) {
+            self.cadence.add(u64::from(cadence));
+        }
+    }
+}
+
 /// Records ride data from sensors.
 pub struct RideRecorder {
     /// Configuration
@@ -73,43 +114,18 @@ pub struct RideRecorder {
     current_ride: Option<Ride>,
     /// Recorded samples
     samples: Vec<RideSample>,
-    /// T140: Recorded motion samples (IMU data)
-    motion_samples: Vec<MotionSample>,
-    /// T115: Recorded SmO2 samples (muscle oxygen data)
-    smo2_samples: Vec<SmO2Sample>,
     /// Lap markers during the ride
     lap_markers: Vec<LapMarker>,
     /// Live summary statistics
     live_summary: LiveRideSummary,
+    /// Running sums behind the summary's averages
+    totals: Totals,
     /// Database for persistence (optional)
     database: Option<Arc<Mutex<Database>>>,
     /// Autosave timer handle
     autosave_handle: Option<Arc<TokioMutex<Option<tokio::task::JoinHandle<()>>>>>,
     /// Flag to indicate if autosave is running
     autosave_running: Arc<TokioMutex<bool>>,
-    /// T104: Sync service handle for auto-upload
-    sync_service: Option<SyncServiceHandle>,
-    /// T104: Platform configurations for auto-sync
-    platform_configs: std::collections::HashMap<SyncPlatform, PlatformConfig>,
-}
-
-/// T115: SmO2 sample for recording.
-#[derive(Debug, Clone)]
-pub struct SmO2Sample {
-    /// Elapsed time in seconds
-    pub elapsed_seconds: u32,
-    /// Sensor ID
-    pub sensor_id: uuid::Uuid,
-    /// Muscle location
-    pub location: MuscleLocation,
-    /// SmO2 percentage (0-100)
-    pub smo2_percent: f32,
-    /// Total hemoglobin (optional, g/dL)
-    pub thb: Option<f32>,
-    /// Temperature (optional, Celsius)
-    pub temperature: Option<f32>,
-    /// Signal quality (0-100)
-    pub quality: u8,
 }
 
 impl RideRecorder {
@@ -120,15 +136,12 @@ impl RideRecorder {
             status: RecordingStatus::Idle,
             current_ride: None,
             samples: Vec::new(),
-            motion_samples: Vec::new(),
-            smo2_samples: Vec::new(),
             lap_markers: Vec::new(),
             live_summary: LiveRideSummary::default(),
+            totals: Totals::default(),
             database: None,
             autosave_handle: None,
             autosave_running: Arc::new(TokioMutex::new(false)),
-            sync_service: None,
-            platform_configs: std::collections::HashMap::new(),
         }
     }
 
@@ -144,15 +157,12 @@ impl RideRecorder {
             status: RecordingStatus::Idle,
             current_ride: None,
             samples: Vec::new(),
-            motion_samples: Vec::new(),
-            smo2_samples: Vec::new(),
             lap_markers: Vec::new(),
             live_summary: LiveRideSummary::default(),
+            totals: Totals::default(),
             database: Some(database),
             autosave_handle: None,
             autosave_running: Arc::new(TokioMutex::new(false)),
-            sync_service: None,
-            platform_configs: std::collections::HashMap::new(),
         }
     }
 
@@ -161,41 +171,22 @@ impl RideRecorder {
         self.database = Some(database);
     }
 
-    /// T104: Set the sync service handle for auto-upload functionality.
-    ///
-    /// When a sync service is configured, completed rides will be automatically
-    /// exported to FIT format and queued for upload to platforms with auto_sync enabled.
-    pub fn set_sync_service(&mut self, sync_service: SyncServiceHandle) {
-        self.sync_service = Some(sync_service);
-    }
-
-    /// T104: Update platform configuration for auto-sync.
-    ///
-    /// This determines which platforms will receive automatic uploads when rides complete.
-    pub fn set_platform_config(&mut self, platform: SyncPlatform, config: PlatformConfig) {
-        self.platform_configs.insert(platform, config);
-    }
-
-    /// T104: Get the current auto-sync status for a platform.
-    pub fn is_auto_sync_enabled(&self, platform: SyncPlatform) -> bool {
-        self.platform_configs
-            .get(&platform)
-            .map(|c| c.enabled && c.auto_sync)
-            .unwrap_or(false)
-    }
-
-    /// Start recording a new ride.
-    pub fn start(&mut self, user_id: Uuid, ftp: u16) -> Result<(), RecorderError> {
+    /// Start recording a new ride that started at `started_at`.
+    pub fn start(
+        &mut self,
+        user_id: Uuid,
+        ftp: u16,
+        started_at: DateTime<Utc>,
+    ) -> Result<(), RecorderError> {
         if self.status == RecordingStatus::Recording {
             return Err(RecorderError::AlreadyRecording);
         }
 
-        self.current_ride = Some(Ride::new(user_id, ftp));
+        self.current_ride = Some(Ride::new(user_id, ftp, started_at));
         self.samples.clear();
-        self.motion_samples.clear();
-        self.smo2_samples.clear();
         self.lap_markers.clear();
         self.live_summary = LiveRideSummary::default();
+        self.totals = Totals::default();
         self.status = RecordingStatus::Recording;
 
         tracing::info!("Started recording ride");
@@ -226,81 +217,6 @@ impl RideRecorder {
         self.update_live_summary();
 
         Ok(())
-    }
-
-    /// T140: Record a motion sample from IMU/rocker plate.
-    pub fn record_motion_sample(&mut self, sample: MotionSample) -> Result<(), RecorderError> {
-        if self.status != RecordingStatus::Recording {
-            return Err(RecorderError::NotRecording);
-        }
-
-        self.motion_samples.push(sample);
-        Ok(())
-    }
-
-    /// T140: Get recorded motion samples.
-    pub fn get_motion_samples(&self) -> &[MotionSample] {
-        &self.motion_samples
-    }
-
-    /// T140: Check if motion data is being recorded.
-    pub fn has_motion_data(&self) -> bool {
-        !self.motion_samples.is_empty()
-    }
-
-    /// T115: Record a SmO2 reading from a muscle oxygen sensor.
-    pub fn record_smo2_reading(
-        &mut self,
-        reading: &SmO2Reading,
-        elapsed_seconds: u32,
-    ) -> Result<(), RecorderError> {
-        if self.status != RecordingStatus::Recording {
-            return Err(RecorderError::NotRecording);
-        }
-
-        // Only record valid readings
-        if !reading.is_valid() {
-            return Ok(());
-        }
-
-        let sample = SmO2Sample {
-            elapsed_seconds,
-            sensor_id: reading.sensor_id,
-            location: reading.location,
-            smo2_percent: reading.smo2_percent,
-            thb: reading.thb,
-            temperature: None, // SmO2Reading doesn't have temp, could be added
-            quality: reading.signal_quality.unwrap_or(100),
-        };
-
-        self.smo2_samples.push(sample);
-        Ok(())
-    }
-
-    /// T115: Get recorded SmO2 samples.
-    pub fn get_smo2_samples(&self) -> &[SmO2Sample] {
-        &self.smo2_samples
-    }
-
-    /// T115: Check if SmO2 data is being recorded.
-    pub fn has_smo2_data(&self) -> bool {
-        !self.smo2_samples.is_empty()
-    }
-
-    /// T115: Get SmO2 samples by sensor ID.
-    pub fn get_smo2_samples_for_sensor(&self, sensor_id: &uuid::Uuid) -> Vec<&SmO2Sample> {
-        self.smo2_samples
-            .iter()
-            .filter(|s| &s.sensor_id == sensor_id)
-            .collect()
-    }
-
-    /// T115: Get SmO2 samples by muscle location.
-    pub fn get_smo2_samples_for_location(&self, location: MuscleLocation) -> Vec<&SmO2Sample> {
-        self.smo2_samples
-            .iter()
-            .filter(|s| s.location == location)
-            .collect()
     }
 
     /// Add a lap marker at the current position in the ride.
@@ -421,8 +337,11 @@ impl RideRecorder {
         Ok(())
     }
 
-    /// Finish recording and return the ride with samples.
-    pub fn finish(&mut self) -> Result<(Ride, Vec<RideSample>), RecorderError> {
+    /// Finish recording at `ended_at` and return the ride with samples.
+    pub fn finish(
+        &mut self,
+        ended_at: DateTime<Utc>,
+    ) -> Result<(Ride, Vec<RideSample>), RecorderError> {
         if self.status == RecordingStatus::Idle {
             return Err(RecorderError::NotRecording);
         }
@@ -445,7 +364,7 @@ impl RideRecorder {
         ride.max_hr = self.live_summary.max_hr;
         ride.avg_cadence = self.live_summary.avg_cadence;
         ride.calories = self.live_summary.calories;
-        ride.ended_at = Some(chrono::Utc::now());
+        ride.ended_at = Some(ended_at);
 
         // Calculate IF and TSS if we have NP
         if let Some(np) = ride.normalized_power {
@@ -460,6 +379,7 @@ impl RideRecorder {
         let samples = std::mem::take(&mut self.samples);
         self.status = RecordingStatus::Idle;
         self.live_summary = LiveRideSummary::default();
+        self.totals = Totals::default();
 
         tracing::info!("Finished recording ride with {} samples", samples.len());
         Ok((ride, samples))
@@ -469,10 +389,9 @@ impl RideRecorder {
     pub fn discard(&mut self) {
         self.current_ride = None;
         self.samples.clear();
-        self.motion_samples.clear();
-        self.smo2_samples.clear();
         self.lap_markers.clear();
         self.live_summary = LiveRideSummary::default();
+        self.totals = Totals::default();
         self.status = RecordingStatus::Idle;
         tracing::info!("Discarded recording");
     }
@@ -538,120 +457,6 @@ impl RideRecorder {
             tracing::info!("Discarded crash recovery data");
         }
         Ok(())
-    }
-
-    /// Save the current ride to the database (T031).
-    ///
-    /// After saving, this will automatically queue uploads to any platforms
-    /// with auto_sync enabled.
-    pub fn save_ride(&mut self) -> Result<Ride, RecorderError> {
-        let (ride, samples) = self.finish()?;
-
-        if let Some(db) = &self.database {
-            let mut guard = db
-                .lock()
-                .map_err(|e| RecorderError::SaveFailed(format!("Database lock failed: {}", e)))?;
-
-            // Save ride to database
-            guard
-                .insert_ride(&ride)
-                .map_err(|e| RecorderError::SaveFailed(e.to_string()))?;
-
-            // Save all samples
-            guard
-                .insert_ride_samples(&ride.id, &samples)
-                .map_err(|e| RecorderError::SaveFailed(e.to_string()))?;
-
-            // Clear autosave data
-            let _ = guard.clear_autosave();
-
-            tracing::info!("Saved ride {} with {} samples", ride.id, samples.len());
-        } else {
-            tracing::warn!("No database configured, ride not persisted");
-        }
-
-        // T104: Trigger auto-sync for platforms with auto_sync enabled
-        self.trigger_auto_sync(&ride, &samples);
-
-        Ok(ride)
-    }
-
-    /// T104: Trigger automatic sync to platforms with auto_sync enabled.
-    ///
-    /// This exports the ride to FIT format and queues uploads for each platform
-    /// that has auto_sync enabled. The upload runs in the background so it doesn't
-    /// block ride saving.
-    fn trigger_auto_sync(&self, ride: &Ride, samples: &[RideSample]) {
-        // Check if sync service is configured
-        let sync_service = match &self.sync_service {
-            Some(s) => s.clone(),
-            None => {
-                tracing::debug!("No sync service configured, skipping auto-sync");
-                return;
-            }
-        };
-
-        // Find platforms with auto_sync enabled
-        let auto_sync_platforms: Vec<SyncPlatform> = self
-            .platform_configs
-            .iter()
-            .filter(|(_, config)| config.enabled && config.auto_sync)
-            .map(|(platform, _)| *platform)
-            .collect();
-
-        if auto_sync_platforms.is_empty() {
-            tracing::debug!("No platforms have auto_sync enabled, skipping");
-            return;
-        }
-
-        // Export ride to FIT format
-        let fit_data = match export_fit(ride, samples) {
-            Ok(data) => data,
-            Err(e) => {
-                tracing::error!("Failed to export ride to FIT format for auto-sync: {}", e);
-                return;
-            }
-        };
-
-        let ride_id = ride.id;
-        let activity_name = ride.notes.clone();
-
-        tracing::info!(
-            "Auto-syncing ride {} to {} platform(s)",
-            ride_id,
-            auto_sync_platforms.len()
-        );
-
-        // Queue uploads for each platform (spawn async task)
-        for platform in auto_sync_platforms {
-            let sync_handle = sync_service.clone();
-            let fit_data_clone = fit_data.clone();
-            let activity_name_clone = activity_name.clone();
-
-            tokio::spawn(async move {
-                match sync_handle
-                    .queue_upload(ride_id, platform, fit_data_clone, activity_name_clone)
-                    .await
-                {
-                    Ok(record) => {
-                        tracing::info!(
-                            "Queued auto-sync upload for ride {} to {:?} (record: {})",
-                            ride_id,
-                            platform,
-                            record.id
-                        );
-                    }
-                    Err(e) => {
-                        tracing::error!(
-                            "Failed to queue auto-sync upload for ride {} to {:?}: {}",
-                            ride_id,
-                            platform,
-                            e
-                        );
-                    }
-                }
-            });
-        }
     }
 
     /// Enable autosave with periodic saves (T032).
@@ -720,18 +525,30 @@ impl RideRecorder {
         tracing::info!("Autosave disabled");
     }
 
-    /// Update live summary from samples.
+    /// Update the live summary with the newest sample.
     fn update_live_summary(&mut self) {
-        // TODO: Full implementation in Phase 5 (T090)
-        if let Some(sample) = self.samples.last() {
-            self.live_summary.elapsed_seconds = sample.elapsed_seconds;
-            self.live_summary.distance_meters = sample.distance_meters;
-            self.live_summary.current_power = sample.power_watts;
-            self.live_summary.current_hr = sample.heart_rate_bpm;
-            self.live_summary.current_cadence = sample.cadence_rpm;
-            self.live_summary.current_speed = sample.speed_kmh;
-            self.live_summary.calories = sample.calories;
+        let Some(sample) = self.samples.last() else {
+            return;
+        };
+        self.totals.add(sample);
+        let summary = &mut self.live_summary;
+        summary.elapsed_seconds = sample.elapsed_seconds;
+        summary.distance_meters = sample.distance_meters;
+        summary.current_power = sample.power_watts;
+        summary.current_hr = sample.heart_rate_bpm;
+        summary.current_cadence = sample.cadence_rpm;
+        summary.current_speed = sample.speed_kmh;
+        summary.calories = sample.calories;
+        if let Some(power) = sample.power_watts {
+            summary.max_power = summary.max_power.max(Some(power));
         }
+        if let Some(hr) = sample.heart_rate_bpm.filter(|&hr| hr > 0) {
+            summary.max_hr = summary.max_hr.max(Some(hr));
+        }
+        summary.avg_power = self.totals.power.average().map(|v| v as u16);
+        summary.avg_hr = self.totals.heart_rate.average().map(|v| v as u8);
+        summary.avg_cadence = self.totals.cadence.average().map(|v| v as u8);
+        summary.normalized_power = self.totals.normalized_power.normalized_power();
     }
 
     /// Check the current storage status.
@@ -874,5 +691,65 @@ fn check_disk_space_unix(path: &str) -> StorageStatus {
         } else {
             StorageStatus::Ok
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    fn sample(second: u32, power: Option<u16>, hr: Option<u8>, cadence: Option<u8>) -> RideSample {
+        RideSample {
+            power_watts: power,
+            heart_rate_bpm: hr,
+            cadence_rpm: cadence,
+            ..RideSample::new(second)
+        }
+    }
+
+    #[test]
+    fn the_finished_ride_has_its_averages_and_maximums() {
+        let start = Utc.with_ymd_and_hms(2026, 12, 13, 20, 20, 0).unwrap();
+        let mut recorder = RideRecorder::with_defaults();
+        recorder.start(Uuid::nil(), 200, start).unwrap();
+        for s in [
+            sample(1, Some(100), None, Some(90)),
+            sample(2, Some(200), Some(140), Some(0)),
+            sample(3, Some(0), Some(0), Some(80)),
+            sample(4, None, Some(150), None),
+        ] {
+            recorder.record_sample(s).unwrap();
+        }
+
+        let end = start + chrono::Duration::seconds(5);
+        let (ride, samples) = recorder.finish(end).unwrap();
+
+        assert_eq!(samples.len(), 4);
+        assert_eq!(ride.ended_at, Some(end));
+        assert_eq!(ride.duration_seconds, 4);
+        // Zeros count for power, not for heart rate or cadence; missing readings don't.
+        assert_eq!(ride.avg_power, Some(100));
+        assert_eq!(ride.max_power, Some(200));
+        assert_eq!(ride.avg_hr, Some(145));
+        assert_eq!(ride.max_hr, Some(150));
+        assert_eq!(ride.avg_cadence, Some(85));
+    }
+
+    #[test]
+    fn normalized_power_comes_once_there_are_thirty_seconds() {
+        let start = Utc.with_ymd_and_hms(2026, 12, 13, 20, 20, 0).unwrap();
+        let mut recorder = RideRecorder::with_defaults();
+        recorder.start(Uuid::nil(), 200, start).unwrap();
+        for second in 1..=60 {
+            recorder
+                .record_sample(sample(second, Some(150), None, None))
+                .unwrap();
+        }
+
+        let (ride, _) = recorder.finish(start).unwrap();
+
+        assert_eq!(ride.normalized_power, Some(150));
+        assert_eq!(ride.intensity_factor, Some(0.75));
     }
 }

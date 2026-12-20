@@ -1,0 +1,37 @@
+[package]
+name = "ftms"
+version = "0.0.0"
+description = "Fitness Machine Service (FTMS) client: protocol, GATT link and control point, and the Heart Rate Service. Copied from Fiets; see SOURCE.md."
+edition = "2021"
+authors = ["Lyn and the Fiets contributors"]
+license = "MIT"
+publish = false
+
+[dependencies]
+async-trait = "0.1.77"
+btleplug = "0.11.3"
+futures = "0.3.30"
+log = "0.4.20"
+thiserror = "2.0.12"
+tokio = { version = "1.35.0", features = ["full"] }
+tokio-stream = "0.1.14"
+tokio-util = "0.7.10"
+uuid = "1.6.1"
+
+[dev-dependencies]
+proptest = { version = "1.9.0", default-features = false, features = ["std"] }
+tokio = { version = "1.35.0", features = ["test-util"] }
+
+[features]
+# The test doubles in `testing` (SimulatedTrainer, FakePeripheral, service fixtures), for the
+# app's tests.
+testing = []
+
+# Code that controls the trainer must not crash: it returns or reports errors instead of
+# panicking. Tests may unwrap (clippy.toml).
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"

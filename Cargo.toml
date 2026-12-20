@@ -9,22 +9,28 @@ repository = "https://github.com/ProvidenceIT/rust-ride"
 keywords = ["cycling", "trainer", "fitness", "bluetooth", "ble"]
 categories = ["games"]
 
+[workspace]
+members = ["crates/ftms"]
+
 [dependencies]
 # GUI Framework
 eframe = { version = "0.33", features = ["wgpu"] }
-egui = "0.33"
-egui_plot = "0.34"
-wgpu = "0.20"
+egui = { version = "0.33", features = ["accesskit"] }
 
 # BLE Communication
 btleplug = { version = "0.11", features = ["serde"] }
 uuid = { version = "1.0", features = ["v4", "serde"] }
 
-# Async Runtime
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "net"] }
-futures = "0.3"
+# FTMS and Heart Rate over Bluetooth (copied from Fiets, see crates/ftms/SOURCE.md)
+ftms = { path = "crates/ftms" }
 
-# Database
+# Async Runtime
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "net", "io-util"] }
+tokio-util = "0.7"
+futures = "0.3"
+async-trait = "0.1"
+
+# Database (crash-recovery autosave)
 rusqlite = { version = "0.31", features = ["bundled"] }
 
 # Configuration
@@ -34,135 +40,62 @@ directories = "5.0"
 # Serialization
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-bincode = "1.3"
-
-# Networking (Social & Multiplayer)
-mdns-sd = "0.13"
-
-# ANT+ Protocol Support (Hardware Integration)
-# Note: ant-rs may require libusb system library
-# libusb-sys = "0.2"
-
-# Audio & TTS (Hardware Integration)
-tts = "0.26"
-rodio = { version = "0.17", default-features = false, features = ["wav", "mp3"] }
-
-# MQTT for Smart Fan Control (Hardware Integration)
-rumqttc = "0.24"
-
-# WebSocket for External Display Streaming (Hardware Integration)
-tokio-tungstenite = "0.21"
-qrcode = "0.13"
-
-# USB HID for Stream Deck / Buttons (Hardware Integration)
-hidapi = "2.4"
-
-# OAuth2 for Fitness Platform Sync (Hardware Integration)
-oauth2 = "4.4"
-keyring = "2.0"
-
-# Video Playback (Hardware Integration - optional)
-# ffmpeg-next = { version = "6.0", optional = true }
-
-# XML Parsing (for .zwo workouts and TCX export)
-quick-xml = { version = "0.31", features = ["serialize"] }
 
 # Date/Time
 chrono = { version = "0.4", features = ["serde"] }
 
 # Error Handling
-anyhow = "1.0"
 thiserror = "1.0"
 
-# Lazy initialization (for MSRV 1.75 compatibility)
-once_cell = "1.19"
+# Reading .fit workout files
+fitparser = "0.12"
 
 # Logging
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
-# CLI Framework (Headless Mode)
-clap = { version = "4", features = ["derive"] }
-
-# Stream utilities (for signal handling)
-tokio-stream = "0.1"
-tokio-util = "0.7"
-
 # Channels
 crossbeam = "0.8"
-
-# Random number generation
-rand = "0.8"
-
-# HTTP Client (for ML cloud API and model downloads)
-reqwest = { version = "0.11", features = ["json", "rustls-tls", "multipart", "stream"], default-features = false }
-
-# 3D Rendering & Math
-glam = { version = "0.27", features = ["serde"] }
-bytemuck = { version = "1.14", features = ["derive"] }
-
-# Model & Texture Loading
-gltf = "1.4"
-image = { version = "0.25", default-features = false, features = ["png"] }
-
 
 # Open URLs in browser
 open = "5.0"
 
-# GPS File Parsing
-gpx = "0.9"
-fitparser = "0.5"
+# System Theme Detection
 
-# Procedural Generation
-noise = "0.8"
+# File picker for importing workouts (native on macOS and Windows; Linux is CI only)
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
 
-# Internationalization (UX & Accessibility Feature)
-fluent = "0.16"
-fluent-langneg = "0.14"
-unic-langid = "0.9"
-sys-locale = "0.3"
+# Keep the computer and display awake during a ride
+keepawake = "0.6"
 
-# System Theme Detection (UX & Accessibility Feature)
-dark-light = "1.1"
+# API keys in the OS keychain: the keyring project's core, with its native macOS and
+# Windows stores below. There is no in-memory fallback; Linux (CI only) has no store.
+keyring-core = "1.1"
 
-# Voice Recognition (UX & Accessibility Feature - optional)
-vosk = { version = "0.3", optional = true }
-sha2 = { version = "0.10", optional = true }
-hex = { version = "0.4", optional = true }
-zip = { version = "0.6", optional = true }
-cpal = { version = "0.15", optional = true }
+# HTTPS to the Claude API (src/ai) and to intervals.icu and Strava (src/sync): rustls,
+# with the OS's own certificate checks through rustls-platform-verifier. Multipart for
+# uploading .fit files, form for Strava's token requests.
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "multipart", "form"] }
 
 # Platform-specific disk space checking
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.52", features = ["Win32_Storage_FileSystem"] }
+windows-native-keyring-store = "1.1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { version = "1.0", features = ["keychain"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
-# Headless Mode (Linux-only)
-[target.'cfg(target_os = "linux")'.dependencies]
-daemonize = "0.5"
-signal-hook = { version = "0.3", features = ["iterator"] }
-signal-hook-tokio = { version = "0.3", features = ["futures-v0_3"] }
-
-[features]
-default = []
-video = []  # Enable video sync (requires FFmpeg)
-healthkit = []  # Enable Apple HealthKit (macOS only)
-
-# Voice Control Feature (Feature 018)
-# Enables offline voice control using Vosk speech recognition for hands-free workout control.
-# Commands: 'pause', 'resume', 'skip interval', 'end workout', 'take lap', 'status'
-# Activation modes: Wake word ("Hey Rust Ride"), Push-to-talk (F4 key), Always listening
-# Requirements:
-#   - Vosk model (~50MB) downloaded on first use
-#   - Microphone access for audio capture (via cpal)
-# Build: cargo build --features voice-control
-voice-control = ["vosk", "sha2", "hex", "zip", "cpal"]
+# Interval beeps. Not on Linux, which is for CI only (its audio needs ALSA headers).
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+rodio = { version = "0.23", default-features = false, features = ["playback"] }
 
 [dev-dependencies]
 tempfile = "3.0"
-wiremock = "0.6"
+ftms = { path = "crates/ftms", features = ["testing"] }
+tokio = { version = "1", features = ["test-util"] }
 
 [profile.release]
 opt-level = 3
@@ -173,10 +106,6 @@ strip = true
 [[bin]]
 name = "rustride"
 path = "src/main.rs"
-
-[[bin]]
-name = "rustride-cli"
-path = "src/cli/main.rs"
 
 [lib]
 name = "rustride"

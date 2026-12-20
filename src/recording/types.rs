@@ -25,6 +25,27 @@ pub enum RecordingStatus {
     Finishing,
 }
 
+/// A time when the ride's clock stood still (a pause, a lost link, or the computer
+/// asleep), so no samples were recorded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClockStop {
+    /// Seconds of riding recorded before the clock stopped.
+    pub after_seconds: u32,
+    /// How long the clock stood still, in whole seconds.
+    pub seconds: u32,
+}
+
+/// Seconds from the start of the ride to the sample at `elapsed_seconds` of riding: the
+/// riding time plus every clock stop before it.
+pub fn seconds_since_start(elapsed_seconds: u32, stops: &[ClockStop]) -> u32 {
+    let stopped: u32 = stops
+        .iter()
+        .filter(|stop| stop.after_seconds < elapsed_seconds)
+        .map(|stop| stop.seconds)
+        .sum();
+    elapsed_seconds + stopped
+}
+
 /// A single data point during a ride (1-second resolution).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RideSample {
@@ -48,28 +69,6 @@ pub struct RideSample {
     pub target_power: Option<u16>,
     /// Simulated gradient percentage
     pub trainer_grade: Option<f32>,
-    /// T049: Left/right power balance (left percentage)
-    pub left_right_balance: Option<f32>,
-    /// T049: Left pedal torque effectiveness percentage
-    pub left_torque_effectiveness: Option<f32>,
-    /// T049: Right pedal torque effectiveness percentage
-    pub right_torque_effectiveness: Option<f32>,
-    /// T049: Left pedal smoothness percentage
-    pub left_pedal_smoothness: Option<f32>,
-    /// T049: Right pedal smoothness percentage
-    pub right_pedal_smoothness: Option<f32>,
-    /// T130: Left power phase start angle (degrees)
-    pub left_power_phase_start: Option<f32>,
-    /// T130: Left power phase end angle (degrees)
-    pub left_power_phase_end: Option<f32>,
-    /// T130: Left power phase peak angle (degrees)
-    pub left_power_phase_peak: Option<f32>,
-    /// T130: Right power phase start angle (degrees)
-    pub right_power_phase_start: Option<f32>,
-    /// T130: Right power phase end angle (degrees)
-    pub right_power_phase_end: Option<f32>,
-    /// T130: Right power phase peak angle (degrees)
-    pub right_power_phase_peak: Option<f32>,
 }
 
 impl RideSample {
@@ -86,44 +85,7 @@ impl RideSample {
             resistance_level: None,
             target_power: None,
             trainer_grade: None,
-            left_right_balance: None,
-            left_torque_effectiveness: None,
-            right_torque_effectiveness: None,
-            left_pedal_smoothness: None,
-            right_pedal_smoothness: None,
-            left_power_phase_start: None,
-            left_power_phase_end: None,
-            left_power_phase_peak: None,
-            right_power_phase_start: None,
-            right_power_phase_end: None,
-            right_power_phase_peak: None,
         }
-    }
-
-    /// Apply cycling dynamics data to this sample.
-    pub fn with_dynamics(mut self, dynamics: &crate::sensors::CyclingDynamicsData) -> Self {
-        self.left_right_balance = Some(dynamics.balance.left_percent);
-        self.left_torque_effectiveness = Some(dynamics.torque_effectiveness.left_percent);
-        self.right_torque_effectiveness = Some(dynamics.torque_effectiveness.right_percent);
-        self.left_pedal_smoothness = Some(dynamics.smoothness.left_percent);
-        self.right_pedal_smoothness = Some(dynamics.smoothness.right_percent);
-        // T130: Include power phase data
-        if let Some(ref phase) = dynamics.left_power_phase {
-            self.left_power_phase_start = Some(phase.start_angle);
-            self.left_power_phase_end = Some(phase.end_angle);
-            self.left_power_phase_peak = phase.peak_angle;
-        }
-        if let Some(ref phase) = dynamics.right_power_phase {
-            self.right_power_phase_start = Some(phase.start_angle);
-            self.right_power_phase_end = Some(phase.end_angle);
-            self.right_power_phase_peak = phase.peak_angle;
-        }
-        self
-    }
-
-    /// Check if this sample has cycling dynamics data.
-    pub fn has_dynamics(&self) -> bool {
-        self.left_right_balance.is_some()
     }
 }
 
@@ -168,22 +130,12 @@ pub struct Ride {
     pub notes: Option<String>,
     /// Record creation timestamp
     pub created_at: DateTime<Utc>,
-    /// T049: Average left/right balance (left percentage)
-    pub avg_left_balance: Option<f32>,
-    /// T049: Average left torque effectiveness
-    pub avg_left_torque_eff: Option<f32>,
-    /// T049: Average right torque effectiveness
-    pub avg_right_torque_eff: Option<f32>,
-    /// T049: Average left pedal smoothness
-    pub avg_left_smoothness: Option<f32>,
-    /// T049: Average right pedal smoothness
-    pub avg_right_smoothness: Option<f32>,
 }
 
 impl Ride {
-    /// Create a new ride for a user.
-    pub fn new(user_id: Uuid, ftp: u16) -> Self {
-        let now = Utc::now();
+    /// Create a new ride for a user, started at `started_at`.
+    pub fn new(user_id: Uuid, ftp: u16, started_at: DateTime<Utc>) -> Self {
+        let now = started_at;
         Self {
             id: Uuid::new_v4(),
             user_id,
@@ -204,24 +156,7 @@ impl Ride {
             ftp_at_ride: ftp,
             notes: None,
             created_at: now,
-            avg_left_balance: None,
-            avg_left_torque_eff: None,
-            avg_right_torque_eff: None,
-            avg_left_smoothness: None,
-            avg_right_smoothness: None,
         }
-    }
-
-    /// Apply dynamics averages to this ride.
-    pub fn with_dynamics_averages(mut self, averages: &crate::sensors::DynamicsAverages) -> Self {
-        if averages.sample_count > 0 {
-            self.avg_left_balance = Some(averages.avg_left_balance);
-            self.avg_left_torque_eff = Some(averages.avg_left_torque_eff);
-            self.avg_right_torque_eff = Some(averages.avg_right_torque_eff);
-            self.avg_left_smoothness = Some(averages.avg_left_smoothness);
-            self.avg_right_smoothness = Some(averages.avg_right_smoothness);
-        }
-        self
     }
 }
 
@@ -292,18 +227,6 @@ pub struct LiveRideSummary {
     pub power_zone: Option<u8>,
     /// Current HR zone (1-5)
     pub hr_zone: Option<u8>,
-    /// T049: Current left/right balance (left percentage)
-    pub current_left_balance: Option<f32>,
-    /// T049: Average left balance for the ride
-    pub avg_left_balance: Option<f32>,
-    /// T049: Current left pedal smoothness
-    pub current_left_smoothness: Option<f32>,
-    /// T049: Current right pedal smoothness
-    pub current_right_smoothness: Option<f32>,
-    /// T049: Current left torque effectiveness
-    pub current_left_torque_eff: Option<f32>,
-    /// T049: Current right torque effectiveness
-    pub current_right_torque_eff: Option<f32>,
 }
 
 /// Export format options.
@@ -324,10 +247,6 @@ pub struct ExportConfig {
     pub format: ExportFormat,
     /// Unit preference for export metadata and human-readable values
     pub units: crate::storage::config::Units,
-    /// Include cycling dynamics data if available
-    pub include_dynamics: bool,
-    /// Include power phase data if available
-    pub include_power_phase: bool,
 }
 
 impl Default for ExportConfig {
@@ -335,8 +254,6 @@ impl Default for ExportConfig {
         Self {
             format: ExportFormat::Tcx,
             units: crate::storage::config::Units::Metric,
-            include_dynamics: true,
-            include_power_phase: true,
         }
     }
 }
@@ -344,12 +261,7 @@ impl Default for ExportConfig {
 impl ExportConfig {
     /// Create a new export config with the specified format and units.
     pub fn new(format: ExportFormat, units: crate::storage::config::Units) -> Self {
-        Self {
-            format,
-            units,
-            include_dynamics: true,
-            include_power_phase: true,
-        }
+        Self { format, units }
     }
 
     /// Create a config for TCX export.

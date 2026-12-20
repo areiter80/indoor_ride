@@ -9,15 +9,13 @@
 //! - Required message types (FileId, Session, Lap, Activity, Record, Event)
 //! - Field data integrity
 //! - Multi-lap and workout structure preservation
-//! - Cycling dynamics data encoding
 
 use chrono::{TimeZone, Utc};
 use fitparser::profile::MesgNum;
 use rustride::recording::exporter_fit::{
-    export_fit, export_fit_with_laps, export_fit_with_segments, export_fit_with_workout, LapData,
+    export_fit, export_fit_with_laps, export_fit_with_segments, LapData,
 };
 use rustride::recording::types::{Ride, RideSample};
-use rustride::workouts::{PowerTarget, SegmentType, Workout, WorkoutSegment};
 use std::fs;
 use std::io::Write;
 use tempfile::NamedTempFile;
@@ -53,7 +51,7 @@ fn calculate_crc(data: &[u8]) -> u16 {
 /// Create a test ride with sample data at a fixed timestamp.
 fn create_test_ride() -> Ride {
     let user_id = Uuid::new_v4();
-    let mut ride = Ride::new(user_id, 200);
+    let mut ride = Ride::new(user_id, 200, Utc::now());
     ride.started_at = Utc.with_ymd_and_hms(2025, 1, 15, 10, 0, 0).unwrap();
     ride.ended_at = Some(Utc.with_ymd_and_hms(2025, 1, 15, 11, 0, 0).unwrap());
     ride.duration_seconds = 3600;
@@ -70,7 +68,7 @@ fn create_test_ride() -> Ride {
     ride
 }
 
-/// Create test samples without cycling dynamics.
+/// Create test samples.
 fn create_test_samples(count: usize) -> Vec<RideSample> {
     (0..count)
         .map(|i| RideSample {
@@ -84,84 +82,13 @@ fn create_test_samples(count: usize) -> Vec<RideSample> {
             resistance_level: None,
             target_power: Some(180),
             trainer_grade: None,
-            left_right_balance: None,
-            left_torque_effectiveness: None,
-            right_torque_effectiveness: None,
-            left_pedal_smoothness: None,
-            right_pedal_smoothness: None,
-            left_power_phase_start: None,
-            left_power_phase_end: None,
-            left_power_phase_peak: None,
-            right_power_phase_start: None,
-            right_power_phase_end: None,
-            right_power_phase_peak: None,
         })
         .collect()
 }
 
-/// Create test samples with full cycling dynamics data.
-fn create_test_samples_with_dynamics(count: usize) -> Vec<RideSample> {
-    (0..count)
-        .map(|i| RideSample {
-            elapsed_seconds: i as u32,
-            power_watts: Some(180 + (i % 30) as u16),
-            cadence_rpm: Some(85),
-            heart_rate_bpm: Some(145),
-            speed_kmh: Some(30.0),
-            distance_meters: (i as f64) * 8.33,
-            calories: (i as f64 * 0.2) as u32,
-            resistance_level: None,
-            target_power: Some(180),
-            trainer_grade: None,
-            left_right_balance: Some(52.0),
-            left_torque_effectiveness: Some(75.0),
-            right_torque_effectiveness: Some(72.0),
-            left_pedal_smoothness: Some(22.0),
-            right_pedal_smoothness: Some(24.0),
-            left_power_phase_start: Some(30.0),
-            left_power_phase_end: Some(180.0),
-            left_power_phase_peak: Some(90.0),
-            right_power_phase_start: Some(30.0),
-            right_power_phase_end: Some(180.0),
-            right_power_phase_peak: Some(90.0),
-        })
-        .collect()
-}
-
-/// Create a test workout with multiple segments.
-fn create_test_workout() -> Workout {
-    let segments = vec![
-        WorkoutSegment {
-            segment_type: SegmentType::Warmup,
-            duration_seconds: 30,
-            power_target: PowerTarget::percent_ftp(50),
-            cadence_target: None,
-            text_event: Some("Warm up!".to_string()),
-        },
-        WorkoutSegment {
-            segment_type: SegmentType::SteadyState,
-            duration_seconds: 60,
-            power_target: PowerTarget::percent_ftp(90),
-            cadence_target: None,
-            text_event: None,
-        },
-        WorkoutSegment {
-            segment_type: SegmentType::Intervals,
-            duration_seconds: 30,
-            power_target: PowerTarget::percent_ftp(120),
-            cadence_target: None,
-            text_event: Some("Push!".to_string()),
-        },
-        WorkoutSegment {
-            segment_type: SegmentType::Cooldown,
-            duration_seconds: 30,
-            power_target: PowerTarget::percent_ftp(40),
-            cadence_target: None,
-            text_event: None,
-        },
-    ];
-
-    Workout::new("Test Workout".to_string(), segments)
+/// The step lengths of a test workout: warm-up, steady, interval, cool-down.
+fn create_test_workout() -> Vec<u32> {
+    vec![30, 60, 30, 30]
 }
 
 /// Parse a FIT byte buffer using fitparser.
@@ -570,7 +497,7 @@ fn test_validate_fit_workout_based_laps() {
     let samples = create_test_samples(150);
     let workout = create_test_workout();
 
-    let data = export_fit_with_workout(&ride, &samples, Some(&workout)).unwrap();
+    let data = export_fit_with_segments(&ride, &samples, &workout).unwrap();
     let records = parse_fit(&data);
 
     // Count lap messages - should match workout segments
@@ -588,7 +515,7 @@ fn test_validate_fit_session_num_laps_field() {
     let samples = create_test_samples(150);
     let workout = create_test_workout();
 
-    let data = export_fit_with_workout(&ride, &samples, Some(&workout)).unwrap();
+    let data = export_fit_with_segments(&ride, &samples, &workout).unwrap();
     let records = parse_fit(&data);
 
     let session = records
@@ -606,88 +533,6 @@ fn test_validate_fit_session_num_laps_field() {
 // ============================================================================
 // CYCLING DYNAMICS VALIDATION TESTS
 // ============================================================================
-
-#[test]
-fn test_validate_fit_cycling_dynamics_fields() {
-    let ride = create_test_ride();
-    let samples = create_test_samples_with_dynamics(30);
-
-    let data = export_fit(&ride, &samples).unwrap();
-    let records = parse_fit(&data);
-
-    let record_messages: Vec<_> = records
-        .iter()
-        .filter(|r| r.kind() == MesgNum::Record)
-        .collect();
-
-    // Check for left_right_balance field
-    let has_balance = record_messages
-        .iter()
-        .any(|r| r.fields().iter().any(|f| f.name() == "left_right_balance"));
-
-    assert!(
-        has_balance,
-        "Record messages should contain left_right_balance field"
-    );
-}
-
-#[test]
-fn test_validate_fit_torque_effectiveness_fields() {
-    let ride = create_test_ride();
-    let samples = create_test_samples_with_dynamics(30);
-
-    let data = export_fit(&ride, &samples).unwrap();
-    let records = parse_fit(&data);
-
-    let record_messages: Vec<_> = records
-        .iter()
-        .filter(|r| r.kind() == MesgNum::Record)
-        .collect();
-
-    // Check for torque effectiveness fields
-    let has_left_te = record_messages.iter().any(|r| {
-        r.fields()
-            .iter()
-            .any(|f| f.name() == "left_torque_effectiveness")
-    });
-    let has_right_te = record_messages.iter().any(|r| {
-        r.fields()
-            .iter()
-            .any(|f| f.name() == "right_torque_effectiveness")
-    });
-
-    assert!(has_left_te, "Should have left_torque_effectiveness field");
-    assert!(has_right_te, "Should have right_torque_effectiveness field");
-}
-
-#[test]
-fn test_validate_fit_pedal_smoothness_fields() {
-    let ride = create_test_ride();
-    let samples = create_test_samples_with_dynamics(30);
-
-    let data = export_fit(&ride, &samples).unwrap();
-    let records = parse_fit(&data);
-
-    let record_messages: Vec<_> = records
-        .iter()
-        .filter(|r| r.kind() == MesgNum::Record)
-        .collect();
-
-    // Check for pedal smoothness fields
-    let has_left_ps = record_messages.iter().any(|r| {
-        r.fields()
-            .iter()
-            .any(|f| f.name() == "left_pedal_smoothness")
-    });
-    let has_right_ps = record_messages.iter().any(|r| {
-        r.fields()
-            .iter()
-            .any(|f| f.name() == "right_pedal_smoothness")
-    });
-
-    assert!(has_left_ps, "Should have left_pedal_smoothness field");
-    assert!(has_right_ps, "Should have right_pedal_smoothness field");
-}
 
 // ============================================================================
 // LARGE RIDE VALIDATION TESTS
@@ -815,17 +660,6 @@ fn test_validate_fit_missing_optional_fields() {
             resistance_level: None,
             target_power: None,
             trainer_grade: None,
-            left_right_balance: None,
-            left_torque_effectiveness: None,
-            right_torque_effectiveness: None,
-            left_pedal_smoothness: None,
-            right_pedal_smoothness: None,
-            left_power_phase_start: None,
-            left_power_phase_end: None,
-            left_power_phase_peak: None,
-            right_power_phase_start: None,
-            right_power_phase_end: None,
-            right_power_phase_peak: None,
         })
         .collect();
 
@@ -850,7 +684,7 @@ fn test_validate_fit_missing_optional_fields() {
 #[test]
 fn test_validate_fit_garmin_sdk_compliance() {
     let ride = create_test_ride();
-    let samples = create_test_samples_with_dynamics(120);
+    let samples = create_test_samples(120);
 
     let data = export_fit(&ride, &samples).unwrap();
 
