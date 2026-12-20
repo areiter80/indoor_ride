@@ -34,6 +34,8 @@ pub enum SensorType {
     SmO2,
     /// Inertial measurement unit (motion tracking)
     Imu,
+    /// Bike controller buttons (OpenBikeControl, e.g. BikeControl on a phone)
+    Controller,
 }
 
 impl std::fmt::Display for SensorType {
@@ -49,6 +51,7 @@ impl std::fmt::Display for SensorType {
             SensorType::SpeedCadence => write!(f, "Speed/Cadence"),
             SensorType::SmO2 => write!(f, "Muscle Oxygen"),
             SensorType::Imu => write!(f, "Motion Sensor"),
+            SensorType::Controller => write!(f, "Controller"),
         }
     }
 }
@@ -65,6 +68,8 @@ pub enum Protocol {
     BleHeartRate,
     /// BLE Cycling Speed and Cadence (0x1816)
     BleCsc,
+    /// OpenBikeControl over BLE (d273f680-...)
+    BleOpenBikeControl,
 }
 
 impl std::fmt::Display for Protocol {
@@ -74,6 +79,7 @@ impl std::fmt::Display for Protocol {
             Protocol::BleCyclingPower => write!(f, "Cycling Power"),
             Protocol::BleHeartRate => write!(f, "Heart Rate"),
             Protocol::BleCsc => write!(f, "Cycling Speed/Cadence"),
+            Protocol::BleOpenBikeControl => write!(f, "OpenBikeControl"),
         }
     }
 }
@@ -187,6 +193,9 @@ pub enum SensorEvent {
         device_id: String,
         info: crate::sensors::devices::TrainerInfo,
     },
+    /// Buttons a controller's message pressed together (one physical press, or several
+    /// actions BikeControl sent for it), in the message's order
+    Buttons(Vec<u8>),
     /// Error occurred
     Error(String),
 }

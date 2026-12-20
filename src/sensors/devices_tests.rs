@@ -4,10 +4,13 @@
 use super::*;
 use crossbeam::channel::Receiver;
 use ftms::link_supervisor::no_link_drops;
-use ftms::testing::{fitness_machine_service, heart_rate_service, Call, FakePeripheral};
+use ftms::testing::{
+    fitness_machine_service, heart_rate_service, open_bike_control_service, Call, FakePeripheral,
+};
 use ftms::uuids::{
     FMC_CONTROL_POINT_UUID, FMC_FEATURES_UUID, FMC_INDOOR_BIKE_DATA_UUID,
     FMC_SUPPORTED_POWER_RANGE_UUID, FMC_SUPPORTED_RESISTANCE_RANGE_UUID, HRC_MEASUREMENT_UUID,
+    OBC_APP_INFO_UUID, OBC_BUTTON_STATE_UUID,
 };
 use std::time::Duration;
 
@@ -226,5 +229,62 @@ async fn a_strap_sends_heart_rate_to_the_app_and_to_rides() {
     );
 
     strap.shutdown().await;
+    assert_eq!(peripheral.calls().last(), Some(&Call::Disconnect));
+}
+
+#[test]
+fn only_a_button_going_down_is_a_press() {
+    let change = |id, state| ButtonChange { id, state };
+    let mut held = HeldButtons::default();
+
+    assert_eq!(
+        held.presses(&[change(1, 1), change(0x30, 1)]),
+        vec![1, 0x30]
+    );
+    // Still down when another button changes, and an analog move, aren't new presses.
+    assert_eq!(held.presses(&[change(1, 1), change(2, 0x40)]), vec![2]);
+    assert_eq!(held.presses(&[change(2, 0x80)]), Vec::<u8>::new());
+    assert_eq!(
+        held.presses(&[change(1, 0), change(0x30, 0)]),
+        Vec::<u8>::new()
+    );
+    assert_eq!(held.presses(&[change(1, 1)]), vec![1]);
+
+    held.clear();
+    assert_eq!(held.presses(&[change(2, 0x80)]), vec![2]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_controller_reports_each_press_once_and_is_told_the_apps_buttons() {
+    let peripheral = FakePeripheral::new();
+    let obc = OpenBikeControlService::new(peripheral.clone(), open_bike_control_service())
+        .expect("the fixture has Button State");
+    let (sink, events) = sink();
+    let app_info = vec![0x04, 0x01, 0x00, 0x00, 0x01, 0x01];
+
+    let controller =
+        ConnectedController::setup(obc, "phone".into(), no_link_drops(), sink, app_info.clone())
+            .await
+            .expect("sets up");
+    settle().await;
+    peripheral.notify(OBC_BUTTON_STATE_UUID, &[0x01, 0x01, 0x01, 0x30, 0x01]);
+    peripheral.notify(OBC_BUTTON_STATE_UUID, &[0x01, 0x01, 0x00, 0x30, 0x00]);
+    peripheral.notify(OBC_BUTTON_STATE_UUID, &[0x01, 0x02, 0x01]);
+    settle().await;
+
+    let presses: Vec<Vec<u8>> = events
+        .try_iter()
+        .filter_map(|e| match e {
+            SensorEvent::Buttons(ids) => Some(ids),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(presses, vec![vec![0x01, 0x30], vec![0x02]]);
+    assert_eq!(
+        peripheral.count(&Call::Write(OBC_APP_INFO_UUID, app_info)),
+        1
+    );
+
+    controller.shutdown().await;
     assert_eq!(peripheral.calls().last(), Some(&Call::Disconnect));
 }

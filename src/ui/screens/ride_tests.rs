@@ -10,6 +10,7 @@ fn screen() -> RideScreen {
         200,
         ZoneSettings::default().bounds(),
         KeySettings::default(),
+        ControllerSettings::default(),
     )
 }
 
@@ -660,5 +661,76 @@ fn during_a_ride_only_the_key_map_acts_on_keys() {
                 }
             }
         }
+    }
+}
+
+/// What one frame of `screen` returns, with no keys pressed.
+fn one_frame(screen: &mut RideScreen, view: &RideView) -> Vec<RideAction> {
+    let ctx = egui::Context::default();
+    crate::ui::theme::install(&ctx);
+    let mut actions = Vec::new();
+    let _ = ctx.run(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1280.0, 800.0),
+            )),
+            ..Default::default()
+        },
+        |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                actions = screen.show(ui, "Sweet spot", view, &SaveStatus::NotYet);
+            });
+        },
+    );
+    actions
+}
+
+#[test]
+fn a_controller_press_does_one_thing_that_suits_the_mode() {
+    let mut screen = screen();
+    let erg = view(RidePhase::Riding);
+    let mut in_gears = view(RidePhase::Riding);
+    in_gears.gears_mode = true;
+    in_gears.gears = Some(gears());
+    // BikeControl's "plus": Shift Up, Increase Difficulty and Select at once.
+    let plus = vec![0x01, 0x30, 0x14];
+
+    screen.press(plus.clone());
+    assert_eq!(
+        one_frame(&mut screen, &erg),
+        vec![RideAction::ChangeIntensity(1)]
+    );
+    screen.press(plus);
+    assert_eq!(one_frame(&mut screen, &in_gears), vec![RideAction::ShiftUp]);
+    // Each press once, in order, and then nothing more.
+    screen.press(vec![0x32]);
+    screen.press(vec![0x38]);
+    assert_eq!(
+        one_frame(&mut screen, &erg),
+        vec![RideAction::SkipStep, RideAction::SwitchMode]
+    );
+    assert_eq!(one_frame(&mut screen, &erg), vec![]);
+}
+
+#[test]
+fn the_pause_button_only_pauses_and_resume_only_resumes() {
+    let mut screen = screen();
+    let riding = view(RidePhase::Riding);
+    let mut paused = view(RidePhase::Paused);
+    paused.hold = Some(TrainerHold::Power(50));
+    let waiting = view(RidePhase::Waiting);
+
+    for (ids, view, expected) in [
+        (vec![0x33], &riding, vec![RideAction::Pause]),
+        (vec![0x33], &paused, vec![]),
+        (vec![0x34], &paused, vec![RideAction::Resume]),
+        (vec![0x34], &waiting, vec![RideAction::Resume]),
+        (vec![0x34], &riding, vec![]),
+        // An unused button does nothing.
+        (vec![0x14], &riding, vec![]),
+    ] {
+        screen.press(ids.clone());
+        assert_eq!(one_frame(&mut screen, view), expected, "{ids:02x?}");
     }
 }

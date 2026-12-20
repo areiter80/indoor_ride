@@ -92,3 +92,27 @@ pub const HRC_MEASUREMENT_UUID: Uuid = uuid_from_u32(0x2a37);
  * or indicates (0x0002) a characteristic's changes to this client. Subscribing writes it.
  */
 pub const CLIENT_CHARACTERISTIC_CONFIGURATION_UUID: Uuid = uuid_from_u32(0x2902);
+
+////////////////////////////////////////////////////
+// OpenBikeControl (OBC) service of a bike controller
+////////////////////////////////////////////////////
+
+/**
+ * OpenBikeControl service UUID. Controllers (and BikeControl acting as one) advertise it.
+ * From the OpenBikeControl protocol's BLE.md (MIT, github.com/OpenBikeControl, commit
+ * fe4d0be).
+ */
+pub const OPEN_BIKE_CONTROL_SERVICE_UUID: Uuid =
+    Uuid::from_u128(0xd273f680_d548_419d_b9d1_fa0472345229);
+
+/**
+ * Button State: which buttons changed, and to what. See `open_bike_control.rs`.
+ * Properties: READ, NOTIFY
+ */
+pub const OBC_BUTTON_STATE_UUID: Uuid = Uuid::from_u128(0xd273f681_d548_419d_b9d1_fa0472345229);
+
+/**
+ * App Information: the app's name, version and the buttons it uses. Optional.
+ * Properties: WRITE, WRITE WITHOUT RESPONSE
+ */
+pub const OBC_APP_INFO_UUID: Uuid = Uuid::from_u128(0xd273f683_d548_419d_b9d1_fa0472345229);

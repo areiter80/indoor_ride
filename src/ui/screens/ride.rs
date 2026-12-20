@@ -15,7 +15,7 @@ use crate::recording::fit_summary::RideSummary;
 use crate::recording::types::RideSample;
 use crate::ride::{NextStep, RidePhase, RideView, TrainerHold, WorkoutProgress};
 use crate::storage::key_map::key_label;
-use crate::storage::settings::{KeySettings, RideKey};
+use crate::storage::settings::{ButtonAction, ControllerSettings, KeySettings, RideKey};
 use crate::ui::chart::{live_chart, ridden_segments, ride_chart, segments, Segment};
 use crate::ui::format::clock;
 use crate::ui::keys;
@@ -81,6 +81,10 @@ pub struct RideScreen {
     ftp_watts: u16,
     zones: ZoneBounds,
     keys: KeySettings,
+    /// What a controller's buttons do.
+    buttons: ControllerSettings,
+    /// Controller presses not yet acted on: the button ids each sent together.
+    presses: Vec<Vec<u8>>,
     /// The saved ride's totals, shown once it has ended.
     pub summary: Option<RideSummary>,
     /// Claude's debrief, under the totals. None while the AI features are off.
@@ -228,13 +232,21 @@ impl PlanReview {
 }
 
 impl RideScreen {
-    /// A screen colouring targets by `zones` at `ftp_watts`, with the rider's keys.
-    pub fn new(ftp_watts: u16, zones: ZoneBounds, keys: KeySettings) -> Self {
+    /// A screen colouring targets by `zones` at `ftp_watts`, with the rider's keys and
+    /// controller buttons.
+    pub fn new(
+        ftp_watts: u16,
+        zones: ZoneBounds,
+        keys: KeySettings,
+        buttons: ControllerSettings,
+    ) -> Self {
         Self {
             confirm_end: false,
             ftp_watts,
             zones,
             keys,
+            buttons,
+            presses: Vec::new(),
             summary: None,
             debrief: None,
             uploads: Vec::new(),
@@ -256,6 +268,12 @@ impl RideScreen {
             .into_iter()
             .filter_map(|key| self.on_key(key, view))
             .collect();
+        for ids in std::mem::take(&mut self.presses) {
+            let chosen = self.buttons.action_for_press(&ids, view.gears.is_some());
+            if let Some(action) = chosen.and_then(|button| self.on_button(button, view)) {
+                actions.push(action);
+            }
+        }
         if is_live(view.phase) {
             keys_only(ui);
         }
@@ -565,6 +583,26 @@ impl RideScreen {
     /// A button's text with its key, e.g. "Pause (Space)".
     fn with_key(&self, text: &str, action: RideKey) -> String {
         format!("{text} ({})", key_label(self.keys.key(action)))
+    }
+
+    /// A controller press, acted on at the next frame: the button ids it sent together.
+    pub fn press(&mut self, ids: Vec<u8>) {
+        self.presses.push(ids);
+    }
+
+    /// What a controller button asks for: as its key would, except that Pause only
+    /// pauses and Resume only resumes.
+    fn on_button(&mut self, button: ButtonAction, view: &RideView) -> Option<RideAction> {
+        let applies = match button {
+            ButtonAction::Key(_) => true,
+            ButtonAction::Pause => view.phase == RidePhase::Riding,
+            ButtonAction::Resume => matches!(view.phase, RidePhase::Paused | RidePhase::Waiting),
+        };
+        match button {
+            _ if !applies => None,
+            ButtonAction::Key(key) => self.on_key(key, view),
+            ButtonAction::Pause | ButtonAction::Resume => self.on_key(RideKey::PauseResume, view),
+        }
     }
 
     /// What a key press asks for. End needs two presses in a row; any other key in

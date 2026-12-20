@@ -189,6 +189,7 @@ impl RustRideApp {
             Arc::new(tokio::runtime::Runtime::new().expect("Failed to create the tokio runtime"));
 
         let mut sensor_manager = SensorManager::with_defaults();
+        sensor_manager.set_controller_buttons(settings.controller.used_ids());
         let sensor_event_rx = Some(sensor_manager.event_receiver());
         let sensor_status = match tokio_runtime.block_on(sensor_manager.initialize()) {
             Ok(()) => {
@@ -341,6 +342,13 @@ impl RustRideApp {
                         .update_connection_state(&device_id, state);
                 }
                 SensorEvent::Data(_) => {}
+                SensorEvent::Buttons(ids) => {
+                    tracing::info!("Controller pressed {ids:02x?}");
+                    // Only a ride uses the buttons.
+                    if let Some(ride) = &mut self.ride {
+                        ride.screen.press(ids);
+                    }
+                }
                 SensorEvent::ScanStarted => self.sensor_setup_screen.set_scanning(true),
                 SensorEvent::ScanStopped => self.sensor_setup_screen.set_scanning(false),
                 SensorEvent::DevicesSeen(count) => self.sensor_setup_screen.set_devices_seen(count),
@@ -462,6 +470,11 @@ impl RustRideApp {
     /// The settings changed: start or stop what depends on them.
     fn settings_changed(&mut self) {
         self.sync_ai();
+        let buttons = self.settings.controller.used_ids();
+        self.with_sensor_manager("Updating the controller's buttons", |m| async move {
+            m.lock().await.set_controller_buttons(buttons);
+            Ok(())
+        });
         if let Ok(sync) = &self.sync {
             sync.set_settings(&self.settings);
         }
@@ -1139,6 +1152,7 @@ impl RustRideApp {
             self.settings.rider.ftp_watts,
             self.settings.zones.bounds(),
             self.settings.keys.clone(),
+            self.settings.controller.clone(),
         );
         screen.live = plan
             .as_ref()

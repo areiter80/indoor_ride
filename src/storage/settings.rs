@@ -25,6 +25,7 @@ pub struct Settings {
     pub gears: GearSettings,
     pub heart_rate_mode: HeartRateModeSettings,
     pub keys: KeySettings,
+    pub controller: ControllerSettings,
     pub sound: SoundSettings,
     pub display: DisplaySettings,
     pub ai: AiSettings,
@@ -240,6 +241,141 @@ pub struct KeySettings {
     pub switch_mode: String,
     pub end_ride: String,
     pub dismiss_messages: String,
+}
+
+/// What a controller button can do in a ride: any ride key's action, or pause only or
+/// resume only (OpenBikeControl has a button for each).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ButtonAction {
+    Key(RideKey),
+    Pause,
+    Resume,
+}
+
+impl ButtonAction {
+    /// Every action, in the order `settings.toml` lists them.
+    pub fn all() -> impl Iterator<Item = ButtonAction> {
+        RideKey::ALL
+            .into_iter()
+            .map(ButtonAction::Key)
+            .chain([ButtonAction::Pause, ButtonAction::Resume])
+    }
+
+    /// Its name in `settings.toml`.
+    pub fn setting(self) -> &'static str {
+        match self {
+            ButtonAction::Key(key) => key.setting(),
+            ButtonAction::Pause => "pause",
+            ButtonAction::Resume => "resume",
+        }
+    }
+
+    /// Whether it only means something in gears mode (or a free-ride step).
+    fn gears_only(self) -> bool {
+        matches!(
+            self,
+            ButtonAction::Key(
+                RideKey::ShiftUp | RideKey::ShiftDown | RideKey::GradeUp | RideKey::GradeDown
+            )
+        )
+    }
+
+    /// Whether gears mode has a better use for the press (shifting).
+    fn erg_first(self) -> bool {
+        matches!(
+            self,
+            ButtonAction::Key(
+                RideKey::IntensityUp1
+                    | RideKey::IntensityDown1
+                    | RideKey::IntensityUp5
+                    | RideKey::IntensityDown5
+            )
+        )
+    }
+}
+
+/// The buttons of an OpenBikeControl controller (BikeControl over Bluetooth): for each
+/// action, the button ids that do it. Ids are from the protocol's button table, e.g. 0x01
+/// Shift Up, 0x30 Increase Difficulty.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ControllerSettings {
+    pub pause_resume: Vec<u8>,
+    pub skip_step: Vec<u8>,
+    pub intensity_up_1: Vec<u8>,
+    pub intensity_down_1: Vec<u8>,
+    pub intensity_up_5: Vec<u8>,
+    pub intensity_down_5: Vec<u8>,
+    pub shift_up: Vec<u8>,
+    pub shift_down: Vec<u8>,
+    pub grade_up: Vec<u8>,
+    pub grade_down: Vec<u8>,
+    pub switch_mode: Vec<u8>,
+    pub end_ride: Vec<u8>,
+    pub dismiss_messages: Vec<u8>,
+    pub pause: Vec<u8>,
+    pub resume: Vec<u8>,
+}
+
+impl ControllerSettings {
+    /// The button ids for `action`.
+    pub fn ids(&self, action: ButtonAction) -> &[u8] {
+        match action {
+            ButtonAction::Key(key) => match key {
+                RideKey::PauseResume => &self.pause_resume,
+                RideKey::SkipStep => &self.skip_step,
+                RideKey::IntensityUp1 => &self.intensity_up_1,
+                RideKey::IntensityDown1 => &self.intensity_down_1,
+                RideKey::IntensityUp5 => &self.intensity_up_5,
+                RideKey::IntensityDown5 => &self.intensity_down_5,
+                RideKey::ShiftUp => &self.shift_up,
+                RideKey::ShiftDown => &self.shift_down,
+                RideKey::GradeUp => &self.grade_up,
+                RideKey::GradeDown => &self.grade_down,
+                RideKey::SwitchMode => &self.switch_mode,
+                RideKey::EndRide => &self.end_ride,
+                RideKey::DismissMessages => &self.dismiss_messages,
+            },
+            ButtonAction::Pause => &self.pause,
+            ButtonAction::Resume => &self.resume,
+        }
+    }
+
+    /// What button `id` does, if anything.
+    pub fn action(&self, id: u8) -> Option<ButtonAction> {
+        ButtonAction::all().find(|action| self.ids(*action).contains(&id))
+    }
+
+    /// Every button id that does something, lowest first: what the app tells the
+    /// controller it uses.
+    pub fn used_ids(&self) -> Vec<u8> {
+        let mut ids: Vec<u8> = ButtonAction::all()
+            .flat_map(|action| self.ids(action).iter().copied())
+            .collect();
+        ids.sort_unstable();
+        ids.dedup();
+        ids
+    }
+
+    /// The one action for a press that sent the buttons `ids` together. BikeControl can
+    /// send several ids for one physical button (Shift Up, Increase Difficulty and Select,
+    /// say) and leave the app to pick: in gears mode a shift beats an intensity change,
+    /// otherwise the other way round, and then the first id the message listed wins.
+    pub fn action_for_press(&self, ids: &[u8], in_gears: bool) -> Option<ButtonAction> {
+        let actions: Vec<ButtonAction> = ids.iter().filter_map(|id| self.action(*id)).collect();
+        let suits = |action: &&ButtonAction| {
+            if in_gears {
+                !action.erg_first()
+            } else {
+                !action.gears_only()
+            }
+        };
+        actions
+            .iter()
+            .find(suits)
+            .or_else(|| actions.first())
+            .copied()
+    }
 }
 
 /// Key names besides letters, digits and F-keys.
@@ -551,6 +687,28 @@ impl Default for KeySettings {
     }
 }
 
+impl Default for ControllerSettings {
+    fn default() -> Self {
+        Self {
+            pause_resume: Vec::new(),
+            skip_step: vec![0x32],
+            intensity_up_1: vec![0x30],
+            intensity_down_1: vec![0x31],
+            intensity_up_5: Vec::new(),
+            intensity_down_5: Vec::new(),
+            shift_up: vec![0x01],
+            shift_down: vec![0x02],
+            grade_up: Vec::new(),
+            grade_down: Vec::new(),
+            switch_mode: vec![0x38],
+            end_ride: Vec::new(),
+            dismiss_messages: Vec::new(),
+            pause: vec![0x33],
+            resume: vec![0x34],
+        }
+    }
+}
+
 impl Default for SoundSettings {
     fn default() -> Self {
         Self {
@@ -723,6 +881,26 @@ impl Settings {
                 ));
             }
             used.push((name, action));
+        }
+        let mut used: Vec<(u8, ButtonAction)> = Vec::new();
+        for action in ButtonAction::all() {
+            for &id in self.controller.ids(action) {
+                if id == 0 {
+                    return invalid(format!(
+                        "controller.{} has button 0x00, which isn't a button; use 0x01 to 0xff",
+                        action.setting()
+                    ));
+                }
+                if let Some((_, other)) = used.iter().find(|(used, _)| *used == id) {
+                    return invalid(format!(
+                        "controller.{} and controller.{} both have button {id:#04x}; each \
+                         button does one thing",
+                        other.setting(),
+                        action.setting()
+                    ));
+                }
+                used.push((id, action));
+            }
         }
         let model = &self.ai.model;
         let model_ok = model.starts_with("claude-")
@@ -1077,6 +1255,24 @@ impl Settings {
                 toml_string(self.keys.key(action))
             ));
         }
+        text.push_str("\n[controller]\n");
+        text.push_str(
+            "# Buttons of an OpenBikeControl controller (BikeControl over Bluetooth): the\n\
+             # button ids that do each action, from the protocol's table (0x01 Shift Up, 0x02\n\
+             # Shift Down, 0x30 Increase Difficulty, 0x31 Decrease Difficulty, 0x32 Skip\n\
+             # Interval, 0x33 Pause, 0x34 Resume, 0x38 Change Mode, 0x10 to 0x17 navigation).\n\
+             # pause only pauses and resume only resumes; pause_resume does either. An id may\n\
+             # do one action. [] leaves an action without a button.\n",
+        );
+        for action in ButtonAction::all() {
+            let ids: Vec<String> = self
+                .controller
+                .ids(action)
+                .iter()
+                .map(|id| format!("{id:#04x}"))
+                .collect();
+            text.push_str(&format!("{} = [{}]\n", action.setting(), ids.join(", ")));
+        }
         text.push_str("\n[sound]\n");
         text.push_str("# Beep 3, 2, 1 before each workout step, and on the change.\n");
         text.push_str(&format!("interval_beeps = {}\n", self.sound.interval_beeps));
@@ -1232,6 +1428,9 @@ mod tests {
             max_grade_percent: 12.0,
             max_change_watts_per_second: 60,
         };
+        settings.controller.grade_up = vec![0x10];
+        settings.controller.pause_resume = vec![0x33, 0xa0];
+        settings.controller.pause = Vec::new();
         settings.heart_rate_mode = HeartRateModeSettings {
             target_bpm: 142,
             start_percent_ftp: 60,
@@ -1391,6 +1590,61 @@ mod tests {
         settings.rider.ftp_watts = 175;
         assert_eq!(settings.percent_ftp_watts(55), 96);
         assert_eq!(settings.percent_ftp_watts(100), 175);
+    }
+
+    #[test]
+    fn controller_buttons_are_read_in_hex_and_each_does_one_thing() {
+        let settings =
+            Settings::from_toml("[controller]\nshift_up = [0x01, 0x10]\ngrade_up = []\n").unwrap();
+        assert_eq!(
+            settings.controller.action(0x10),
+            Some(ButtonAction::Key(RideKey::ShiftUp))
+        );
+        assert_eq!(settings.controller.action(0x33), Some(ButtonAction::Pause));
+        assert_eq!(settings.controller.action(0x14), None);
+
+        let err = Settings::from_toml("[controller]\ngrade_up = [0x01]\n").unwrap_err();
+        assert!(err.to_string().contains("controller.shift_up"), "{err}");
+        assert!(Settings::from_toml("[controller]\npause = [0]\n").is_err());
+        assert!(Settings::from_toml("[controller]\npause = [256]\n").is_err());
+    }
+
+    #[test]
+    fn the_controller_is_told_every_button_that_does_something() {
+        assert_eq!(
+            ControllerSettings::default().used_ids(),
+            vec![0x01, 0x02, 0x30, 0x31, 0x32, 0x33, 0x34, 0x38]
+        );
+    }
+
+    #[test]
+    fn one_press_of_several_buttons_does_what_suits_the_mode() {
+        let buttons = ControllerSettings::default();
+        // BikeControl's "plus": Shift Up, Increase Difficulty and Select at once.
+        let plus = [0x01, 0x30, 0x14];
+        assert_eq!(
+            buttons.action_for_press(&plus, true),
+            Some(ButtonAction::Key(RideKey::ShiftUp))
+        );
+        assert_eq!(
+            buttons.action_for_press(&plus, false),
+            Some(ButtonAction::Key(RideKey::IntensityUp1))
+        );
+        // Listed the other way round, the mode still decides.
+        assert_eq!(
+            buttons.action_for_press(&[0x30, 0x01], true),
+            Some(ButtonAction::Key(RideKey::ShiftUp))
+        );
+        // A lone button does its action whatever the mode; the ride decides if it can.
+        assert_eq!(
+            buttons.action_for_press(&[0x01], false),
+            Some(ButtonAction::Key(RideKey::ShiftUp))
+        );
+        assert_eq!(
+            buttons.action_for_press(&[0x33, 0x32], false),
+            Some(ButtonAction::Pause)
+        );
+        assert_eq!(buttons.action_for_press(&[0x14, 0x99], true), None);
     }
 
     #[test]

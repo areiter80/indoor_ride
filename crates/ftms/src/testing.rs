@@ -18,6 +18,7 @@ use super::uuids::{
     FITNESS_MACHINE_SERVICE_UUID, FMC_CONTROL_POINT_UUID, FMC_FEATURES_UUID,
     FMC_INDOOR_BIKE_DATA_UUID, FMC_STATUS_UUID, FMC_SUPPORTED_POWER_RANGE_UUID,
     FMC_SUPPORTED_RESISTANCE_RANGE_UUID, HEART_RATE_SERVICE_UUID, HRC_MEASUREMENT_UUID,
+    OBC_APP_INFO_UUID, OBC_BUTTON_STATE_UUID, OPEN_BIKE_CONTROL_SERVICE_UUID,
 };
 
 /**
@@ -539,6 +540,33 @@ pub fn heart_rate_service() -> Service {
             properties: CharPropFlags::NOTIFY,
             descriptors: BTreeSet::new(),
         }]),
+    }
+}
+
+/**
+ * An OpenBikeControl service as BikeControl exposes it: Button State that reads and
+ * notifies, and App Information that takes writes. (Haptic Feedback isn't used.)
+ */
+pub fn open_bike_control_service() -> Service {
+    let characteristic = |uuid, properties| Characteristic {
+        uuid,
+        service_uuid: OPEN_BIKE_CONTROL_SERVICE_UUID,
+        properties,
+        descriptors: BTreeSet::new(),
+    };
+    Service {
+        uuid: OPEN_BIKE_CONTROL_SERVICE_UUID,
+        primary: true,
+        characteristics: BTreeSet::from([
+            characteristic(
+                OBC_BUTTON_STATE_UUID,
+                CharPropFlags::READ | CharPropFlags::NOTIFY,
+            ),
+            characteristic(
+                OBC_APP_INFO_UUID,
+                CharPropFlags::WRITE | CharPropFlags::WRITE_WITHOUT_RESPONSE,
+            ),
+        ]),
     }
 }
 

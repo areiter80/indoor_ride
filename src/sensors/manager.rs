@@ -1,14 +1,16 @@
 //! Bluetooth sensor discovery and connection.
 //!
-//! Finds FTMS trainers and heart-rate straps, and connects them through the FTMS crate
-//! (`crates/ftms`, copied from Fiets). Their measurements and link changes arrive as
-//! [`SensorEvent`]s; the crate's link supervisor reconnects a dropped device with
-//! back-off, sooner when the OS reports the drop.
+//! Finds FTMS trainers, heart-rate straps and OpenBikeControl controllers, and connects
+//! them through the FTMS crate (`crates/ftms`, copied from Fiets). Their measurements, button
+//! presses and link changes arrive as [`SensorEvent`]s; the crate's link supervisor
+//! reconnects a dropped device with back-off, sooner when the OS reports the drop.
 //!
 //! Nothing here writes to the trainer's Control Point. A ride does that through
 //! [`SensorManager::start_trainer_task`], whose every write passes the command filter.
 
-use crate::sensors::devices::{ConnectedHeartRate, ConnectedTrainer, EventSink, TrainerInfo};
+use crate::sensors::devices::{
+    ConnectedController, ConnectedHeartRate, ConnectedTrainer, EventSink, TrainerInfo,
+};
 use crate::sensors::follow::{rescan, FollowedIds, FollowedPeripheral};
 use crate::sensors::trainer::{self, BleTrainer, TrainerSetup, TrainerTask};
 use crate::sensors::types::{
@@ -24,7 +26,11 @@ use crossbeam::channel::Receiver;
 use ftms::fitness_machine_service::FitnessMachineService;
 use ftms::heart_rate_service::HeartRateService;
 use ftms::link_supervisor::LinkDrops;
-use ftms::uuids::{FITNESS_MACHINE_SERVICE_UUID, HEART_RATE_SERVICE_UUID};
+use ftms::open_bike_control::encode_app_info;
+use ftms::open_bike_control_service::OpenBikeControlService;
+use ftms::uuids::{
+    FITNESS_MACHINE_SERVICE_UUID, HEART_RATE_SERVICE_UUID, OPEN_BIKE_CONTROL_SERVICE_UUID,
+};
 use futures::stream::{BoxStream, StreamExt};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -46,6 +52,9 @@ pub struct SensorManager {
     discovered: Arc<Mutex<HashMap<String, DiscoveredSensor>>>,
     trainer: Option<(String, ConnectedTrainer<FollowedPeripheral<Adapter>>)>,
     heart_rate: Option<(String, ConnectedHeartRate<FollowedPeripheral<Adapter>>)>,
+    controller: Option<(String, ConnectedController<FollowedPeripheral<Adapter>>)>,
+    /// The button ids the app uses, which a controller is told when it connects.
+    controller_buttons: Vec<u8>,
     /// The connected devices, which `rescan` scans for while the OS has forgotten them.
     followed: FollowedIds<PeripheralId>,
     rescan: Option<(CancellationToken, JoinHandle<()>)>,
@@ -67,6 +76,8 @@ impl SensorManager {
             discovered: Arc::new(Mutex::new(HashMap::new())),
             trainer: None,
             heart_rate: None,
+            controller: None,
+            controller_buttons: Vec::new(),
             followed: FollowedIds::default(),
             rescan: None,
             link_drops: broadcast::channel(LINK_DROP_BUFFER).0,
@@ -137,6 +148,12 @@ impl SensorManager {
     /// Every reading from now on, for a ride.
     pub fn readings(&self) -> broadcast::Receiver<SensorReading> {
         self.sink.readings()
+    }
+
+    /// The button ids the app uses (`ControllerSettings::used_ids`), told to a controller
+    /// when it next connects.
+    pub fn set_controller_buttons(&mut self, ids: Vec<u8>) {
+        self.controller_buttons = ids;
     }
 
     /// Send an error to the event receiver, so the app can show it to the rider.
@@ -387,6 +404,39 @@ impl SensorManager {
         // The device by its id, so it's found again if the OS forgets it.
         let followed = FollowedPeripheral::new(adapter, peripheral.id());
 
+        // First: a phone running BikeControl may offer other services too.
+        if let Some(service) = services
+            .iter()
+            .find(|s| s.uuid == OPEN_BIKE_CONTROL_SERVICE_UUID)
+        {
+            if self.controller.is_some() {
+                return Err(SensorError::ConnectionFailed(
+                    "a controller is already connected; disconnect it first".to_string(),
+                ));
+            }
+            let obc = OpenBikeControlService::new(followed, service.clone()).ok_or(
+                SensorError::ConnectionFailed(
+                    "the controller doesn't send its button presses".to_string(),
+                ),
+            )?;
+            let app_info = encode_app_info(
+                "indoor-ride",
+                env!("CARGO_PKG_VERSION"),
+                &self.controller_buttons,
+            );
+            let controller = ConnectedController::setup(
+                obc,
+                device_id.to_string(),
+                drops,
+                self.sink.clone(),
+                app_info,
+            )
+            .await?;
+            self.controller = Some((device_id.to_string(), controller));
+            self.follow(peripheral.id());
+            return Ok(());
+        }
+
         if let Some(service) = services
             .iter()
             .find(|s| s.uuid == FITNESS_MACHINE_SERVICE_UUID)
@@ -448,6 +498,14 @@ impl SensorManager {
         {
             if let Some((_, strap)) = self.heart_rate.take() {
                 strap.shutdown().await;
+            }
+        } else if self
+            .controller
+            .as_ref()
+            .is_some_and(|(id, _)| id == device_id)
+        {
+            if let Some((_, controller)) = self.controller.take() {
+                controller.shutdown().await;
             }
         }
         self.connection_changed(device_id, ConnectionState::Disconnected);
@@ -519,6 +577,10 @@ impl SensorManager {
             strap.shutdown().await;
             self.connection_changed(&id, ConnectionState::Disconnected);
         }
+        if let Some((id, controller)) = self.controller.take() {
+            controller.shutdown().await;
+            self.connection_changed(&id, ConnectionState::Disconnected);
+        }
         if let Some(task) = self.adapter_events.take() {
             task.abort();
         }
@@ -547,10 +609,13 @@ fn drops_of(drops: broadcast::Receiver<PeripheralId>, id: PeripheralId) -> LinkD
 
 /// Decide what kind of sensor a device is from the services it advertises.
 ///
-/// A KICKR advertises both FTMS and Cycling Power; it counts as a trainer. Devices with
-/// neither FTMS nor Heart Rate aren't listed.
+/// A KICKR advertises both FTMS and Cycling Power; it counts as a trainer. A device that
+/// advertises OpenBikeControl is a controller whatever else it offers. Devices with none
+/// of FTMS, Heart Rate and OpenBikeControl aren't listed.
 fn classify_services(services: &[Uuid]) -> Option<(SensorType, Protocol)> {
-    if services.contains(&FITNESS_MACHINE_SERVICE_UUID) {
+    if services.contains(&OPEN_BIKE_CONTROL_SERVICE_UUID) {
+        Some((SensorType::Controller, Protocol::BleOpenBikeControl))
+    } else if services.contains(&FITNESS_MACHINE_SERVICE_UUID) {
         Some((SensorType::Trainer, Protocol::BleFtms))
     } else if services.contains(&HEART_RATE_SERVICE_UUID) {
         Some((SensorType::HeartRate, Protocol::BleHeartRate))
@@ -582,6 +647,14 @@ mod tests {
             Some((SensorType::HeartRate, Protocol::BleHeartRate))
         );
         assert_eq!(classify_services(&[CYCLING_POWER]), None);
+    }
+
+    #[test]
+    fn an_open_bike_control_device_is_a_controller_even_with_ftms() {
+        assert_eq!(
+            classify_services(&[FITNESS_MACHINE_SERVICE_UUID, OPEN_BIKE_CONTROL_SERVICE_UUID]),
+            Some((SensorType::Controller, Protocol::BleOpenBikeControl))
+        );
     }
 
     #[test]

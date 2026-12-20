@@ -152,6 +152,11 @@ impl SensorSetupScreen {
             "Close the Wahoo app, Zwift and any other app that might connect to the KICKR \
              before connecting here: only one app can control the trainer.",
         );
+        ui.label(
+            "For BikeControl's buttons over Bluetooth, keep BikeControl open on the phone \
+             with its OpenBikeControl connection on, and turn off its own trainer \
+             connection. It shows up here as a controller.",
+        );
         ui.add_space(12.0);
 
         ui.horizontal(|ui| {
@@ -245,9 +250,9 @@ fn empty_scan_hint(is_scanning: bool, devices_seen: usize, any_connected: bool) 
              Settings > Privacy & Security > Bluetooth, then restart it and scan again."
         }
         (false, _, false) => {
-            "Bluetooth works, but no trainer or heart-rate strap was found. Wake them (pedal, \
-             wear the strap), make sure no other app or device is connected to them, and \
-             scan again."
+            "Bluetooth works, but no trainer, heart-rate strap or controller was found. Wake \
+             them (pedal, wear the strap, open BikeControl), make sure no other app or device \
+             is connected to them, and scan again."
         }
     }
 }

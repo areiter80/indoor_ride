@@ -155,6 +155,7 @@ pub trait GattService<P: GattPeripheral>: Sized {
 pub enum ServiceKind {
     FitnessMachine,
     HeartRate,
+    OpenBikeControl,
 }
 
 impl fmt::Display for ServiceKind {
@@ -162,6 +163,7 @@ impl fmt::Display for ServiceKind {
         f.write_str(match self {
             ServiceKind::FitnessMachine => "Fitness Machine Service",
             ServiceKind::HeartRate => "Heart Rate Service",
+            ServiceKind::OpenBikeControl => "OpenBikeControl service",
         })
     }
 }

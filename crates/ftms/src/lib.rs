@@ -12,6 +12,8 @@ pub mod heart_rate_service;
 pub mod indoor_bike_data;
 pub mod link_supervisor;
 pub mod machine_status;
+pub mod open_bike_control;
+pub mod open_bike_control_service;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod units;

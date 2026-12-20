@@ -1,4 +1,4 @@
-//! A connected trainer or heart-rate strap, over the FTMS crate.
+//! A connected trainer, heart-rate strap or controller, over the FTMS crate.
 //!
 //! Setting one up connects it, starts its measurements and starts the crate's link
 //! supervisor, which reconnects with back-off whenever the link drops (found by a check or
@@ -12,6 +12,9 @@ use ftms::heart_rate::HeartRateMeasurement;
 use ftms::heart_rate_service::HeartRateService;
 use ftms::indoor_bike_data::IndoorBikeData;
 use ftms::link_supervisor::{supervise_link, LinkDrops};
+use ftms::open_bike_control::ButtonChange;
+use ftms::open_bike_control_service::OpenBikeControlService;
+use std::collections::BTreeSet;
 use std::time::Instant;
 use tokio::sync::{broadcast, watch};
 use tokio::task::JoinHandle;
@@ -460,6 +463,133 @@ impl<P: GattPeripheral> ConnectedHeartRate<P> {
         if let Err(e) = self.hrs.disconnect().await {
             tracing::warn!("Heart-rate strap did not disconnect cleanly: {e}");
         }
+    }
+}
+
+/// Which buttons a controller holds down, to tell a new press from a repeat: the protocol
+/// sends a button again when another changes, and an analog input on every move.
+#[derive(Debug, Default)]
+pub struct HeldButtons {
+    down: BTreeSet<u8>,
+}
+
+impl HeldButtons {
+    /// The buttons `changes` pressed that weren't already down, in the message's order.
+    pub fn presses(&mut self, changes: &[ButtonChange]) -> Vec<u8> {
+        let mut pressed = Vec::new();
+        for change in changes {
+            if change.is_down() {
+                if self.down.insert(change.id) {
+                    pressed.push(change.id);
+                }
+            } else {
+                self.down.remove(&change.id);
+            }
+        }
+        pressed
+    }
+
+    /// Forget every held button: a release sent while the link was down is lost.
+    pub fn clear(&mut self) {
+        self.down.clear();
+    }
+}
+
+/// A connected controller: BikeControl on a phone, or a controller that speaks
+/// OpenBikeControl itself.
+#[derive(Debug)]
+pub struct ConnectedController<P: GattPeripheral> {
+    obc: OpenBikeControlService<P>,
+    token: CancellationToken,
+    tasks: Vec<JoinHandle<()>>,
+}
+
+impl<P: GattPeripheral> ConnectedController<P> {
+    /// Connect (if needed), subscribe to its buttons, tell it which buttons the app uses
+    /// (`app_info`, on every link: it forgets on a disconnect) and keep the link up. Each
+    /// new press becomes a [`SensorEvent::Buttons`].
+    pub async fn setup(
+        obc: OpenBikeControlService<P>,
+        device_id: String,
+        drops: LinkDrops,
+        sink: EventSink,
+        app_info: Vec<u8>,
+    ) -> Result<Self, SensorError> {
+        // Taken before subscribing, so the first press isn't missed.
+        let mut buttons = obc.buttons();
+        let subscribed = async {
+            obc.connect().await.map_err(|e| e.to_string())?;
+            obc.ensure_session().await.map_err(|e| e.to_string())
+        };
+        if let Err(e) = subscribed.await {
+            obc.close();
+            return Err(SensorError::SubscriptionFailed(e));
+        }
+
+        let token = CancellationToken::new();
+        let forward_token = token.child_token();
+        let forward_sink = sink.clone();
+        let mut link_up = obc.link_up_changes();
+        let info_obc = obc.clone();
+        let forwarder = tokio::spawn(async move {
+            let mut held = HeldButtons::default();
+            send_app_info(&info_obc, &app_info).await;
+            loop {
+                tokio::select! {
+                    _ = forward_token.cancelled() => break,
+                    changed = link_up.changed() => {
+                        if changed.is_err() {
+                            break;
+                        }
+                        held.clear();
+                        if *link_up.borrow_and_update() {
+                            send_app_info(&info_obc, &app_info).await;
+                        }
+                    }
+                    received = buttons.recv() => match received {
+                        Ok(changes) => {
+                            let pressed = held.presses(&changes);
+                            if !pressed.is_empty() {
+                                forward_sink.send(SensorEvent::Buttons(pressed));
+                            }
+                        }
+                        Err(broadcast::error::RecvError::Lagged(_)) => held.clear(),
+                        Err(broadcast::error::RecvError::Closed) => break,
+                    },
+                }
+            }
+        });
+        let tasks = vec![
+            forwarder,
+            tokio::spawn(supervise_link(obc.clone(), drops, token.child_token())),
+            tokio::spawn(report_link(
+                obc.link_up_changes(),
+                device_id,
+                sink,
+                token.child_token(),
+            )),
+        ];
+        Ok(Self { obc, token, tasks })
+    }
+
+    /// Stop its tasks, close the service and disconnect.
+    pub async fn shutdown(self) {
+        self.token.cancel();
+        for task in self.tasks {
+            let _ = task.await;
+        }
+        self.obc.close();
+        if let Err(e) = self.obc.disconnect().await {
+            tracing::warn!("Controller did not disconnect cleanly: {e}");
+        }
+    }
+}
+
+/// Tell the controller which buttons the app uses. It still works without, so a failure
+/// is only logged.
+async fn send_app_info<P: GattPeripheral>(obc: &OpenBikeControlService<P>, app_info: &[u8]) {
+    if let Err(e) = obc.send_app_info(app_info).await {
+        tracing::warn!("Could not tell the controller which buttons the app uses: {e}");
     }
 }
 
