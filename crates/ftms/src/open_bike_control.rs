@@ -48,15 +48,13 @@ pub fn parse_button_state(value: &[u8]) -> Result<Vec<ButtonChange>, ButtonState
     if kind != BUTTON_STATE {
         return Err(ButtonStateError::WrongType(kind));
     }
-    if pairs.len() % 2 != 0 {
+    let (pairs, rest) = pairs.as_chunks::<2>();
+    if !rest.is_empty() {
         return Err(ButtonStateError::Unpaired(value.to_vec()));
     }
     Ok(pairs
-        .chunks_exact(2)
-        .map(|pair| ButtonChange {
-            id: pair[0],
-            state: pair[1],
-        })
+        .iter()
+        .map(|&[id, state]| ButtonChange { id, state })
         .collect())
 }
 
