@@ -48,3 +48,9 @@ certificate wasn't found: say so.
 2. Open the app: it doesn't ask for Bluetooth or the keychain again.
 
 Note anything that differs, with the text macOS or the app shows.
+
+## Result (2026-12-20)
+
+Steps 1 to 3 passed on the Mac: the app installs and opens from Applications, and the
+keychain and Bluetooth each asked once, with no repeat prompts. Step 4 (rebuilding over
+the installed app) is still to check.
