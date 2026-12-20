@@ -46,7 +46,7 @@ if [ "$branch" != main ]; then
 fi
 
 before=$(git rev-parse HEAD)
-echo "Pulling $upstream…"
+echo "Pulling ${upstream}..."
 if ! git pull --ff-only --quiet; then
     echo "git couldn't fast-forward $branch to $upstream, so nothing was updated." >&2
     exit 1
