@@ -191,11 +191,13 @@ Steps 3.1-3.11 are done, one commit each. All checks pass, including Windows cli
 
 ### Check on the Mac (approval items)
 
+**Result (2026-12-20):** all seven steps passed on the Mac. Enter on a Workouts row stays as select only (the rider's choice); a double-click or **Ride in ERG** starts the ride.
+
 Pull and run as usual (`git pull`, then `cargo run --release`). No step changes trainer control.
 
 1. **Settings, Back:** open Settings and press **⬅ Back** without changing anything: Home at once. Change the name, press Esc: the bar asks "Save your changes before leaving?". Esc again: Keep editing. **Don't save**: Home, and the old name is back when you reopen Settings.
 2. **Match the system:** Settings → Theme → **Match the system**, Save. Switch macOS between Light and Dark (System Settings → Appearance): the app follows within a second or two.
-3. **Shortcuts:** Cmd+, from Home or the Library opens Settings; Cmd+[ goes back. During a ride neither does anything.
+3. **Shortcuts:** Cmd and the comma key (,) from Home or the Library opens Settings; Cmd and the left bracket ([) goes back. During a ride neither does anything.
 4. **Library keys and double-click:** in Workouts, Tab until a row is outlined; Up and Down move through the list and the preview follows. With the KICKR connected, double-click a workout: the ride starts waiting for you to pedal, as **Ride in ERG** does. With it off, a double-click only chooses.
 5. **History:** Tab to the list, Up and Down move, Enter opens the ride.
 6. **Chart:** Tab onto the workout chart in the Library preview; Left and Right outline each step and show its detail.
