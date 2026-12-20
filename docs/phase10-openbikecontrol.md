@@ -101,3 +101,9 @@ Note anything that differs, with the text the app shows. The log,
 `~/Library/Application Support/com.rustride.RustRide/last-run.log`, has a line
 `Controller pressed [..]` for each press, which shows exactly which button ids
 BikeControl sent.
+
+## Result (2026-12-20)
+
+Every step passed on the Mac and the KICKR, with BikeControl on the iPhone: connecting,
+the buttons in ERG and in gears (one action per press, the mode deciding), Pause and
+Resume, working while another app had the keyboard, reconnecting, and disconnecting.
