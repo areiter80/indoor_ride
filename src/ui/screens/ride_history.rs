@@ -246,6 +246,62 @@ mod tests {
     }
 
     #[test]
+    fn tab_down_and_enter_open_a_ride() {
+        let mut screen = RideHistoryScreen {
+            rides: vec![entry("Sweet spot", 14, 225), entry("Recovery", 13, 125)],
+            error: None,
+            uploads: Vec::new(),
+        };
+        let rows: Vec<egui::Id> = screen
+            .rides
+            .iter()
+            .map(|ride| egui::Id::new(("ride row", &ride.path)))
+            .collect();
+        let ctx = egui::Context::default();
+        crate::ui::theme::install(&ctx);
+        let mut frame = |key: Option<egui::Key>| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 800.0),
+                )),
+                events: key
+                    .map(|key| egui::Event::Key {
+                        key,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: egui::Modifiers::NONE,
+                    })
+                    .into_iter()
+                    .collect(),
+                ..Default::default()
+            };
+            let mut action = None;
+            let _ = ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| action = screen.show(ui));
+            });
+            let focused = ctx.memory(|m| m.focused());
+            (action, focused)
+        };
+        frame(None);
+        let mut on_row = false;
+        for _ in 0..10 {
+            let (action, focused) = frame(Some(egui::Key::Tab));
+            assert!(action.is_none(), "Tab opened {action:?}");
+            if focused == Some(rows[0]) {
+                on_row = true;
+                break;
+            }
+        }
+        assert!(on_row, "Tab never reached the first ride");
+        frame(Some(egui::Key::ArrowDown));
+        assert_eq!(frame(None).1, Some(rows[1]));
+        let (action, _) = frame(Some(egui::Key::Enter));
+        assert_eq!(action, Some(RideHistoryAction::Open(1)));
+    }
+
+    #[test]
     fn a_screen_reader_hears_the_title_then_each_column() {
         let ride = entry("Sweet spot", 14, 225);
         let cells = row_cells(&ride, "intervals.icu ok");
