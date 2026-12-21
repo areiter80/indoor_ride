@@ -139,6 +139,8 @@ fixes land (see `HANDOFF.md`), such lines fail to parse with a clear error.
 ## Workout sources
 
 - **TrainerRoad:** bulk-import the `.mrc` library once (Phase 2).
+  Lines starting with `;` (PerfPRO Studio writes one into the header) are comments and
+  are skipped (2026-12-21).
 - **FasCat:** FasCat (CoachCat) sends workouts to Garmin Connect and has no file export
   or API. `tools/garmin_pull.py` (python-garminconnect, MIT, unofficial) pulls the
   scheduled ones and writes shorthand into `workouts/garmin/`. It hasn't run against a
