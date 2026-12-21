@@ -291,3 +291,36 @@ fn filter_boxes_read_numbers_or_nothing() {
     assert!(parse_bound("NaN").is_err());
     assert!(parse_bound("inf").is_err());
 }
+
+#[test]
+fn the_folders_are_listed_once_with_no_folder_first() {
+    assert_eq!(
+        folders(&library().rows()),
+        ["", "easy", "fascat", "tr"].map(String::from)
+    );
+    assert_eq!(top_folder("tr/build/Over-unders.txt"), "tr");
+    assert_eq!(top_folder("Free ride.txt"), "");
+}
+
+#[test]
+fn a_folder_filter_shows_only_that_folder_with_its_subfolders() {
+    let lib = Library {
+        names: vec![
+            ("Spin", "TR/Spin.txt"),
+            ("Deep", "tr/Base/Deep.txt"),
+            ("Loose", "Loose.txt"),
+            ("Other", "trainer/Other.txt"),
+        ],
+        stats: vec![None, None, None, None],
+    };
+    let only = |folder: &str| Query {
+        folder: Some(folder.to_string()),
+        ..Query::default()
+    };
+    assert_eq!(lib.find(&only("tr")), ["Deep", "Spin"]);
+    assert_eq!(lib.find(&only("")), ["Loose"]);
+    assert_eq!(lib.find(&Query::default()).len(), 4);
+    let mut both = only("tr");
+    both.text = "dee".to_string();
+    assert_eq!(lib.find(&both), ["Deep"]);
+}

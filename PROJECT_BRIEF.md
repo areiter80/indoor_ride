@@ -341,6 +341,11 @@ on Windows, macOS and Linux.
   click on a header, with a name filter, minute, TSS and IF ranges and a tag; the
   preview adds the numbers and the time in each zone. Filters compare the values as
   shown (TSS whole, IF to two places).
+- **Folders (2026-12-21):** a **Folder** menu filters the library to one folder of
+  `workouts/` (and its subfolders), to the workouts in no folder, or to all. It appears
+  once any workout is in a folder. Sources are kept apart by folder (`TrainerRoad/`,
+  `FasCat/`, `intervals.icu/`); **Import folder…** already keeps the chosen folder's
+  name.
 
 ### Phase 4 — Ride screen and control
 - Adapt RustRide's ride screen to a big-numbers layout: power, target, interval time
