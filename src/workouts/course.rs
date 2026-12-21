@@ -1,7 +1,8 @@
 //! CompuTrainer course files: `.mrc` (powers in % of FTP) and `.erg` (powers in watts).
 //!
 //! Both are text: a `[COURSE HEADER]` whose column line names the units (`MINUTES PERCENT`
-//! or `MINUTES WATTS`), then `[COURSE DATA]`, one point per line: time in minutes and a
+//! or `MINUTES WATTS`; TrainerRoad also writes `MINUTES FTP`, percent of FTP, sometimes
+//! with the unit on the next line), then `[COURSE DATA]`, one point per line: time in minutes and a
 //! power. Two points at the same time are a step change; two points with different powers
 //! are a ramp between them. A line starting with `;` is a comment (PerfPRO Studio, which
 //! TrainerRoad's files pass through, writes one into the header) and is skipped.
@@ -103,28 +104,46 @@ struct Header {
     description: Option<String>,
 }
 
-/// Reads the header's `KEY = value` lines and its column line. Section tags, blank lines
-/// and `;` comments are fine; any other line is an error.
+/// Reads the header's `KEY = value` lines and its column line. Section tags, blank lines,
+/// `;` comments and other sections (such as `[COURSE TEXT]`) are skipped; any other line
+/// is an error.
 fn header(lines: &[&str]) -> Result<Header, ReadError> {
     let mut header = Header::default();
+    // The line of a `MINUTES` with its unit on the next line (`MINUTES` then `FTP`).
+    let mut unit_next: Option<usize> = None;
+    // Inside another section before the data, such as `[COURSE TEXT]`: not header lines.
+    let mut other_section = false;
     for (index, line) in lines.iter().enumerate() {
         let line = line.trim();
-        if line.is_empty() || line.starts_with('[') || is_comment(line) {
+        let upper = line.to_ascii_uppercase();
+        if line.starts_with('[') {
+            other_section = upper != "[COURSE HEADER]" && !upper.starts_with("[END");
             continue;
         }
-        let upper = line.to_ascii_uppercase();
-        if upper.starts_with("MINUTES") {
-            let units = upper.split_whitespace().nth(1).unwrap_or_default();
-            header.units = match units {
-                "PERCENT" => Some(Units::Percent),
-                "WATTS" => Some(Units::Watts(0.0)),
-                _ => {
-                    return Err(ReadError::line(
-                        index + 1,
-                        format!("\"{line}\": the powers must be PERCENT or WATTS"),
-                    ))
+        if line.is_empty() || is_comment(line) || other_section {
+            continue;
+        }
+        if let Some(minutes_line) = unit_next.take() {
+            match unit_named(&upper) {
+                Some(units) => {
+                    header.units = Some(units);
+                    continue;
                 }
-            };
+                None => return Err(no_unit_after(minutes_line)),
+            }
+        }
+        if upper.starts_with("MINUTES") {
+            match upper.split_whitespace().nth(1) {
+                None => unit_next = Some(index),
+                Some(word) => {
+                    header.units = Some(unit_named(word).ok_or_else(|| {
+                        ReadError::line(
+                            index + 1,
+                            format!("\"{line}\": the powers must be PERCENT, FTP or WATTS"),
+                        )
+                    })?);
+                }
+            }
             continue;
         }
         let Some((key, value)) = line.split_once('=') else {
@@ -150,7 +169,28 @@ fn header(lines: &[&str]) -> Result<Header, ReadError> {
             _ => {}
         }
     }
-    Ok(header)
+    match unit_next {
+        Some(minutes_line) => Err(no_unit_after(minutes_line)),
+        None => Ok(header),
+    }
+}
+
+/// The powers' unit from the column line's second word. `FTP` (TrainerRoad's exports) is
+/// percent of FTP, like `PERCENT`: its files hold 40 to 150 for a workout's steps.
+fn unit_named(word: &str) -> Option<Units> {
+    match word {
+        "PERCENT" | "FTP" => Some(Units::Percent),
+        "WATTS" => Some(Units::Watts(0.0)),
+        _ => None,
+    }
+}
+
+/// A `MINUTES` line on its own (at `index`) without its unit on the next line.
+fn no_unit_after(index: usize) -> ReadError {
+    ReadError::line(
+        index + 1,
+        "\"MINUTES\": the next line must say PERCENT, FTP or WATTS",
+    )
 }
 
 /// A whole-line comment, as course files write them: `; Edited with …`.

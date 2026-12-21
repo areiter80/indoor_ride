@@ -133,7 +133,7 @@ fn a_file_without_course_data_units_or_steps_is_an_error() {
     assert!(error("[COURSE HEADER]\n[COURSE DATA]\n0 50\n1 50\n").contains("percent or watts"));
     assert_eq!(
         error("MINUTES GRADE\n[COURSE DATA]\n0 5\n"),
-        "line 1: \"MINUTES GRADE\": the powers must be PERCENT or WATTS"
+        "line 1: \"MINUTES GRADE\": the powers must be PERCENT, FTP or WATTS"
     );
     assert!(error("MINUTES PERCENT\n[COURSE DATA]\n0 50\n").contains("no steps"));
     assert!(error("MINUTES PERCENT\n[COURSE DATA]\n0 50\n0 60\n").contains("no steps"));
@@ -182,6 +182,78 @@ MINUTES PERCENT
         [(Some(300), pct(50.0)), (Some(600), pct(88.0))]
     );
     assert!(imported.notes.is_empty());
+}
+
+#[test]
+fn trainerroad_minutes_ftp_is_percent_of_ftp_on_one_line_or_two() {
+    let one_line = "[COURSE HEADER]
+VERSION = 0
+UNITS = ENGLISH
+DESCRIPTION = Laurel,77,30. Created by 1273.
+FILE NAME = none
+MINUTES	FTP
+[END COURSE HEADER]
+
+[COURSE DATA]
+0	50
+5	50
+5	70
+10	70
+[END COURSE DATA]
+";
+    let two_lines = "
+[COURSE HEADER]
+VERSION = 0
+UNITS = ENGLISH
+DESCRIPTION = 2014 8DC - Stage 1,89,99. Created by 1273.
+FILE NAME = none
+MINUTES
+FTP
+[END COURSE HEADER]
+
+[COURSE DATA]
+0 47
+1.36 49
+[END COURSE DATA]
+";
+    assert_eq!(
+        targets(&read_course(one_line, "Laurel", None).unwrap()),
+        [(Some(300), pct(50.0)), (Some(300), pct(70.0))]
+    );
+    assert_eq!(
+        targets(&read_course(two_lines, "Stage 1", None).unwrap()),
+        [(Some(82), ramp(47.0, 49.0))]
+    );
+}
+
+#[test]
+fn course_text_before_the_data_isnt_read_as_header_lines() {
+    let mrc = "[COURSE HEADER]
+MINUTES PERCENT
+[END COURSE HEADER]
+[COURSE TEXT]
+2\tMINUTES to go!\t8\t0
+[END COURSE TEXT]
+[COURSE DATA]
+0 50
+1 50
+[END COURSE DATA]
+";
+    let imported = read_course(mrc, "x", None).unwrap();
+    assert_eq!(targets(&imported), [(Some(60), pct(50.0))]);
+}
+
+#[test]
+fn a_minutes_line_without_its_unit_is_an_error() {
+    let err = |text: &str| read_course(text, "x", None).unwrap_err().to_string();
+    assert_eq!(
+        err("MINUTES\nGRADE\n[COURSE DATA]\n0 50\n1 50\n"),
+        "line 1: \"MINUTES\": the next line must say PERCENT, FTP or WATTS"
+    );
+    assert_eq!(
+        err("VERSION = 2\nMINUTES\n[END COURSE HEADER]\n[COURSE DATA]\n0 50\n1 50\n"),
+        "line 2: \"MINUTES\": the next line must say PERCENT, FTP or WATTS"
+    );
 }
 
 #[test]
