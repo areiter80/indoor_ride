@@ -5,6 +5,7 @@ pub mod database;
 pub mod ftp_history;
 pub mod key_map;
 pub mod local;
+pub mod plan_links;
 pub mod ride_files;
 pub mod ride_history;
 pub mod safe_write;

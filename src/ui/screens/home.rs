@@ -1,12 +1,15 @@
 //! Home screen implementation.
 //!
-//! Start a ride, workouts, sensors, history and settings, and an FTP suggestion from
-//! intervals.icu when there is one.
+//! Start a ride, workouts, sensors, history and settings, an FTP suggestion from
+//! intervals.icu when there is one, and today's planned ride while intervals.icu is on.
 
-use egui::{RichText, Ui, Vec2};
+use egui::{Button, RichText, Ui, Vec2};
 
+use super::workout_library::{Planned, PlannedState};
 use super::Screen;
-use crate::ui::widgets::{heading_role, primary_button};
+use crate::sync::intervals::PlannedWorkout;
+use crate::ui::widgets::{error_text, heading_role, primary_button};
+use crate::workouts::shorthand::duration_text;
 
 /// The FTP note at the top of Home.
 #[derive(Debug, Clone, PartialEq)]
@@ -28,14 +31,19 @@ pub enum HomeAction {
     NotNow(u16),
     /// Close the message.
     CloseMessage,
+    /// Get this planned ride and show it in Workouts, ready to ride.
+    RidePlanned(PlannedWorkout),
+    /// Ask intervals.icu for today's rides again.
+    LookAgain,
 }
 
 /// Home screen UI.
 pub struct HomeScreen;
 
 impl HomeScreen {
-    /// Render the home screen.
-    pub fn show(ui: &mut Ui, ftp: Option<&FtpBanner>) -> HomeAction {
+    /// Render the home screen. `planned` is today on intervals.icu, `None` while
+    /// intervals.icu is off.
+    pub fn show(ui: &mut Ui, ftp: Option<&FtpBanner>, planned: Option<&Planned>) -> HomeAction {
         let mut next_screen = None;
         let mut action = HomeAction::None;
 
@@ -47,6 +55,12 @@ impl HomeScreen {
             ui.add_space(16.0);
             if let Some(banner) = ftp {
                 action = show_banner(ui, banner);
+            }
+            if let Some(planned) = planned {
+                ui.add_space(16.0);
+                if let Some(chosen) = show_planned(ui, planned) {
+                    action = chosen;
+                }
             }
             ui.add_space(36.0);
 
@@ -150,6 +164,70 @@ impl HomeScreen {
     }
 }
 
+/// Today's planned rides, each with a button that gets it and opens it in Workouts.
+fn show_planned(ui: &mut Ui, planned: &Planned) -> Option<HomeAction> {
+    let mut action = None;
+    egui::Frame::group(ui.style()).show(ui, |ui| {
+        ui.set_max_width(520.0);
+        ui.label(RichText::new("Today on intervals.icu").size(16.0).strong());
+        match &planned.state {
+            PlannedState::Loading => {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label("Looking for today's ride…");
+                });
+            }
+            PlannedState::Failed(why) => {
+                ui.label(error_text(ui, format!("Couldn't look: {why}")));
+            }
+            PlannedState::Ready(rides) if rides.is_empty() => {
+                ui.label("No ride planned today.");
+            }
+            PlannedState::Ready(rides) => {
+                let label = if rides.len() == 1 {
+                    "Ride today's workout"
+                } else {
+                    "Ride this one"
+                };
+                for ride in rides {
+                    let name = match ride.seconds {
+                        Some(seconds) => format!("{} ({})", ride.name, duration_text(seconds)),
+                        None => ride.name.clone(),
+                    };
+                    ui.label(RichText::new(name).size(16.0));
+                    if planned.getting == Some(ride.event_id) {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            ui.label("Getting it from intervals.icu…");
+                        });
+                    } else {
+                        let free = planned.getting.is_none();
+                        let button = ui
+                            .add_enabled(
+                                free,
+                                primary_button(ui, RichText::new(label).size(18.0))
+                                    .min_size(Vec2::new(240.0, 44.0)),
+                            )
+                            .on_disabled_hover_text("Another workout is being downloaded.");
+                        if button.clicked() {
+                            action = Some(HomeAction::RidePlanned(ride.clone()));
+                        }
+                    }
+                }
+            }
+        }
+        if let Some((text, true)) = &planned.message {
+            ui.label(error_text(ui, text.clone()));
+        }
+        if !matches!(planned.state, PlannedState::Loading)
+            && ui.add(Button::new("Look again")).clicked()
+        {
+            action = Some(HomeAction::LookAgain);
+        }
+    });
+    action
+}
+
 fn show_banner(ui: &mut Ui, banner: &FtpBanner) -> HomeAction {
     let mut action = HomeAction::None;
     egui::Frame::group(ui.style()).show(ui, |ui| {
@@ -195,7 +273,7 @@ mod tests {
     #[test]
     fn all_buttons_are_on_screen() {
         let texts = painted_text(|ui| {
-            HomeScreen::show(ui, None);
+            HomeScreen::show(ui, None, None);
         });
         for label in [
             "Start a ride",
@@ -217,7 +295,7 @@ mod tests {
             ftp_watts: 250,
         };
         let texts = painted_text(|ui| {
-            HomeScreen::show(ui, Some(&banner));
+            HomeScreen::show(ui, Some(&banner), None);
         });
         for label in [
             "intervals.icu estimates your FTP at 258 W (yours: 250 W).",
@@ -227,5 +305,85 @@ mod tests {
         ] {
             assert_shows(&texts, label);
         }
+    }
+
+    fn ride(event_id: i64, name: &str) -> PlannedWorkout {
+        PlannedWorkout {
+            event_id,
+            name: name.to_string(),
+            sport: Some("Ride".to_string()),
+            seconds: Some(3600),
+        }
+    }
+
+    #[test]
+    fn todays_planned_ride_has_a_ride_button() {
+        let planned = Planned {
+            state: PlannedState::Ready(vec![ride(1, "Sweet Spot 3x15")]),
+            ..Planned::default()
+        };
+        let texts = painted_text(|ui| {
+            HomeScreen::show(ui, None, Some(&planned));
+        });
+        for label in [
+            "Today on intervals.icu",
+            "Sweet Spot 3x15 (1h)",
+            "Ride today's workout",
+            "Look again",
+            "Start a ride",
+        ] {
+            assert_shows(&texts, label);
+        }
+    }
+
+    #[test]
+    fn each_of_several_planned_rides_has_its_own_button() {
+        let planned = Planned {
+            state: PlannedState::Ready(vec![ride(1, "Openers"), ride(2, "Endurance")]),
+            getting: Some(2),
+            ..Planned::default()
+        };
+        let texts = painted_text(|ui| {
+            HomeScreen::show(ui, None, Some(&planned));
+        });
+        for label in [
+            "Openers (1h)",
+            "Ride this one",
+            "Endurance (1h)",
+            "Getting it from intervals.icu…",
+        ] {
+            assert_shows(&texts, label);
+        }
+    }
+
+    #[test]
+    fn no_ride_or_a_failure_says_so() {
+        let none = Planned {
+            state: PlannedState::Ready(Vec::new()),
+            ..Planned::default()
+        };
+        let texts = painted_text(|ui| {
+            HomeScreen::show(ui, None, Some(&none));
+        });
+        assert_shows(&texts, "No ride planned today.");
+
+        let failed = Planned {
+            state: PlannedState::Failed("no connection".to_string()),
+            message: Some(("Openers wasn't downloaded: timed out.".to_string(), true)),
+            ..Planned::default()
+        };
+        let texts = painted_text(|ui| {
+            HomeScreen::show(ui, None, Some(&failed));
+        });
+        assert_shows(&texts, "Couldn't look: no connection");
+        assert_shows(&texts, "Openers wasn't downloaded: timed out.");
+    }
+
+    #[test]
+    fn nothing_about_intervals_icu_shows_while_it_is_off() {
+        let texts = painted_text(|ui| {
+            HomeScreen::show(ui, None, None);
+        });
+        assert!(!texts.iter().any(|t| t.contains("intervals.icu")));
     }
 }
