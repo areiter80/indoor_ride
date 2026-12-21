@@ -159,6 +159,32 @@ fn a_header_line_that_cant_be_read_is_an_error_with_its_line() {
 }
 
 #[test]
+fn perfpro_comment_lines_are_skipped() {
+    let mrc = "[COURSE HEADER]
+; Edited with PerfPRO Studio (v5.75.43). To avoid errors use the PerfPRO Studio ERG Editor to update this file.
+VERSION = 2
+UNITS = ENGLISH
+DESCRIPTION = Steady state
+MINUTES PERCENT
+[END COURSE HEADER]
+[COURSE DATA]
+; warmup
+0.00	50
+5.00	50
+  ; the work
+5.00	88
+15.00	88
+[END COURSE DATA]
+";
+    let imported = read_course(mrc, "Steady State and Fast Pedal Intervals", None).unwrap();
+    assert_eq!(
+        targets(&imported),
+        [(Some(300), pct(50.0)), (Some(600), pct(88.0))]
+    );
+    assert!(imported.notes.is_empty());
+}
+
+#[test]
 fn a_point_that_isnt_two_numbers_is_an_error_with_its_line() {
     for point in [
         "5", "five 50", "5 fifty", "-1 50", "1 -50", "NaN 50", "1 inf",

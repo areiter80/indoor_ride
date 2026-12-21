@@ -3,14 +3,15 @@
 //! Both are text: a `[COURSE HEADER]` whose column line names the units (`MINUTES PERCENT`
 //! or `MINUTES WATTS`), then `[COURSE DATA]`, one point per line: time in minutes and a
 //! power. Two points at the same time are a step change; two points with different powers
-//! are a ramp between them.
+//! are a ramp between them. A line starting with `;` is a comment (PerfPRO Studio, which
+//! TrainerRoad's files pass through, writes one into the header) and is skipped.
 //!
 //! Reading is adapted from Fiets' `erg.rs` (https://github.com/lyynsch/fiets, commit
 //! `1cf6eaa`, MIT license in `FIETS-LICENSE`, Copyright (c) 2023-2026 Lyn and the Fiets
 //! contributors). Changes: it builds this app's `Workout`, reports errors with this app's
 //! `ReadError`, keeps percentages instead of fractions, refuses header lines it can't read,
-//! asks for an FTP instead of using the rider's, and leaves `[COURSE TEXT]` out with a
-//! note.
+//! asks for an FTP instead of using the rider's, leaves `[COURSE TEXT]` out with a
+//! note, and skips `;` comment lines.
 
 use crate::workouts::types::{Length, Power, PowerRange, ReadError, Step, Target, Workout};
 
@@ -102,13 +103,13 @@ struct Header {
     description: Option<String>,
 }
 
-/// Reads the header's `KEY = value` lines and its column line. Section tags and blank
-/// lines are fine; any other line is an error.
+/// Reads the header's `KEY = value` lines and its column line. Section tags, blank lines
+/// and `;` comments are fine; any other line is an error.
 fn header(lines: &[&str]) -> Result<Header, ReadError> {
     let mut header = Header::default();
     for (index, line) in lines.iter().enumerate() {
         let line = line.trim();
-        if line.is_empty() || line.starts_with('[') {
+        if line.is_empty() || line.starts_with('[') || is_comment(line) {
             continue;
         }
         let upper = line.to_ascii_uppercase();
@@ -152,9 +153,14 @@ fn header(lines: &[&str]) -> Result<Header, ReadError> {
     Ok(header)
 }
 
+/// A whole-line comment, as course files write them: `; Edited with …`.
+fn is_comment(line: &str) -> bool {
+    line.starts_with(';')
+}
+
 /// The points from the line after `[COURSE DATA]` up to the next section tag, each as
 /// whole seconds and its power, and the index of the line where they stopped. Blank lines
-/// are skipped and a third column is ignored.
+/// and `;` comments are skipped and a third column is ignored.
 fn points(lines: &[&str], data_start: usize) -> Result<(Vec<(u32, f64)>, usize), ReadError> {
     let mut points: Vec<(u32, f64)> = Vec::new();
     for (index, line) in lines.iter().enumerate().skip(data_start + 1) {
@@ -162,7 +168,7 @@ fn points(lines: &[&str], data_start: usize) -> Result<(Vec<(u32, f64)>, usize),
         if line.starts_with('[') {
             return Ok((points, index));
         }
-        if line.is_empty() {
+        if line.is_empty() || is_comment(line) {
             continue;
         }
         let number = index + 1;
