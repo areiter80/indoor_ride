@@ -123,6 +123,11 @@ Linux is used only for CI. It needs `libdbus-1-dev` and `pkg-config` to build.
 
 ## Planning and FTP
 
+- **Today's workout** (Home): with intervals.icu on, Home shows today's planned rides.
+  **Ride today's workout** downloads it into `workouts/intervals.icu/` and opens it in
+  Workouts, so you can check the preview (and any step flagged above your steady max)
+  before you press **Ride**. A ride of it is linked to the plan on intervals.icu, also
+  after the app is closed and opened again. **Look again** asks intervals.icu again.
 - **Plan a week** (Home): set the week's TSS target and the minutes you have each day.
   The planner picks library workouts that fit (fixed lengths and power targets only), no
   workout twice, avoiding hard days back to back, and gives each day a share of the

@@ -29,6 +29,7 @@ use rustride::storage::config::get_data_dir;
 use rustride::storage::data_folder::DataFolder;
 use rustride::storage::ftp_history::source as ftp_source;
 use rustride::storage::local::{first_settings, suggested_data_folder, LocalConfig, LOCAL_FILE};
+use rustride::storage::plan_links::{plan_links_path, PlanLinks};
 use rustride::storage::ride_files::save_ride_file;
 use rustride::storage::ride_history::{load_ride, load_ride_history};
 use rustride::storage::settings::Settings;
@@ -137,8 +138,11 @@ pub struct RustRideApp {
     /// A planned workout being downloaded.
     download_job: Option<(PlannedWorkout, Job<Vec<u8>>)>,
     /// Library files downloaded from intervals.icu, with their planned workout's id, so a
-    /// ride of one is linked to the plan.
-    planned_files: HashMap<String, i64>,
+    /// ride of one is linked to the plan, also after a restart.
+    plan_links: PlanLinks,
+    /// Show the planned workout being downloaded in Workouts once it's in (it was asked
+    /// for from Home).
+    open_when_downloaded: bool,
     /// intervals.icu's FTP estimate being fetched, when it last was, and what Home shows.
     eftp_job: Option<Job<Option<f64>>>,
     eftp_at: Option<Instant>,
@@ -219,7 +223,8 @@ impl RustRideApp {
             planned_job: None,
             planned_at: None,
             download_job: None,
-            planned_files: HashMap::new(),
+            plan_links: PlanLinks::load(&plan_links_path(&get_data_dir())),
+            open_when_downloaded: false,
             eftp_job: None,
             eftp_at: None,
             last_eftp: None,
@@ -375,7 +380,10 @@ impl RustRideApp {
                 self.open_key_panel();
                 self.settings_screen.ftp_history = self.read_ftp_history();
             }
-            Screen::Home => self.refresh_eftp(false),
+            Screen::Home => {
+                self.refresh_eftp(false);
+                self.refresh_planned(false);
+            }
             Screen::Planner => self.open_planner(),
             Screen::Uploads => self.open_uploads(),
             _ => {}
@@ -640,6 +648,21 @@ impl RustRideApp {
         planned.state = PlannedState::Loading;
     }
 
+    /// Download a planned workout into the library; `open`: show it in Workouts once it's
+    /// in. Nothing starts while another download runs.
+    fn get_planned(&mut self, ride: PlannedWorkout, open: bool) {
+        let (Ok(sync), None) = (&self.sync, &self.download_job) else {
+            return;
+        };
+        if let Some(planned) = self.workout_library_screen.planned.as_mut() {
+            planned.getting = Some(ride.event_id);
+            planned.message = None;
+        }
+        let job = sync.download_workout(ride.event_id);
+        self.download_job = Some((ride, job));
+        self.open_when_downloaded = open;
+    }
+
     /// Take today's planned rides, and a downloaded workout, once they're in.
     fn poll_planned(&mut self) {
         if let Some(result) = self.planned_job.as_mut().and_then(Job::take) {
@@ -677,6 +700,7 @@ impl RustRideApp {
                 .map_err(|e| format!("{} couldn't be imported: {e}", ride.name))
             }
         };
+        self.open_when_downloaded = false;
         let message = match message {
             Ok(downloaded) => {
                 tracing::info!(
@@ -684,9 +708,20 @@ impl RustRideApp {
                     ride.event_id,
                     downloaded.saved_as
                 );
-                self.planned_files
-                    .insert(downloaded.saved_as.clone(), ride.event_id);
-                self.refresh_library();
+                self.plan_links.insert(
+                    &downloaded.saved_as,
+                    ride.event_id,
+                    Local::now().date_naive(),
+                );
+                if let Err(e) = self.plan_links.save(&plan_links_path(&get_data_dir())) {
+                    // The link holds until the app is closed.
+                    tracing::warn!("Couldn't save the link to the plan: {e}");
+                }
+                if self.open_when_downloaded && self.current_screen == Screen::Home {
+                    self.navigate(Screen::WorkoutLibrary);
+                } else {
+                    self.refresh_library();
+                }
                 self.workout_library_screen
                     .select(downloaded.saved_as.clone());
                 let notes = downloaded.notes.join(" ");
@@ -838,8 +873,7 @@ impl RustRideApp {
             LibraryAction::Ride(workout) => {
                 let paired = screen
                     .selected()
-                    .and_then(|relative| self.planned_files.get(relative))
-                    .copied();
+                    .and_then(|relative| self.plan_links.event_for(relative));
                 match self.begin_ride(RideChoice::Workout(workout)) {
                     Ok(()) => {
                         if let Some(ride) = self.ride.as_mut() {
@@ -850,16 +884,7 @@ impl RustRideApp {
                 }
             }
             LibraryAction::RefreshPlanned => self.refresh_planned(true),
-            LibraryAction::GetPlanned(ride) => {
-                if let (Ok(sync), None) = (&self.sync, &self.download_job) {
-                    if let Some(planned) = screen.planned.as_mut() {
-                        planned.getting = Some(ride.event_id);
-                        planned.message = None;
-                    }
-                    let job = sync.download_workout(ride.event_id);
-                    self.download_job = Some((ride, job));
-                }
-            }
+            LibraryAction::GetPlanned(ride) => self.get_planned(ride, false),
             LibraryAction::ExportMrc(workout) => {
                 screen.error = None;
                 screen.notice = None;
@@ -1566,6 +1591,8 @@ impl RustRideApp {
                 let message = self.use_ftp(watts, ctx);
                 self.update_ftp_banner(Some(message));
             }
+            HomeAction::RidePlanned(ride) => self.get_planned(ride, true),
+            HomeAction::LookAgain => self.refresh_planned(true),
         }
     }
 
@@ -1627,6 +1654,11 @@ impl eframe::App for RustRideApp {
         self.poll_planner();
         if self.current_screen == Screen::Home {
             self.refresh_eftp(false);
+            // At the start and when the day changes; coming back to Home looks again too.
+            let today = Local::now().date_naive();
+            if self.planned_at.is_none_or(|(day, _)| day != today) {
+                self.refresh_planned(false);
+            }
         }
         self.poll_eftp();
         if self
@@ -1759,7 +1791,11 @@ impl eframe::App for RustRideApp {
                     }
                 }
                 Screen::Home => {
-                    let action = HomeScreen::show(ui, self.ftp_banner.as_ref());
+                    let action = HomeScreen::show(
+                        ui,
+                        self.ftp_banner.as_ref(),
+                        self.workout_library_screen.planned.as_ref(),
+                    );
                     self.handle_home_action(action, ctx);
                 }
                 Screen::Planner => {

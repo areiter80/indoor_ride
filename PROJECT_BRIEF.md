@@ -541,6 +541,13 @@ on Windows, macOS and Linux.
     History, "Uploading a ride…" in the status bar, and "Today on intervals.icu" above
     the Workouts list with **Get it**, which imports the plan into
     `workouts/intervals.icu/` and links a ride of it to the plan.
+  - **Ride today's workout (2026-12-21):** Home shows today's planned rides while
+    intervals.icu is on, each with a button that downloads it (as **Get it** does) and
+    opens it in Workouts with the preview showing, so flagged steps are seen before an
+    ERG ride; nothing starts until the rider presses **Ride**. The workout-to-event links
+    are kept in `plan-links.json` in the app-data folder (this computer's, like
+    `uploads.json`; links older than 14 days are dropped), so a ride of a downloaded
+    workout is linked to the plan after a restart too.
 
 ### Phase 8 — Virtual shifting and other modes
 - Virtual gear table (configurable number of gears and ratios, relative to the physical
