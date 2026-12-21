@@ -38,7 +38,10 @@ pub fn check_limits(workout: &Workout, limits: StepLimits) -> Result<Vec<HighSte
         let Some(peak) = step.target.peak_watts(limits.ftp_watts) else {
             continue;
         };
-        if peak <= max {
+        // The steady max is whole watts, rounded down (150% of 175 W is 262 W), so a step
+        // at exactly the steady max (262.5 W) would be above it by the fraction alone:
+        // compare in whole watts too.
+        if peak.floor() <= max {
             continue;
         }
         let seconds_above = match step.length {
@@ -105,6 +108,24 @@ mod tests {
 
     fn pct(p: f64) -> Target {
         Target::Steady(Power::PercentFtp(p))
+    }
+
+    #[test]
+    fn a_long_step_at_exactly_the_steady_max_is_not_above_it() {
+        // 150% of 175 W is 262.5 W; the steady max is 262 W.
+        let limits = StepLimits {
+            ftp_watts: 175,
+            steady_max_watts: 262,
+            ceiling_watts: 800,
+            long_step_seconds: 60,
+        };
+        let at_max = Workout::from_steps("W", vec![Step::seconds(120, pct(150.0))]);
+        assert_eq!(check_limits(&at_max, limits).unwrap(), []);
+        let above = Workout::from_steps("W", vec![Step::seconds(120, pct(151.0))]);
+        assert!(check_limits(&above, limits)
+            .unwrap_err()
+            .to_string()
+            .contains("it asks for 264 W, above the steady max of 262 W"));
     }
 
     #[test]
