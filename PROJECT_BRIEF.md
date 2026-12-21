@@ -548,6 +548,9 @@ on Windows, macOS and Linux.
     are kept in `plan-links.json` in the app-data folder (this computer's, like
     `uploads.json`; links older than 14 days are dropped), so a ride of a downloaded
     workout is linked to the plan after a restart too.
+    Checked on the Mac 2026-12-21: the button got the workout and opened it in
+    Workouts, and a ride started after the app was quit and reopened was linked to the
+    plan on intervals.icu.
 
 ### Phase 8 — Virtual shifting and other modes
 - Virtual gear table (configurable number of gears and ratios, relative to the physical
