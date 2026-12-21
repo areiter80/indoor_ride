@@ -241,6 +241,15 @@ to 5 seconds, and can be undone with **Undo**.
 The list is a table of each workout's time, TSS, IF, NP and tag at your FTP. Click a
 header to sort by it (again to reverse). Filter by name, by a range of minutes, TSS or
 IF (leave a box empty for no limit), or by tag. The preview adds the time in each zone.
+
+To keep workouts apart by where they came from, put them in folders inside `workouts/`,
+for example `workouts/TrainerRoad/` and `workouts/FasCat/`. Once any folder holds a
+workout, a **Folder** menu above the list shows one folder at a time (with the folders
+inside it), or **Not in a folder**, or **Any folder**. **Import folder…** keeps the
+chosen folder's name, so importing a folder called `TrainerRoad` fills
+`workouts/TrainerRoad/`. Workouts from **Get it** go in `workouts/intervals.icu/`. You
+can also make folders and move `.txt` files between them in Finder, then click
+**Refresh**; nothing else in the app keeps a workout's place.
 The numbers come from the targets (a band counts at its midpoint); free-ride time and
 open-ended steps aren't in TSS, IF, NP or zones, and a time with `+` has an open-ended
 step. Tags go by where the stress is: Endurance or Recovery unless at least a quarter of

@@ -20,7 +20,7 @@ use crate::ui::widgets::{
 };
 use crate::workouts::limits::HighStep;
 use crate::workouts::search::{
-    parse_bound, search, shown_intensity_factor, shown_tss, Bounds, Column, Query, Row,
+    folders, parse_bound, search, shown_intensity_factor, shown_tss, Bounds, Column, Query, Row,
 };
 use crate::workouts::shorthand::{duration_text, step_text};
 use crate::workouts::types::Workout;
@@ -455,6 +455,21 @@ impl WorkoutLibraryScreen {
         action
     }
 
+    /// The workouts as the search sees them.
+    fn rows(&self) -> Vec<Row<'_>> {
+        self.workouts
+            .iter()
+            .map(|loaded| Row {
+                name: loaded
+                    .workout
+                    .as_ref()
+                    .map_or(loaded.relative.as_str(), |w| w.name.as_str()),
+                path: &loaded.relative,
+                stats: loaded.stats.as_ref(),
+            })
+            .collect()
+    }
+
     /// The workouts as a table, with the filters above it.
     fn list(&mut self, ui: &mut Ui) -> Option<LibraryAction> {
         accessible_name(
@@ -465,8 +480,14 @@ impl WorkoutLibraryScreen {
             ),
             "Filter by name",
         );
+        let folder_names = folders(&self.rows());
         let mut problems = Vec::new();
         ui.horizontal_wrapped(|ui| {
+            // Only once there are folders: with every workout loose, it would have nothing
+            // to choose.
+            if folder_names.iter().any(|f| !f.is_empty()) {
+                folder_menu(ui, &mut self.query.folder, &folder_names);
+            }
             let ranges = &mut self.ranges;
             self.query.minutes = range_boxes(ui, "Minutes", &mut ranges.minutes, &mut problems);
             self.query.tss = range_boxes(ui, "TSS", &mut ranges.tss, &mut problems);
@@ -501,18 +522,7 @@ impl WorkoutLibraryScreen {
             ui.label(error_text(ui, problem));
         }
 
-        let rows: Vec<Row> = self
-            .workouts
-            .iter()
-            .map(|loaded| Row {
-                name: loaded
-                    .workout
-                    .as_ref()
-                    .map_or(loaded.relative.as_str(), |w| w.name.as_str()),
-                path: &loaded.relative,
-                stats: loaded.stats.as_ref(),
-            })
-            .collect();
+        let rows = self.rows();
         let shown = search(&rows, &self.query);
         ui.label(
             RichText::new(format!(
@@ -847,6 +857,30 @@ pub(super) fn stats_notes(stats: &WorkoutStats) -> Vec<String> {
 }
 
 /// Two boxes for a range, read as numbers; empty is open, and anything else is a problem.
+/// What the folder menu calls a folder.
+fn folder_label(folder: &str) -> &str {
+    if folder.is_empty() {
+        "Not in a folder"
+    } else {
+        folder
+    }
+}
+
+/// The menu that shows one folder of `workouts/`, or every workout.
+fn folder_menu(ui: &mut Ui, chosen: &mut Option<String>, folders: &[String]) {
+    let selected = chosen.as_deref().map_or("Any folder", folder_label);
+    let response = ComboBox::from_id_salt("folder filter")
+        .selected_text(selected)
+        .show_ui(ui, |ui| {
+            ui.selectable_value(chosen, None, "Any folder");
+            for folder in folders {
+                ui.selectable_value(chosen, Some(folder.clone()), folder_label(folder));
+            }
+        })
+        .response;
+    accessible_name(response, "Folder");
+}
+
 fn range_boxes(
     ui: &mut Ui,
     label: &str,
@@ -1329,6 +1363,36 @@ mod tests {
         });
         assert_shows(&texts, "1 of 2 workouts");
         assert!(!texts.iter().any(|t| t == "broken.txt"));
+    }
+
+    #[test]
+    fn the_folder_menu_shows_once_there_are_folders_and_filters_rows() {
+        let mut screen = screen();
+        let texts = painted_text(|ui| {
+            screen.show(ui);
+        });
+        assert_shows(&texts, "Any folder");
+
+        screen.query.folder = Some("tr".to_string());
+        let texts = painted_text(|ui| {
+            screen.show(ui);
+        });
+        assert_shows(&texts, "1 of 2 workouts");
+        assert!(!texts.iter().any(|t| t == "broken.txt"));
+
+        screen.query.folder = Some(String::new());
+        let texts = painted_text(|ui| {
+            screen.show(ui);
+        });
+        assert_shows(&texts, "Not in a folder");
+        assert_shows(&texts, "1 of 2 workouts");
+
+        screen.workouts.retain(|w| w.relative == "broken.txt");
+        screen.query.folder = None;
+        let texts = painted_text(|ui| {
+            screen.show(ui);
+        });
+        assert!(!texts.iter().any(|t| t == "Any folder"));
     }
 }
 
